@@ -1,0 +1,13 @@
+/build/
+/dist/
+/ss-cafe-tool
+*.exe
+*.test
+/coverage.out
+/.venv-tracker/
+/.wrangler/
+/.agents/
+/tools/jp-loc/
+/tools/cn-uncensor/
+__pycache__/
+*.pyc

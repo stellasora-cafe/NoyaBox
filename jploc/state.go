@@ -1,0 +1,628 @@
+package jploc
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+type InstalledFile struct {
+	File
+	Module       string `json:"module"`
+	BackupTxID   string `json:"backup_tx_id"`
+	BackupResVer string `json:"backup_res_ver"`
+}
+type State struct {
+	TransactionID  string                   `json:"transaction_id,omitempty"`
+	GameDir        string                   `json:"game_dir"`
+	ReleaseID      string                   `json:"release_id"`
+	GameVersion    string                   `json:"game_version"`
+	ResVer         string                   `json:"res_ver"`
+	EnabledModules []string                 `json:"enabled_modules"`
+	Files          map[string]InstalledFile `json:"files"`
+	InstalledAt    time.Time                `json:"installed_at"`
+	UpdatedAt      time.Time                `json:"updated_at"`
+}
+type InstallStatus struct {
+	HasKnownManifests                bool
+	Warnings                         []string
+	Local                            LocalInfo
+	State                            State
+	Files                            map[string]string
+	Modules                          map[string]bool
+	HasPatchedFiles, BackupComplete  bool
+	patchedCount, missingBackupCount int
+}
+type Manager struct {
+	profile       *Profile
+	DataDir       string
+	BackupDir     string
+	RemoteClient  RemoteClient
+	ProbeClient   ProbeClient
+	beforeReplace func(int) error
+}
+
+var engineMu sync.Mutex
+
+func NewManager(dataDir string) *Manager {
+	return NewManagerWithProfile(dataDir, JPProfile())
+}
+func NewManagerWithProfile(dataDir string, profile Profile) *Manager {
+	selector := NewBestCFSelector(dataDir)
+	useBestCF := profile.DefaultBaseURL != ""
+	return &Manager{
+		DataDir: dataDir,
+		profile: &profile,
+		RemoteClient: RemoteClient{
+			Profile:   &profile,
+			BaseURL:   profile.DefaultBaseURL,
+			UseBestCF: useBestCF,
+			BestCF:    selector,
+		},
+		ProbeClient: ProbeClient{
+			ExpectedTag: profile.GameTag,
+			MetaAESKey:  profile.MetaAESKey,
+			UpstreamURL: profile.UpstreamURL,
+			CloudURL:    profile.DefaultBaseURL,
+			UseBestCF:   useBestCF,
+			BestCF:      selector,
+		},
+	}
+}
+
+// BestCFStatus returns the current selection for the release URL without network I/O.
+func (m *Manager) BestCFStatus(_ context.Context) BestCFStatus {
+	c := m.RemoteClient
+	if host := bestCFURLHost(c.releaseBaseURL()); c.UseBestCF && c.BestCF != nil && host != "" {
+		return c.BestCF.status(host)
+	}
+	return BestCFStatus{}
+}
+
+// RefreshBestCF fetches new candidates and measures their TLS latency.
+func (m *Manager) RefreshBestCF(ctx context.Context) (BestCFStatus, error) {
+	c := m.RemoteClient
+	host := bestCFURLHost(c.releaseBaseURL())
+	if !c.UseBestCF || c.BestCF == nil || host == "" {
+		return BestCFStatus{}, errors.New("preferred IP selection is disabled for this release URL")
+	}
+	return c.BestCF.Select(ctx, host, true)
+}
+
+// RotateBestCF advances the release host's preferred IP without re-probing.
+func (m *Manager) RotateBestCF() BestCFStatus {
+	c := m.RemoteClient
+	if c.UseBestCF && c.BestCF != nil {
+		return c.BestCF.Rotate(bestCFURLHost(c.releaseBaseURL()))
+	}
+	return BestCFStatus{}
+}
+
+func (m *Manager) withBestCF(source RemoteClient) RemoteClient {
+	if source.Profile == nil {
+		p := m.effectiveProfile()
+		source.Profile = &p
+	}
+	if source.BestCF == nil && m.RemoteClient.UseBestCF {
+		source.UseBestCF = true
+		source.BestCF = m.RemoteClient.BestCF
+	}
+	return source
+}
+
+func (m *Manager) path(parts ...string) string {
+	return filepath.Join(append([]string{m.DataDir, m.effectiveProfile().Namespace}, parts...)...)
+}
+
+// BackupRoot returns the directory where new localization backups are written.
+func (m *Manager) BackupRoot() string {
+	if m.BackupDir != "" {
+		return m.BackupDir
+	}
+	return m.path("backups")
+}
+
+func (m *Manager) backupSearchRoots() []string {
+	active, legacy := m.BackupRoot(), m.path("backups")
+	if sameDir(active, legacy) {
+		return []string{active}
+	}
+	return []string{active, legacy}
+}
+func gameRoot(dir string) (string, error) {
+	return gameRootFor(dir, JPProfile().Executable)
+}
+func gameRootFor(dir, executable string) (string, error) {
+	abs, e := repairRoot(dir)
+	if e != nil {
+		return "", e
+	}
+	s, e := os.Stat(filepath.Join(abs, executable))
+	if e != nil {
+		return "", e
+	}
+	if !s.Mode().IsRegular() {
+		return "", errors.New("无效的游戏程序")
+	}
+	return abs, nil
+}
+func repairRoot(dir string) (string, error) {
+	if dir == "" {
+		return "", errors.New("请选择游戏目录")
+	}
+	abs, e := filepath.Abs(dir)
+	if e != nil {
+		return "", e
+	}
+	abs, e = filepath.EvalSymlinks(abs)
+	if e != nil {
+		return "", e
+	}
+	info, e := os.Stat(abs)
+	if e != nil {
+		return "", e
+	}
+	if !info.IsDir() {
+		return "", errors.New("无效的游戏目录")
+	}
+	return abs, nil
+}
+func (m *Manager) state() (State, error) {
+	var s State
+	b, e := os.ReadFile(m.path("state.json"))
+	if os.IsNotExist(e) {
+		return s, nil
+	}
+	if e != nil {
+		return s, e
+	}
+	if e = json.Unmarshal(b, &s); e != nil {
+		return s, e
+	}
+	if !validSegment(s.ReleaseID) || !digits.MatchString(s.ResVer) || s.GameDir == "" {
+		return s, errors.New("invalid installed state")
+	}
+	for p, f := range s.Files {
+		if p != f.Path || m.effectiveProfile().ValidateRelativeTargetPath(p) != nil || !validSegment(f.BackupTxID) || !digits.MatchString(f.BackupResVer) || !digest.MatchString(f.OriginalSHA256) || !digest.MatchString(f.PatchedSHA256) || m.effectiveProfile().ModuleFor(f.Layer) != f.Module {
+			return s, fmt.Errorf("invalid state: %s", p)
+		}
+	}
+	return s, nil
+}
+func (m *Manager) backup(f InstalledFile) string {
+	return filepath.Join(m.BackupRoot(), f.BackupResVer, f.BackupTxID, "files", filepath.FromSlash(f.Path))
+}
+
+type backupManifest struct {
+	GameDir string            `json:"game_dir"`
+	Files   map[string]string `json:"files"`
+}
+
+func (m *Manager) verifiedBackup(dir string, f InstalledFile) (string, error) {
+	var failures []error
+	for _, root := range m.backupSearchRoots() {
+		backup, err := verifiedBackupIn(filepath.Join(root, f.BackupResVer, f.BackupTxID), dir, f.Path, f.OriginalSHA256)
+		if err == nil {
+			return backup, nil
+		}
+		failures = append(failures, err)
+	}
+	return "", errors.Join(failures...)
+}
+
+func verifiedBackupIn(backupDir, gameDir, path, sha string) (string, error) {
+	var j backupManifest
+	b, e := os.ReadFile(filepath.Join(backupDir, "backup_manifest.json"))
+	if e == nil {
+		e = json.Unmarshal(b, &j)
+	}
+	if e != nil {
+		return "", e
+	}
+	if !sameDir(gameDir, j.GameDir) || j.Files[path] != sha {
+		return "", fmt.Errorf("备份校验失败 %s", path)
+	}
+	p := filepath.Join(backupDir, "files", filepath.FromSlash(path))
+	if e = verifyHash(p, sha); e != nil {
+		return "", fmt.Errorf("备份校验失败 %s: %w", path, e)
+	}
+	return p, nil
+}
+func sameDir(a, b string) bool {
+	return filepath.Clean(a) == filepath.Clean(b) || filepath.Separator == '\\' && strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
+}
+func target(dir, p string) (string, error) {
+	return JPProfile().target(dir, p)
+}
+func (profile Profile) target(dir, p string) (string, error) {
+	if e := profile.ValidateRelativeTargetPath(p); e != nil {
+		return "", e
+	}
+	return unlinkedPath(dir, p)
+}
+func unlinkedPath(dir, p string) (string, error) {
+	dest := dir
+	for _, part := range strings.Split(p, "/") {
+		dest = filepath.Join(dest, part)
+		linked, e := isReparsePoint(dest)
+		if e != nil {
+			return "", e
+		}
+		if linked {
+			return "", fmt.Errorf("路径包含链接 %s", dest)
+		}
+	}
+	real, e := filepath.EvalSymlinks(dest)
+	if e != nil {
+		return "", e
+	}
+	if !sameDir(real, dest) {
+		return "", fmt.Errorf("目标包含链接 %s", p)
+	}
+	return dest, nil
+}
+func (m *Manager) Inspect(dir string) (InstallStatus, error) {
+	engineMu.Lock()
+	defer engineMu.Unlock()
+	dir, e := gameRootFor(dir, m.effectiveProfile().Executable)
+	if e != nil {
+		return InstallStatus{}, e
+	}
+	if e = m.recoverPending(dir); e != nil {
+		return InstallStatus{}, e
+	}
+	return m.inspect(dir)
+}
+func (m *Manager) inspect(dir string) (s InstallStatus, err error) {
+
+	// A clean installation can start, and verified backups can be restored,
+	// even while the official launcher is rebuilding local metadata.
+	s.Local, _ = localInfo(dir)
+	state, e := m.state()
+	if e != nil {
+		return s, e
+	}
+	s.Files = map[string]string{}
+	s.Modules = map[string]bool{}
+	s.BackupComplete = true
+	known := map[string]File{}
+	if state.GameDir != "" && sameDir(dir, state.GameDir) {
+		s.State = state
+	}
+	glob, e := os.ReadDir(m.path("cache", "releases"))
+	if e != nil && !os.IsNotExist(e) {
+		return s, e
+	}
+	// Inspect other known releases as well to recognize localizations installed outside this manager.
+	alternatives := map[string]map[string]File{}
+	for _, d := range glob {
+		if !d.IsDir() {
+			continue
+		}
+		b, e := os.Open(m.path("cache", "releases", d.Name(), "manifest.json"))
+		var manifest Manifest
+		if e == nil {
+			manifest, e = decodeManifestFor(b, m.effectiveProfile())
+			b.Close()
+		}
+		if e != nil {
+			s.Warnings = append(s.Warnings, fmt.Sprintf("跳过缓存清单 %s：%v", d.Name(), e))
+			continue
+		}
+		if s.Local.ResVer == "" || manifest.ResVer == s.Local.ResVer || d.Name() == s.State.ReleaseID {
+			s.HasKnownManifests = true
+			for _, f := range manifest.Files {
+				known[f.Path] = f
+				if alternatives[f.Path] == nil {
+					alternatives[f.Path] = map[string]File{}
+				}
+				alternatives[f.Path][f.PatchedSHA256] = f
+			}
+		}
+	}
+	for p, f := range s.State.Files {
+		known[p] = f.File
+	}
+	for p, f := range known {
+		dest, e := m.effectiveProfile().target(dir, p)
+		var h string
+		if e == nil {
+			h, e = fileHash(dest)
+		}
+		if e != nil && !os.IsNotExist(e) {
+			return s, e
+		}
+		st := "modified_unknown"
+		record, managed := s.State.Files[p]
+		_, patched := alternatives[p][h]
+		switch {
+		case h == "":
+			st = "missing"
+		case h == f.PatchedSHA256 || patched:
+			st = "patched"
+			s.HasPatchedFiles = true
+		case h == f.OriginalSHA256:
+			st = "original"
+		}
+		backupVerified := false
+		if managed {
+			if _, e = m.verifiedBackup(dir, record); e != nil {
+				s.BackupComplete = false
+			} else {
+				backupVerified = record.PatchedSHA256 == h
+			}
+		}
+		if st == "patched" {
+			s.patchedCount++
+			if !backupVerified {
+				s.missingBackupCount++
+				s.BackupComplete = false
+			}
+		}
+		s.Files[p] = st
+	}
+	for _, mod := range m.Modules() {
+		has, complete := false, true
+		for p, f := range known {
+			if m.effectiveProfile().ModuleFor(f.Layer) == mod.ID {
+				has = true
+				complete = complete && s.Files[p] == "patched"
+			}
+		}
+		s.Modules[mod.ID] = has && complete
+	}
+	return s, nil
+}
+
+type ApplyRequest struct {
+	GameDir string
+	Source  Source
+	Modules []string
+}
+type ApplyResult struct {
+	State   State
+	Changed int
+}
+type RestoreResult struct{ Changed int }
+type ProtectedLaunchRequest struct {
+	GameDir             string
+	AutoRestoreOnUpdate *bool
+	AllowOnUnknown      bool
+	CheckCloudLatest    bool
+}
+type ProtectedLaunchDecision struct {
+	AllowLaunch, Restored bool
+	Message, Warning      string
+	Probe                 ProbeResult
+	HasCompleteBackup     bool
+	PatchedCount          int
+	MissingBackupCount    int
+	CloudLatestResVer     string
+	CloudMatchedRemote    bool
+}
+type RepairPrepResult struct {
+	CatalogUnavailable    bool
+	PendingOfficialRepair int
+	RestoredBeforeRepair  bool
+	PreviousModules       []string
+}
+
+// InspectCatalog fetches only release metadata when no matching catalog is available.
+func (m *Manager) InspectCatalog(ctx context.Context, dir string) (InstallStatus, error) {
+	engineMu.Lock()
+	defer engineMu.Unlock()
+	root, e := repairRoot(dir)
+	if e != nil {
+		return InstallStatus{}, e
+	}
+	return m.inspectCatalog(ctx, root)
+}
+func (m *Manager) inspectCatalog(ctx context.Context, dir string) (InstallStatus, error) {
+	s, e := m.inspect(dir)
+	if e != nil || s.HasKnownManifests || !m.HasRemoteURL() {
+		return s, e
+	}
+	client := m.withBestCF(m.RemoteClient)
+	r, e := client.Load(ctx)
+	if e == nil {
+		e = client.Cache(ctx, m.DataDir, r, nil)
+	}
+	if e != nil {
+		s.Warnings = append(s.Warnings, "无法获取"+m.effectiveProfile().patchName()+"清单："+e.Error())
+		return s, nil
+	}
+	return m.inspect(dir)
+}
+func (m *Manager) PrepareProtectedLaunch(ctx context.Context, req ProtectedLaunchRequest) (*ProtectedLaunchDecision, error) {
+	engineMu.Lock()
+	defer engineMu.Unlock()
+	profile := m.effectiveProfile()
+	dir, e := gameRootFor(req.GameDir, profile.Executable)
+	if e != nil {
+		return nil, e
+	}
+	if e = m.recoverPending(dir); e != nil {
+		return nil, e
+	}
+	s, e := m.inspectCatalog(ctx, dir)
+	if e != nil {
+		return nil, e
+	}
+	d := &ProtectedLaunchDecision{
+		HasCompleteBackup:  s.HasPatchedFiles && s.missingBackupCount == 0,
+		PatchedCount:       s.patchedCount,
+		MissingBackupCount: s.missingBackupCount,
+	}
+	if !s.HasKnownManifests && s.State.GameDir == "" {
+		if profile.ID == "cnuncensor" || !m.HasRemoteURL() {
+			d.AllowLaunch = true
+			return d, nil
+		}
+		d.Message = "缺少适用的" + profile.patchName() + "清单，无法核实游戏文件。请联网获取清单。" + strings.Join(s.Warnings, "；")
+		return d, nil
+	}
+	if !s.HasPatchedFiles && profile.ID != "cnuncensor" {
+		d.AllowLaunch = true
+		return d, nil
+	}
+	d.Probe = m.ProbeClient.probe(ctx, req.GameDir, req.CheckCloudLatest)
+	switch d.Probe.Status {
+	case ProbeMatch:
+		d.AllowLaunch = true
+		if s.HasPatchedFiles && !s.BackupComplete {
+			d.Warning = profile.patchName() + "原文件备份缺失或不完整"
+		}
+	case ProbeUpdate:
+		d.Message = "检测到" + regionName(profile.GameTag) + "热更，请启动游戏更新资源。"
+		if req.CheckCloudLatest && m.HasRemoteURL() {
+			if latest, err := m.RemoteClient.Latest(ctx); err == nil {
+				d.CloudLatestResVer = latest.ResVer
+				d.CloudMatchedRemote = latest.ResVer != "" && latest.ResVer == d.Probe.Remote.ResVer
+			}
+		}
+		if s.HasPatchedFiles && (req.AutoRestoreOnUpdate == nil || *req.AutoRestoreOnUpdate) {
+			var prep *RepairPrepResult
+			prep, e = m.prepareKnownBackups(ctx, dir, s)
+			if e == nil {
+				d.Restored = prep.PendingOfficialRepair == 0
+				if !d.Restored {
+					d.Message = fmt.Sprintf("检测到%s热更，仍有 %d 个%s文件缺少可用备份。可导入旧备份还原，或进入游戏完成更新。", regionName(profile.GameTag), prep.PendingOfficialRepair, profile.patchName())
+				}
+				e = m.finishRepair(dir)
+			}
+		}
+	default:
+		d.AllowLaunch = req.AllowOnUnknown
+		d.Message = d.Probe.Detail
+	}
+	return d, e
+}
+func (m *Manager) PrepareForRepair(ctx context.Context, dir string) (*RepairPrepResult, error) {
+	engineMu.Lock()
+	defer engineMu.Unlock()
+	root, e := repairRoot(dir)
+	if e != nil {
+		return nil, e
+	}
+	if e = checkStoppedFor(root, m.effectiveProfile().Executable); e != nil {
+		return nil, e
+	}
+	if e = m.recoverPending(root); e != nil {
+		return nil, e
+	}
+	s, e := m.inspectCatalog(ctx, root)
+	if e != nil {
+		return nil, e
+	}
+	return m.prepareKnownBackups(ctx, root, s)
+}
+func (m *Manager) prepareKnownBackups(ctx context.Context, root string, s InstallStatus) (*RepairPrepResult, error) {
+	var e error
+	r := &RepairPrepResult{CatalogUnavailable: !s.HasKnownManifests, PreviousModules: s.State.EnabledModules}
+	var changes []change
+	for p, kind := range s.Files {
+		if kind != "patched" {
+			continue
+		}
+		r.PendingOfficialRepair++
+		f, tracked := s.State.Files[p]
+		if !tracked {
+			continue
+		}
+		backup, err := m.verifiedBackup(root, f)
+		if err != nil {
+			continue
+		}
+		dest := filepath.Join(root, p)
+		h, err := fileHash(dest)
+		if err != nil {
+			return nil, err
+		}
+		if h == f.PatchedSHA256 {
+			r.PendingOfficialRepair--
+			changes = append(changes, change{path: dest, source: backup, before: h, after: f.OriginalSHA256})
+		}
+	}
+	if len(changes) > 0 {
+		e = m.transaction(ctx, root, changes, State{}, false, func() error { return nil })
+		r.RestoredBeforeRepair = e == nil
+	}
+	return r, e
+}
+func (m *Manager) ClearActiveStateForDir(dir string) error {
+	engineMu.Lock()
+	defer engineMu.Unlock()
+	dir, e := filepath.Abs(dir)
+	if e != nil {
+		return e
+	}
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
+	s, e := m.state()
+	if e != nil {
+		return e
+	}
+	if e = m.finishPending(dir, true); e != nil {
+		return e
+	}
+	if sameDir(dir, s.GameDir) {
+		return m.clear()
+	}
+	return nil
+}
+
+// FinishRepair keeps backup associations for any localized hot-update files
+// that are outside the official launcher's repair manifest.
+func (m *Manager) FinishRepair(dir string) error {
+	engineMu.Lock()
+	defer engineMu.Unlock()
+	return m.finishRepair(dir)
+}
+func (m *Manager) finishRepair(dir string) error {
+	root, err := repairRoot(dir)
+	if err != nil {
+		return err
+	}
+	state, err := m.state()
+	if err != nil || !sameDir(root, state.GameDir) {
+		return err
+	}
+	for p, f := range state.Files {
+		dest, err := m.effectiveProfile().target(root, p)
+		var h string
+		if err == nil {
+			h, err = fileHash(dest)
+		}
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		if h != f.PatchedSHA256 {
+			delete(state.Files, p)
+		}
+	}
+	if len(state.Files) == 0 {
+		return m.clear()
+	}
+	state.EnabledModules = nil
+	for _, mod := range m.Modules() {
+		for _, f := range state.Files {
+			if f.Module == mod.ID {
+				state.EnabledModules = append(state.EnabledModules, mod.ID)
+				break
+			}
+		}
+	}
+	return writeJSONFor(m.path("state.json"), state, m.effectiveProfile().StagePrefix)
+}
+
+func (m *Manager) effectiveProfile() Profile { return profileOrJP(m.profile) }
+func (m *Manager) Profile() Profile          { return m.effectiveProfile() }
+func (m *Manager) Modules() []Module         { return m.effectiveProfile().Modules }
+func (m *Manager) HasRemoteURL() bool        { return m.RemoteClient.releaseBaseURL() != "" }

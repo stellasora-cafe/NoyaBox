@@ -1,0 +1,415 @@
+// SPDX-FileCopyrightText: trekker-camp contributors
+// SPDX-License-Identifier: MIT
+package toolbox
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/stellasora-cafe/ss-cafe-tool/jploc"
+)
+
+const (
+	locInstall          = "安装 / 更新补丁"
+	locImport           = "导入离线包"
+	locReapply          = "热更后安全重打"
+	locExternal         = "导入外部备份还原"
+	locRestore          = "还原官方原版"
+	locRestoreForUpdate = "还原原版并准备更新"
+	locConfigName       = "stella-jp-localization.json"
+	cnLocConfigName     = "stella-cn-uncensor.json"
+)
+
+type patchMeta struct {
+	region           launcherRegion
+	profile          jploc.Profile
+	pageTitle        string
+	noun             string
+	regionName       string
+	originalName     string
+	restoreVerb      string
+	configName       string
+	backupFolderName string
+	noticeURL        string
+	noticeLabel      string
+}
+
+func patchMetaFor(region launcherRegion) patchMeta {
+	if region == regionCN {
+		return patchMeta{
+			region:           regionCN,
+			profile:          jploc.CNUncensorProfile(),
+			pageTitle:        "国服反和谐",
+			noun:             "反和谐",
+			regionName:       "国服",
+			originalName:     "国服原版",
+			restoreVerb:      "恢复反和谐",
+			configName:       cnLocConfigName,
+			backupFolderName: "cn-uncensor-backups",
+		}
+	}
+	return patchMeta{
+		region:           regionJP,
+		profile:          jploc.JPProfile(),
+		pageTitle:        "日服汉化",
+		noun:             "汉化",
+		regionName:       "日服",
+		originalName:     "日服原版",
+		restoreVerb:      "恢复中文",
+		configName:       locConfigName,
+		backupFolderName: "jploc-backups",
+		noticeURL:        "https://notice-nova-jp.stellasora.cafe",
+		noticeLabel:      "中文公告镜像",
+	}
+}
+
+type locSettings struct {
+	JPLocEnabledModules  []string
+	JPLocProtectedLaunch bool
+	JPLocBaseURL         string
+	JPLocBestCF          *bool `json:",omitempty"`
+}
+
+func (s locSettings) bestCFEnabled() bool {
+	return s.JPLocBestCF == nil || *s.JPLocBestCF
+}
+
+func boolPtr(v bool) *bool { return &v }
+
+func defaultPatchSettings(region launcherRegion) locSettings {
+	meta := patchMetaFor(region)
+	defaults := locSettings{
+		JPLocProtectedLaunch: true,
+		JPLocBaseURL:         meta.profile.DefaultBaseURL,
+		JPLocBestCF:          boolPtr(true),
+	}
+	for _, m := range meta.profile.Modules {
+		defaults.JPLocEnabledModules = append(defaults.JPLocEnabledModules, m.ID)
+	}
+	return defaults
+}
+
+func loadLocSettings(dir string) locSettings {
+	return loadPatchSettings(dir, regionJP)
+}
+
+func loadPatchSettings(dir string, region launcherRegion) locSettings {
+	meta := patchMetaFor(region)
+	defaults := defaultPatchSettings(region)
+	if dir == "" {
+		return defaults
+	}
+	b, err := os.ReadFile(filepath.Join(dir, meta.configName))
+	settings := defaults
+	if err != nil || json.Unmarshal(b, &settings) != nil {
+		return defaults
+	}
+	if region == regionJP {
+		if settings.JPLocBaseURL == "" || strings.EqualFold(strings.TrimRight(settings.JPLocBaseURL, "/"), "https://loc.stellasora.cafe") {
+			settings.JPLocBaseURL = jploc.DefaultBaseURL
+		}
+	} else if settings.JPLocBaseURL == "" {
+		settings.JPLocBaseURL = meta.profile.DefaultBaseURL
+	}
+	return settings
+}
+
+func (s locSettings) save(dir string) error {
+	return s.saveForRegion(dir, regionJP)
+}
+
+func (s locSettings) saveForRegion(dir string, region launcherRegion) error {
+	b, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return err
+	}
+	return steamAtomicWrite(filepath.Join(dir, patchMetaFor(region).configName), b)
+}
+
+// launcherBackupDir places backups beside the launcher executable so the whole
+// folder stays portable, while falling back to dataDir during temporary test runs.
+func launcherBackupDir(dataDir string) string {
+	return launcherPatchBackupDir(dataDir, regionJP)
+}
+
+func launcherPatchBackupDir(dataDir string, region launcherRegion) string {
+	meta := patchMetaFor(region)
+	exe, err := os.Executable()
+	if err == nil && exe != "" {
+		exeDir := filepath.Dir(exe)
+		tempDir := filepath.Clean(os.TempDir())
+		if rel, relErr := filepath.Rel(tempDir, exeDir); relErr != nil || (rel != "." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !strings.HasPrefix(exeDir, tempDir)) {
+			// Guard against `go test` binaries spawned inside the OS temp directory.
+			if !strings.HasPrefix(strings.ToLower(filepath.Clean(exeDir)), strings.ToLower(tempDir)) {
+				return filepath.Join(exeDir, meta.backupFolderName)
+			}
+		}
+	}
+	return filepath.Join(dataDir, meta.profile.Namespace, "backups")
+}
+
+func newLocManager(dir string, s locSettings) *jploc.Manager {
+	return newPatchManager(dir, regionJP, s)
+}
+
+func newPatchManager(dir string, region launcherRegion, s locSettings) *jploc.Manager {
+	meta := patchMetaFor(region)
+	m := jploc.NewManagerWithProfile(dir, meta.profile)
+	m.BackupDir = launcherPatchBackupDir(dir, region)
+	if s.JPLocBaseURL != "" {
+		m.RemoteClient.BaseURL = s.JPLocBaseURL
+		m.ProbeClient.CloudURL = s.JPLocBaseURL
+	}
+	m.RemoteClient.UseBestCF = s.bestCFEnabled()
+	m.ProbeClient.UseBestCF = s.bestCFEnabled()
+	return m
+}
+
+func formatBytes(n int64) string {
+	if n <= 0 {
+		return "0 B"
+	}
+	const (
+		kib = 1024
+		mib = 1024 * kib
+		gib = 1024 * mib
+	)
+	switch {
+	case n >= gib:
+		return fmt.Sprintf("%.2f GiB", float64(n)/float64(gib))
+	case n >= mib:
+		return fmt.Sprintf("%.1f MiB", float64(n)/float64(mib))
+	case n >= kib:
+		return fmt.Sprintf("%.1f KiB", float64(n)/float64(kib))
+	default:
+		return fmt.Sprintf("%d B", n)
+	}
+}
+
+type locGuard interface {
+	PrepareProtectedLaunch(context.Context, jploc.ProtectedLaunchRequest) (*jploc.ProtectedLaunchDecision, error)
+	PrepareForRepair(context.Context, string) (*jploc.RepairPrepResult, error)
+}
+
+type launchDecisionKind int
+
+const (
+	decisionProbeUnknown launchDecisionKind = iota
+	decisionHotfixAskRestore
+	decisionHotfixMissingBackup
+	decisionRestoredReady
+)
+
+type launchDecision struct {
+	kind               launchDecisionKind
+	title              string
+	detail             string
+	restored           bool
+	canRestore         bool
+	cloudMatchedRemote bool
+	remoteResVer       string
+}
+
+func (d *launchDecision) Error() string { return d.detail }
+
+func protectLocLaunch(ctx context.Context, m locGuard, region launcherRegion, enabled bool, dir string) (string, error) {
+	if !enabled || (region != regionJP && region != regionCN) {
+		return "", nil
+	}
+	meta := patchMetaFor(region)
+	noAutoRestore := false
+	d, err := m.PrepareProtectedLaunch(ctx, jploc.ProtectedLaunchRequest{
+		GameDir:             dir,
+		AutoRestoreOnUpdate: &noAutoRestore,
+		CheckCloudLatest:    true,
+	})
+	if err != nil {
+		return "", fmt.Errorf("启动保护检测未完成：%w", err)
+	}
+	if d.AllowLaunch {
+		return d.Warning, nil
+	}
+	if d.Restored {
+		return "", &launchDecision{
+			kind:     decisionRestoredReady,
+			title:    "已还原为" + meta.originalName,
+			detail:   fmt.Sprintf("已为您无损还原%s文件。现在可以直接启动游戏完成资源热更；更新完毕退出游戏后，再回到「%s」即可一键%s。", meta.originalName, meta.pageTitle, meta.restoreVerb),
+			restored: true,
+		}
+	}
+	if d.Probe.Status == jploc.ProbeUpdate {
+		remoteVer := d.Probe.Remote.ResVer
+		verNote := ""
+		if remoteVer != "" {
+			verNote = fmt.Sprintf("（资源版本 %s）", remoteVer)
+		}
+		if d.HasCompleteBackup && d.MissingBackupCount == 0 {
+			var body strings.Builder
+			if d.CloudMatchedRemote {
+				fmt.Fprintf(&body, "%s已发布新的热更新%s，最新版%s也已同步上线。\n\n", meta.regionName, verNote, meta.noun)
+				fmt.Fprintf(&body, "是否先一键还原为%s？还原后请启动游戏完成官方热更，更新完毕退出游戏，再回到工具箱即可一键更新到最新%s版本。", meta.originalName, meta.noun)
+			} else {
+				fmt.Fprintf(&body, "%s已发布新的热更新%s，新版%s正在适配中。\n\n", meta.regionName, verNote, meta.noun)
+				fmt.Fprintf(&body, "是否先一键还原为%s以顺利完成热更新？更新完退出游戏后，您可以先体验原版，待新版同步后再一键%s。", meta.originalName, meta.restoreVerb)
+			}
+			return "", &launchDecision{
+				kind:               decisionHotfixAskRestore,
+				title:              "检测到" + meta.regionName + "热更新",
+				detail:             body.String(),
+				canRestore:         true,
+				cloudMatchedRemote: d.CloudMatchedRemote,
+				remoteResVer:       remoteVer,
+			}
+		}
+		missing := d.MissingBackupCount
+		if missing == 0 {
+			missing = d.PatchedCount
+		}
+		var body strings.Builder
+		fmt.Fprintf(&body, "%s已发布新的热更新%s，但当前目录有 %d 个%s文件缺少本工具箱备份，暂时无法一键自动还原。\n\n", meta.regionName, verNote, missing, meta.noun)
+		fmt.Fprintf(&body, "您可以前往「%s」导入旧版备份还原或使用修复功能，也可以直接启动游戏在游戏内完成资源更新。", meta.pageTitle)
+		return "", &launchDecision{
+			kind:         decisionHotfixMissingBackup,
+			title:        "检测到" + meta.regionName + "热更新",
+			detail:       body.String(),
+			remoteResVer: remoteVer,
+		}
+	}
+	detail := fmt.Sprintf("当前无法连接%s服务器核对热更新状态，为避免%s文件与官方热更冲突，本次启动已暂停。\n\n请检查网络后重试，或确认无需更新后继续启动。", meta.regionName, meta.noun)
+	if d.Message != "" {
+		detail += "\n\n详情：" + d.Message
+	}
+	return "", &launchDecision{
+		kind:   decisionProbeUnknown,
+		title:  "暂无法核对" + meta.regionName + "版本",
+		detail: detail,
+	}
+}
+
+func prepareLocRepair(ctx context.Context, m locGuard, dir string, progress func(string, int, int)) (*jploc.RepairPrepResult, error) {
+	return preparePatchRepair(ctx, m, regionJP, dir, progress)
+}
+
+func preparePatchRepair(ctx context.Context, m locGuard, region launcherRegion, dir string, progress func(string, int, int)) (*jploc.RepairPrepResult, error) {
+	meta := patchMetaFor(region)
+	r, err := m.PrepareForRepair(ctx, dir)
+	if err != nil {
+		return nil, fmt.Errorf("准备%s维护失败：%w", meta.regionName, err)
+	}
+	if r.PendingOfficialRepair > 0 {
+		progress(fmt.Sprintf("已准备就绪，另有 %d 个%s文件交由修复流程处理", r.PendingOfficialRepair, meta.noun), 1, 1)
+	} else if r.RestoredBeforeRepair {
+		progress(fmt.Sprintf("已先还原本地备份的%s文件，正在校验游戏", meta.noun), 1, 1)
+	}
+	return r, nil
+}
+
+func excludeLocalized(files []gameFile, status jploc.InstallStatus) []gameFile {
+	patched := map[string]bool{}
+	for path, state := range status.Files {
+		if state == "patched" {
+			patched[strings.ToLower(path)] = true
+		}
+	}
+	return slices.DeleteFunc(files, func(f gameFile) bool { return patched[strings.ToLower(f.name())] })
+}
+
+func isLocAction(action string) bool {
+	return action == locInstall || action == locImport || action == locReapply || action == locRestore || action == locRestoreForUpdate || action == locExternal
+}
+
+func runLocAction(ctx context.Context, m *jploc.Manager, region launcherRegion, s locSettings, dir, action, path string, rate *downloadRate, progress func(string, int, int)) (string, error) {
+	meta := patchMetaFor(region)
+	if action == locExternal {
+		progress("正在校验外部备份文件", 0, 1)
+		r, e := m.RestoreFromExternalBackup(ctx, dir, path)
+		if e != nil {
+			return "", e
+		}
+		progress("外部备份还原完成", 1, 1)
+		return fmt.Sprintf("已从外部备份无损还原 %d 个%s文件。", r.Changed, meta.originalName), nil
+	}
+	if action == locRestore || action == locRestoreForUpdate {
+		progress("正在校验备份并还原"+meta.originalName, 0, 1)
+		r, e := m.Restore(ctx, dir)
+		if e != nil {
+			return "", e
+		}
+		progress(meta.originalName+"已还原", 1, 1)
+		if action == locRestoreForUpdate {
+			return fmt.Sprintf("已无损还原 %d 个%s文件。请直接启动游戏完成最新热更新，更新完毕退出游戏后，再回到「%s」一键%s。", r.Changed, meta.originalName, meta.pageTitle, meta.restoreVerb), nil
+		}
+		return fmt.Sprintf("已还原 %d 个%s文件。", r.Changed, meta.originalName), nil
+	}
+	if len(s.JPLocEnabledModules) == 0 {
+		return "", fmt.Errorf("请先至少勾选一项%s内容", meta.noun)
+	}
+	profile := meta.profile
+	var source jploc.Source = jploc.RemoteClient{
+		BaseURL:   s.JPLocBaseURL,
+		Profile:   &profile,
+		UseBestCF: s.bestCFEnabled(),
+		BestCF:    m.RemoteClient.BestCF,
+		RateLimit: rate.wait,
+		Progress:  func(e jploc.ProgressEvent) { progress("正在同步"+meta.noun+"资源", e.Current, e.Total) },
+	}
+	if action == locImport {
+		progress("正在读取离线补丁包", 0, 1)
+		source = jploc.LocalSource{Path: path, Profile: &profile}
+	}
+	req := jploc.ApplyRequest{GameDir: dir, Modules: s.JPLocEnabledModules, Source: source}
+	apply := m.Apply
+	if action == locReapply {
+		apply = m.Reapply
+	}
+	r, e := apply(ctx, req)
+	if e != nil {
+		return "", e
+	}
+	if r.Changed == 0 {
+		return fmt.Sprintf("当前所选%s模块均已处于最新状态（%s），无需改动文件。", meta.noun, r.State.ReleaseID), nil
+	}
+	return fmt.Sprintf("已完成%s（%s），本次同步 %d 个文件。", meta.noun, r.State.ReleaseID, r.Changed), nil
+}
+
+func reportVerification(region launcherRegion, files, damaged []gameFile, s jploc.InstallStatus) (string, error) {
+	meta := patchMetaFor(region)
+	status := map[string]string{}
+	for _, f := range files {
+		status[strings.ToLower(f.name())] = "original"
+	}
+	for _, f := range damaged {
+		status[strings.ToLower(f.name())] = "missing"
+	}
+	for path, kind := range s.Files {
+		key := strings.ToLower(path)
+		if kind == "patched" || status[key] == "" {
+			status[key] = kind
+		}
+	}
+	count := map[string]int{}
+	for _, kind := range status {
+		count[kind]++
+	}
+	bad := count["missing"] + count["modified_unknown"]
+	if region == regionCN && !s.HasKnownManifests && count["patched"] == 0 {
+		if bad > 0 {
+			return "", fmt.Errorf("有 %d 个游戏文件与官方清单不符", bad)
+		}
+		return "所有游戏文件已通过 CRC64 校验。", nil
+	}
+	msg := fmt.Sprintf("校验完成：官方原件 %d 个，已%s %d 个，缺失或异常 %d 个。", count["original"], meta.noun, count["patched"], bad)
+	if !s.HasKnownManifests {
+		msg += fmt.Sprintf("（暂缺云端%s清单，未核对外部%s文件）", meta.noun, meta.noun)
+	}
+	if bad > 0 {
+		return "", errors.New(msg)
+	}
+	return msg, nil
+}
