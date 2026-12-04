@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "uid": "10000001",
+  "updatedAt": "2026-01-01T12:00:00+08:00",
+  "entries": [
+    {
+      "id": 114,
+      "name": "猫眼",
+      "level": 4,
+      "exp": 1,
+      "need": 3,
+      "ratio": 0,
+      "favorite": true
+    },
+    {
+      "id": 110,
+      "name": "翡冷翠",
+      "level": 4,
+      "exp": 0,
+      "need": 0,
+      "favorite": false
+    }
+  ]
+}

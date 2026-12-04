@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,10 +15,11 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/stellasora-cafe/ss-cafe-tool/jploc"
 	"github.com/stellasora-cafe/ss-cafe-tool/tracker"
 )
 
-// Each session owns its engine until Close has reaped the child process.
+// Each session owns its engine until its shutdown completes.
 type trackerSession struct {
 	context.Context
 	cancel            context.CancelFunc
@@ -27,12 +29,14 @@ type trackerSession struct {
 
 type trackerController struct {
 	p                                    *panel
-	directory, output, source, assetsDir string
+	output, source                       string
 	portraits                            *portraitCache
 	session                              *trackerSession
 	client                               *tracker.Client
 	closing, busy, ready, logOpen        bool
 	status                               string
+	bestCFHost                           string
+	probingBestCF                        bool
 	task                                 tracker.Task
 	app                                  tracker.AppState
 	home                                 tracker.HomeSummary
@@ -54,31 +58,12 @@ type trackerController struct {
 
 func newTracker(p *panel, directory string) *trackerController {
 	s := &trackerController{
-		p: p, directory: directory, output: filepath.Join(directory, "tracker"),
+		p: p, output: filepath.Join(directory, "tracker"),
 		query:  tracker.RecordsQueryParams{Mode: tracker.RecordsFive, Page: 1, PageSize: 30, Category: "all"},
 		images: make(map[string]ui.ImageSource),
 	}
-	appRoot := trackerAppRoot(directory)
-	s.usePortraits(tracker.ResolveAssetsDir(tracker.ResolveOptions{AppRoot: appRoot, ExeDir: appRoot, DataDir: directory, OutputDir: s.output}))
-	return s
-}
-
-func trackerAppRoot(directory string) string {
-	if exe, err := os.Executable(); err == nil {
-		return filepath.Dir(exe)
-	}
-	return directory
-}
-
-// usePortraits reads portraits from the engine's cache and the bundled assets,
-// repainting the window as they finish decoding.
-func (s *trackerController) usePortraits(assetsDir string) {
-	if s.portraits != nil && s.assetsDir == assetsDir {
-		return
-	}
-	s.assetsDir = assetsDir
 	var cache *portraitCache
-	cache = newPortraitCache(s.output, assetsDir, func() {
+	cache = newPortraitCache(s.output, func() {
 		window := s.p.window
 		if window == nil {
 			cache.repainted()
@@ -92,6 +77,8 @@ func (s *trackerController) usePortraits(assetsDir string) {
 		})
 	})
 	s.portraits = cache
+	s.bestCFHost = jploc.BestCFHost(tracker.ResolveDataURL(s.output, ""))
+	return s
 }
 
 func (s *trackerController) stopBeforeClose() bool {
@@ -125,7 +112,7 @@ func (s *trackerController) start() {
 	}
 	ctx, cancel := context.WithCancel(s.p.parent)
 	session := &trackerSession{Context: ctx, cancel: cancel, done: make(chan struct{})}
-	s.session, s.client, s.ready, s.busy = session, nil, false, true
+	s.session, s.client, s.ready, s.busy, s.probingBestCF = session, nil, false, true, false
 	s.images = make(map[string]ui.ImageSource)
 	s.task = tracker.Task{}
 	s.status = "正在启动招募档案引擎…"
@@ -137,22 +124,10 @@ func (s *trackerController) start() {
 		if ctx.Err() != nil {
 			return
 		}
-		appRoot := trackerAppRoot(s.directory)
-		err := os.MkdirAll(s.output, 0755)
-		var spec tracker.LaunchSpec
-		var client *tracker.Client
-		if err == nil {
-			spec, err = tracker.ResolveEngine(tracker.ResolveOptions{AppRoot: appRoot, ExeDir: appRoot, DataDir: s.directory, OutputDir: s.output})
-		}
-		if err == nil {
-			client, err = tracker.Start(ctx, spec, func(e tracker.Event) { s.event(session, e) })
-		}
+		options := tracker.Options{OutputDir: s.output, DataHTTPClient: &http.Client{Transport: s.p.cloud}}
+		client, err := tracker.Start(ctx, options, func(e tracker.Event) { s.event(session, e) })
 		if client != nil {
-			defer func() {
-				shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-				defer cancel()
-				client.Close(shutdown)
-			}()
+			defer client.Close(context.Background())
 		}
 		var app tracker.AppState
 		var processes []tracker.Process
@@ -172,10 +147,7 @@ func (s *trackerController) start() {
 				return
 			}
 			s.applyApp(app)
-			s.client, s.ready, s.source = client, true, spec.Source
-			if spec.AssetsDir != "" {
-				s.usePortraits(spec.AssetsDir)
-			}
+			s.client, s.ready, s.source = client, true, "Go 原生"
 			s.setProcesses(processes)
 			s.status = "引擎已连接"
 			if processErr != nil {
@@ -186,23 +158,15 @@ func (s *trackerController) start() {
 		if err != nil {
 			return
 		}
-		ticker := time.NewTicker(time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				if !client.Alive() {
-					s.p.render(ctx, func() {
-						s.client = nil
-						s.ready = false
-						s.busy = false
-						s.status = "引擎连接已断开"
-					})
-					return
-				}
-			}
+		select {
+		case <-ctx.Done():
+		case <-client.Done():
+			s.p.render(ctx, func() {
+				s.client = nil
+				s.ready = false
+				s.busy = false
+				s.status = "引擎已关闭"
+			})
 		}
 	}()
 }
@@ -290,6 +254,7 @@ func activeUID(app tracker.AppState) string {
 }
 
 func (s *trackerController) applyApp(a tracker.AppState) {
+	s.bestCFHost = jploc.BestCFHost(tracker.ResolveDataURL(s.output, ""))
 	if !s.ready || s.app.ActiveAccount != a.ActiveAccount || activeUID(s.app) != activeUID(a) {
 		s.roster = tracker.RosterData{}
 		s.affinity = tracker.AffinityData{}

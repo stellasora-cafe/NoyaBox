@@ -44,6 +44,7 @@ func TestManagerLifecycle(t *testing.T) {
 	ctx := t.Context()
 	u := upstream{}
 	m.ProbeClient.UpstreamURL = u.server(t)
+	m.ProbeClient.CloudURL = m.ProbeClient.UpstreamURL
 	apply := func(want int) {
 		t.Helper()
 		r, e := m.Apply(ctx, req)
@@ -118,6 +119,41 @@ func TestManagerLifecycle(t *testing.T) {
 	}
 	checkFile(t, req.GameDir, rel.Files[3], rel.Files[3].OriginalSHA256)
 }
+func TestProtectedLaunchAndReapplyDuringMaintenance(t *testing.T) {
+	for _, profile := range []Profile{CNUncensorProfile(), JPProfile()} {
+		t.Run(profile.ID, func(t *testing.T) {
+			var m *Manager
+			var req ApplyRequest
+			if profile.ID == CNUncensorProfile().ID {
+				dir := cnGame(t)
+				source, modules := cnPackage(t, dir)
+				m = NewManagerWithProfile(t.TempDir(), profile)
+				req = ApplyRequest{GameDir: dir, Source: source, Modules: modules}
+			} else {
+				m, req, _ = fixture(t)
+			}
+			_, err := m.Apply(t.Context(), req)
+			must(t, err)
+
+			const notice = "预计 17:00 结束"
+			const detail = "官方服务器维护中：" + notice
+			u := upstream{metaKey: profile.MetaAESKey, rev: 153, serverStatus: 1, serverMessage: notice, noManifest: true}
+			m.ProbeClient.UpstreamURL = u.server(t)
+			m.ProbeClient.CloudURL = m.ProbeClient.UpstreamURL
+			for _, allow := range []bool{false, true} {
+				d, err := m.PrepareProtectedLaunch(t.Context(), ProtectedLaunchRequest{GameDir: req.GameDir, AllowOnUnknown: allow, CheckCloudLatest: true})
+				must(t, err)
+				if d.Probe.Status != ProbeMaintenance || d.AllowLaunch != allow || d.Message != detail || d.Restored || d.PatchedCount == 0 {
+					t.Fatalf("AllowOnUnknown=%v: %+v", allow, d)
+				}
+			}
+			if _, err := m.Reapply(t.Context(), req); err == nil || !strings.Contains(err.Error(), detail) {
+				t.Fatalf("reapply error: %v", err)
+			}
+		})
+	}
+}
+
 func TestRollbackAndBackup(t *testing.T) {
 	m, req, rel := fixture(t)
 	m.beforeReplace = func(n int) error {
@@ -390,6 +426,9 @@ func TestReadOnlyResource(t *testing.T) {
 
 func TestRepairDamagedInstallation(t *testing.T) {
 	m, req, rel := fixture(t)
+	unavailable := httptest.NewServer(http.NotFoundHandler())
+	defer unavailable.Close()
+	m.RemoteClient.BaseURL = unavailable.URL
 	_, err := m.PrepareForRepair(t.Context(), t.TempDir())
 	must(t, err)
 	result, err := m.Apply(t.Context(), req)
@@ -454,6 +493,58 @@ func TestFirstLaunchCatalog(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+func TestProtectedLaunchWithLaggingCatalog(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		upstream    upstream
+		catalogDown bool
+		status      ProbeStatus
+		allow       bool
+		message     string
+	}{
+		{name: "matches official", status: ProbeMatch, allow: true},
+		{name: "official hotfix", upstream: upstream{rev: 153}, status: ProbeUpdate, message: "检测到日服热更"},
+		{name: "official maintenance", upstream: upstream{serverStatus: 1}, status: ProbeMaintenance, message: "官方服务器维护中"},
+		{name: "official probe unknown", upstream: upstream{offline: true}, status: ProbeUnknown, message: "服务器状态或修订号异常"},
+		{name: "cloud manifest unavailable", catalogDown: true, message: "缺少适用的汉化清单"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, req, rel := fixture(t)
+			rel.ResVer = "1233" // The unmodified game fixture is already on 1234.
+			cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/v1/latest.json":
+					json.NewEncoder(w).Encode(Latest{SchemaVersion: 1, ReleaseID: "current", ResVer: rel.ResVer})
+				case "/v1/releases/current/manifest.json":
+					if tc.catalogDown {
+						w.WriteHeader(http.StatusInternalServerError)
+						return
+					}
+					json.NewEncoder(w).Encode(rel)
+				default:
+					t.Errorf("unexpected cloud request %s", r.URL.Path)
+					http.NotFound(w, r)
+				}
+			}))
+			defer cloud.Close()
+			m.RemoteClient.BaseURL = cloud.URL
+			m.ProbeClient.CloudURL = ""
+			m.ProbeClient.UpstreamURL = tc.upstream.server(t)
+
+			d, err := m.PrepareProtectedLaunch(t.Context(), ProtectedLaunchRequest{GameDir: req.GameDir, CheckCloudLatest: true})
+			must(t, err)
+			if d.AllowLaunch != tc.allow || d.Probe.Status != tc.status || !strings.Contains(d.Message, tc.message) ||
+				strings.Contains(d.Message, "请联网获取清单") != tc.catalogDown || d.PatchedCount != 0 || d.Restored {
+				t.Fatalf("unexpected launch decision: %+v", d)
+			}
+			if tc.allow && (d.Message != "" || d.Warning != "") {
+				t.Fatalf("unexpected launch notice: %+v", d)
+			}
+		})
+	}
+}
+
 func TestInterruptedTransaction(t *testing.T) {
 	for _, action := range []string{"inspect", "restore", "apply"} {
 		t.Run(action, func(t *testing.T) {

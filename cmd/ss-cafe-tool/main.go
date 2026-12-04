@@ -110,6 +110,9 @@ func run(dataDir string, launchOnOpen bool, region string, protected, fromSteam 
 	if err := os.MkdirAll(dataDir, 0700); err != nil {
 		return err
 	}
+	if fromSteam && toolbox.TryHeadlessSteamLaunch(context.Background(), dataDir, region, protected) {
+		return nil
+	}
 
 	mygo.App.SetName("星塔工具箱")
 	mygo.App.SetLanguages("zh-CN")
@@ -174,11 +177,6 @@ acquired:
 	clearInstanceState := writeInstanceState(dataDir, underSteam)
 	defer clearInstanceState()
 
-	cleanup, err := portable.Prepare()
-	if err != nil {
-		return err
-	}
-	defer cleanup()
 	mygo.App.OnWindowAllClosed(mygo.App.Quit)
 	mygo.App.WhenReady(func() {
 		window, requestGameLaunch, showAlert = toolbox.OpenLauncherWithAlerts(ctx, dataDir, toolboxTheme, launchOnOpen, region, protected)

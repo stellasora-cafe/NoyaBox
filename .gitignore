@@ -4,6 +4,7 @@
 *.exe
 *.test
 /coverage.out
+# Existing local Tracker virtual environments
 /.venv-tracker/
 /.wrangler/
 /.agents/

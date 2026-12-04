@@ -169,13 +169,14 @@ func saveBestCFCache(path string, cache bestCFCache) error {
 func bestCFHostName(host string) string {
 	host = strings.ToLower(host)
 	switch host {
-	case bestCFAssets, bestCFNotice, bestCFCNAssets, bestCFCNNotice:
+	case bestCFAssets, bestCFNotice, bestCFCNAssets, bestCFCNNotice, "tracker.stellasora.cafe":
 		return host
 	}
 	return ""
 }
 
-func bestCFURLHost(baseURL string) string {
+// BestCFHost returns the supported preferred-IP host for an HTTPS URL.
+func BestCFHost(baseURL string) string {
 	u, err := url.Parse(baseURL)
 	if err != nil {
 		return ""
@@ -313,7 +314,8 @@ func parseBestCFCSV(body string) []string {
 	return ips
 }
 
-func (s *BestCFSelector) status(host string) BestCFStatus {
+// Status reads the current selection without starting a network request.
+func (s *BestCFSelector) Status(host string) BestCFStatus {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.hosts[host].status()
@@ -396,9 +398,9 @@ func (s *BestCFSelector) Select(ctx context.Context, targetHost string, forceRef
 		s.mu.Unlock()
 		select {
 		case <-flight.done:
-			return bestCFResult(s.status(host), flight.err, forceRefresh)
+			return bestCFResult(s.Status(host), flight.err, forceRefresh)
 		case <-ctx.Done():
-			return s.status(host), ctx.Err()
+			return s.Status(host), ctx.Err()
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -442,17 +444,21 @@ func bestCFResult(status BestCFStatus, err error, forceRefresh bool) (BestCFStat
 	return status, err
 }
 
+func defaultBestCFSources(host string) []string {
+	return []string{
+		"https://" + host + "/v1/bestcf",
+		"https://ipdb.api.030101.xyz/?type=bestcf",
+		bestCFIPDB + "BestCF/ipv4.csv",
+		bestCFIPDB + "BestCF/bestcfv4.txt",
+		bestCFIPDB + "bestcf.txt",
+		"https://addressesapi.090227.xyz/CloudFlareYes",
+		"https://ip.164746.xyz/ipTop10.html",
+	}
+}
+
 func (s *BestCFSelector) refresh(ctx context.Context, host string) (bestCFCache, error) {
 	if len(s.Sources) == 0 {
-		return s.refreshAggregated(ctx, host, []string{
-			"https://ipdb.api.030101.xyz/?type=bestcf",
-			bestCFIPDB + "BestCF/ipv4.csv",
-			bestCFIPDB + "BestCF/bestcfv4.txt",
-			bestCFIPDB + "bestcf.txt",
-			"https://addressesapi.090227.xyz/CloudFlareYes",
-			"https://ip.164746.xyz/ipTop10.html",
-			"https://" + host + "/v1/bestcf",
-		})
+		return s.refreshAggregated(ctx, host, defaultBestCFSources(host))
 	}
 	var failures []error
 	for _, source := range s.Sources {

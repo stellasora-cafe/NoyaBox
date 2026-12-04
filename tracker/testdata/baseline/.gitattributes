@@ -1,0 +1,4 @@
+expected/export/stellasora_gacha.csv -text
+expected/export/stellasora_gacha.json -text
+expected/share/*.json -text
+expected/accounts.json -text

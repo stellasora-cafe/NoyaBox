@@ -46,37 +46,27 @@ func (c *Client) HomeSummary(ctx context.Context) (HomeSummary, error) {
 }
 
 func (c *Client) RecordsCapture(ctx context.Context, pid int) (CaptureResult, error) {
-	params := struct {
-		PID int `json:"pid"`
-	}{PID: pid}
+	params := jobParams{PID: pid}
 	return runJobResult[CaptureResult](ctx, c, "records.capture", params)
 }
 
 func (c *Client) RecordsImport(ctx context.Context, paths []string) (ImportResult, error) {
-	params := struct {
-		Paths []string `json:"paths"`
-	}{Paths: paths}
+	params := jobParams{Paths: paths}
 	return runJobResult[ImportResult](ctx, c, "records.import", params)
 }
 
 func (c *Client) RecordsExport(ctx context.Context, directory string) (ExportResult, error) {
-	params := struct {
-		Directory string `json:"directory"`
-	}{Directory: directory}
+	params := jobParams{Directory: directory}
 	return runJobResult[ExportResult](ctx, c, "records.export", params)
 }
 
 func (c *Client) RecordsShare(ctx context.Context, uid string) (PathResult, error) {
-	params := struct {
-		UID string `json:"uid,omitempty"`
-	}{UID: uid}
+	params := jobParams{UID: uid}
 	return runJobResult[PathResult](ctx, c, "records.share", params)
 }
 
 func (c *Client) AffinityRead(ctx context.Context, pid int) (AffinityData, error) {
-	params := struct {
-		PID int `json:"pid"`
-	}{PID: pid}
+	params := jobParams{PID: pid}
 	return runJobResult[AffinityData](ctx, c, "affinity.read", params)
 }
 
@@ -85,9 +75,7 @@ func (c *Client) AffinityLoad(ctx context.Context) (AffinityData, error) {
 }
 
 func (c *Client) RosterRead(ctx context.Context, pid int) (RosterData, error) {
-	params := struct {
-		PID int `json:"pid"`
-	}{PID: pid}
+	params := jobParams{PID: pid}
 	return runJobResult[RosterData](ctx, c, "roster.read", params)
 }
 
@@ -107,54 +95,37 @@ func (c *Client) CalendarRefresh(ctx context.Context, force bool) (CalendarRefre
 }
 
 func (c *Client) AccountsCreate(ctx context.Context, uid, name string) (OKResult, error) {
-	params := struct {
-		UID  string `json:"uid,omitempty"`
-		Name string `json:"name,omitempty"`
-	}{UID: uid, Name: name}
+	params := jobParams{UID: uid, Name: name}
 	return runJobResult[OKResult](ctx, c, "accounts.create", params)
 }
 
 func (c *Client) AccountsSwitch(ctx context.Context, key string) (OKResult, error) {
-	params := struct {
-		Key string `json:"key"`
-	}{Key: key}
+	params := jobParams{Key: key}
 	return runJobResult[OKResult](ctx, c, "accounts.switch", params)
 }
 
 func (c *Client) AccountsRename(ctx context.Context, key, name string) (OKResult, error) {
-	params := struct {
-		Key  string `json:"key"`
-		Name string `json:"name"`
-	}{Key: key, Name: name}
+	params := jobParams{Key: key, Name: name}
 	return runJobResult[OKResult](ctx, c, "accounts.rename", params)
 }
 
 func (c *Client) AccountsRemove(ctx context.Context, key string) (OKResult, error) {
-	params := struct {
-		Key string `json:"key"`
-	}{Key: key}
+	params := jobParams{Key: key}
 	return runJobResult[OKResult](ctx, c, "accounts.remove", params)
 }
 
 func (c *Client) AccountsMerge(ctx context.Context, key, target string) (OKResult, error) {
-	params := struct {
-		Key    string `json:"key"`
-		Target string `json:"target"`
-	}{Key: key, Target: target}
+	params := jobParams{Key: key, Target: target}
 	return runJobResult[OKResult](ctx, c, "accounts.merge", params)
 }
 
 func (c *Client) UIDSave(ctx context.Context, uid string) (UIDResult, error) {
-	params := struct {
-		UID string `json:"uid,omitempty"`
-	}{UID: uid}
+	params := jobParams{UID: uid}
 	return runJobResult[UIDResult](ctx, c, "uid.save", params)
 }
 
 func (c *Client) UIDRead(ctx context.Context, pid int) (UIDResult, error) {
-	params := struct {
-		PID int `json:"pid"`
-	}{PID: pid}
+	params := jobParams{PID: pid}
 	return runJobResult[UIDResult](ctx, c, "uid.read", params)
 }
 
@@ -163,10 +134,7 @@ func (c *Client) ProcessesList(ctx context.Context) ([]Process, error) {
 }
 
 func (c *Client) ServerSave(ctx context.Context, key string, manual *bool) (ResourcesSyncResult, error) {
-	params := struct {
-		Key    string `json:"key"`
-		Manual *bool  `json:"manual,omitempty"`
-	}{Key: key, Manual: manual}
+	params := jobParams{Key: key, Manual: manual}
 	return runJobResult[ResourcesSyncResult](ctx, c, "server.save", params)
 }
 
@@ -179,8 +147,6 @@ func (c *Client) ArchiveBackup(ctx context.Context) (PathResult, error) {
 }
 
 func (c *Client) ResourcesSync(ctx context.Context, background bool) (ResourcesSyncResult, error) {
-	params := struct {
-		Background bool `json:"background,omitempty"`
-	}{Background: background}
+	params := jobParams{Background: background}
 	return runJobResult[ResourcesSyncResult](ctx, c, "resources.sync", params)
 }

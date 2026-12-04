@@ -28,6 +28,10 @@ func (profile regionProfile) launchGame(context.Context, string, []string) error
 	return errors.New(profile.label + "启动器需要 Windows")
 }
 
+func (profile regionProfile) launchGameAndWait(context.Context, string, []string) (bool, error) {
+	return false, errors.New(profile.label + "启动器需要 Windows")
+}
+
 func (profile regionProfile) desktopShortcut(string) (string, error) {
 	return "", errors.New("桌面快捷方式需要 Windows")
 }

@@ -63,6 +63,7 @@ func OpenLauncher(parent context.Context, dataDirectory string, theme func(bool)
 func OpenLauncherWithAlerts(parent context.Context, dataDirectory string, theme func(bool) *ui.Theme, launchOnOpen bool, region string, protected bool) (*mygo.Window, func(string, bool, bool), func(string, string)) {
 	ctx, cancel := context.WithCancel(parent)
 	p := &panel{parent: ctx, dataDirectory: dataDirectory, theme: theme}
+	p.cloud = newCloudNetwork(dataDirectory)
 	p.locSettings = loadPatchSettings(dataDirectory, regionJP)
 	p.cnLocSettings = loadPatchSettings(dataDirectory, regionCN)
 	p.tracker = newTracker(p, dataDirectory)
@@ -80,12 +81,7 @@ func OpenLauncherWithAlerts(parent context.Context, dataDirectory string, theme 
 	}
 	p.launchMode = readLaunchMode(dataDirectory)
 	p.checkFile = filepath.Join(dataDirectory, "stella-launch-check")
-	if saved, err := os.ReadFile(p.checkFile); err == nil {
-		switch mode := string(saved); mode {
-		case remoteCheck, executableCheck:
-			p.launchCheck = mode
-		}
-	}
+	p.launchCheck = readLaunchCheck(dataDirectory)
 	window := mygo.NewWindow(mygo.WindowOptions{
 		Title: "星塔工具箱", Width: launcherWidth, Height: launcherHeight, UseContentSize: true,
 		TitleBarStyle: mygo.TitleBarHidden, HideWindowButtons: true,
@@ -134,6 +130,26 @@ func initialRegion(dataDirectory, region string) launcherRegion {
 		selected = regionCN
 	}
 	return selected
+}
+
+func readLaunchCheck(dataDirectory string) string {
+	if saved, err := os.ReadFile(filepath.Join(dataDirectory, "stella-launch-check")); err == nil {
+		switch mode := string(saved); mode {
+		case remoteCheck, executableCheck:
+			return mode
+		}
+	}
+	return ""
+}
+
+func resolveInstallDirectory(dataDirectory string, profile regionProfile) string {
+	if saved, err := os.ReadFile(filepath.Join(dataDirectory, profile.pathFile)); err == nil && filepath.IsAbs(string(saved)) {
+		return string(saved)
+	}
+	if dirs := profile.detectInstallations(); len(dirs) == 1 {
+		return dirs[0]
+	}
+	return ""
 }
 
 func (p *panel) profile() regionProfile { return p.region.profile() }
@@ -246,11 +262,7 @@ func (p *panel) selectRegion(region launcherRegion) bool {
 	p.installed, p.folderExists, p.modified = local.installed, local.folderExists, local.modified
 	p.settings = filepath.Join(p.dataDirectory, profile.pathFile)
 	if !local.loaded {
-		if saved, err := os.ReadFile(p.settings); err == nil && filepath.IsAbs(string(saved)) {
-			p.directory = string(saved)
-		} else if dirs := profile.detectInstallations(); len(dirs) == 1 {
-			p.directory = dirs[0]
-		}
+		p.directory = resolveInstallDirectory(p.dataDirectory, profile)
 		p.refresh()
 	}
 	if err := os.WriteFile(filepath.Join(p.dataDirectory, "stella-launcher-region"), []byte(region), 0600); err != nil {
@@ -426,6 +438,7 @@ func gameVersionStatus(label, remote, local string) string {
 }
 
 type panel struct {
+	cloud                               *cloudNetwork
 	launchDecision                      *launchDecision
 	locSettings                         locSettings
 	cnLocSettings                       locSettings
@@ -695,7 +708,7 @@ func (p *panel) runWithSource(action, source string) {
 				}
 			})
 		}
-		message, err := profile.runGameAction(ctx, params, directory, action, checkMode, mode, p.dataDirectory, rate, progress, settings, source)
+		message, err := profile.runGameAction(ctx, params, directory, action, checkMode, mode, p.dataDirectory, rate, progress, settings, source, p.cloud.selector)
 		if err == nil && action == uninstallGame {
 			if err := os.Remove(p.settings); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				message += "清除已保存的安装路径失败。"
@@ -766,7 +779,7 @@ const launchUpdateAction = "启动游戏以更新资源"
 const remoteCheck = "remote"
 const executableCheck = "executable"
 
-func (profile regionProfile) runGameAction(ctx context.Context, params []string, directory, action, checkMode, mode, dataDir string, rate *downloadRate, progress func(string, int, int), settings locSettings, source string) (message string, resultErr error) {
+func (profile regionProfile) runGameAction(ctx context.Context, params []string, directory, action, checkMode, mode, dataDir string, rate *downloadRate, progress func(string, int, int), settings locSettings, source string, selector *jploc.BestCFSelector) (message string, resultErr error) {
 	if !filepath.IsAbs(directory) {
 		return "", errors.New("请先选择安装目录")
 	}
@@ -788,7 +801,7 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 	}
 	defer root.Close()
 	meta := patchMetaFor(profile.id)
-	manager := newPatchManager(dataDir, profile.id, settings)
+	manager := newPatchManager(dataDir, profile.id, settings, selector)
 	if isLocAction(action) {
 		if _, err := root.Stat(pendingName); !errors.Is(err, fs.ErrNotExist) {
 			return "", errors.New("请先完成游戏维护")
@@ -945,43 +958,22 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 			return "", fmt.Errorf("无法加载当前版本的官方清单，可在设置中切换为本地清单：%w", err)
 		}
 	}
-	files := m.Files
-	if action != verifyGame && checkMode == executableCheck {
-		files = nil
-	}
-	damaged, err := findDamaged(ctx, root, files, action == verifyGame, func(done, total int) {
-		progress("正在校验游戏", done, total)
-	})
-	if err != nil {
-		return "", err
-	}
 	if action == verifyGame {
+		damaged, err := findDamaged(ctx, root, m.Files, true, func(done, total int) {
+			progress("正在校验游戏", done, total)
+		})
+		if err != nil {
+			return "", err
+		}
 		s, e := manager.InspectCatalog(ctx, directory)
 		if e != nil {
 			return "", e
 		}
-		return reportVerification(profile.id, files, damaged, s)
+		return reportVerification(profile.id, m.Files, damaged, s)
 	}
-	for _, f := range m.Files {
-		if strings.EqualFold(f.name(), profile.executable) {
-			ok, err := checkFile(ctx, root, f, true)
-			if err != nil || !ok {
-				return "", errors.New(profile.executable + " 校验失败，请修复游戏")
-			}
-			break
-		}
-	}
-	if len(damaged) > 0 {
-		status, err := manager.Inspect(directory)
-		if err != nil {
-			return "", err
-		}
-		damaged = excludeLocalized(damaged, status)
-	}
-	if err := profile.checkModifiedAssets(root, damaged, action == confirmPatchAction); err != nil {
-		return "", err
-	}
-	if err := ctx.Err(); err != nil {
+	if err := profile.verifyLaunchManifest(ctx, root, m, checkMode, directory, action == confirmPatchAction, manager.Inspect, func(done, total int) {
+		progress("正在校验游戏", done, total)
+	}); err != nil {
 		return "", err
 	}
 	if mode == "steam" && !LaunchedBySteam() {
@@ -991,6 +983,48 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 		return "", fmt.Errorf("无法启动游戏：%w", err)
 	}
 	return "", nil
+}
+
+func (profile regionProfile) verifyLaunchManifest(
+	ctx context.Context,
+	root *os.Root,
+	m manifest,
+	checkMode, directory string,
+	confirmed bool,
+	inspect func(string) (jploc.InstallStatus, error),
+	progress func(int, int),
+) error {
+	if progress == nil {
+		progress = func(int, int) {}
+	}
+	files := m.Files
+	if checkMode == executableCheck {
+		files = nil
+	}
+	damaged, err := findDamaged(ctx, root, files, false, progress)
+	if err != nil {
+		return err
+	}
+	for _, f := range m.Files {
+		if strings.EqualFold(f.name(), profile.executable) {
+			ok, err := checkFile(ctx, root, f, true)
+			if err != nil || !ok {
+				return errors.New(profile.executable + " 校验失败，请修复游戏")
+			}
+			break
+		}
+	}
+	if len(damaged) > 0 {
+		status, err := inspect(directory)
+		if err != nil {
+			return err
+		}
+		damaged = excludeLocalized(damaged, status)
+	}
+	if err := profile.checkModifiedAssets(root, damaged, confirmed); err != nil {
+		return err
+	}
+	return ctx.Err()
 }
 
 func (p *panel) watchTransfer(ctx context.Context, rate *downloadRate) {

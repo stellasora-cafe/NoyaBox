@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -111,5 +112,58 @@ func TestToolboxReleaseStatus(t *testing.T) {
 		if !strings.Contains(message, tc.message) || link != wantLink {
 			t.Errorf("%s vs %s: %q, %q", tc.local, tc.tag, message, link)
 		}
+	}
+}
+
+func TestToolboxUpdateMirrorFallback(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		status  int
+		body    string
+		wantTag string
+	}{
+		{"mirror", 200, `{"tag_name":"v1.2.3"}`, "v1.2.3"},
+		{"missing", 404, "", "v2.0.0"},
+		{"malformed", 200, "<html>", "v2.0.0"},
+		{"invalid tag", 200, `{"tag_name":"latest"}`, "v2.0.0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var paths []string
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				paths = append(paths, r.URL.Path)
+				if r.URL.Path == "/toolbox/latest.json" {
+					w.WriteHeader(tc.status)
+					_, _ = io.WriteString(w, tc.body)
+					return
+				}
+				_, _ = io.WriteString(w, `{"tag_name":"v2.0.0"}`)
+			}))
+			defer server.Close()
+			message, link := checkToolboxUpdate(t.Context(), "v1.0.0", server.Client(), server.URL+"/toolbox/latest.json", server.URL+"/github")
+			wantPaths := []string{"/toolbox/latest.json"}
+			if tc.wantTag == "v2.0.0" {
+				wantPaths = append(wantPaths, "/github")
+			}
+			if !slices.Equal(paths, wantPaths) || !strings.Contains(message, tc.wantTag) || !strings.HasSuffix(link, "/"+tc.wantTag) {
+				t.Fatalf("%v, %q, %q", paths, message, link)
+			}
+		})
+	}
+}
+
+func TestToolboxUpdateMirrorRejectsBlockedRedirect(t *testing.T) {
+	var paths []string
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		if r.URL.Path == "/toolbox/latest.json" {
+			http.Redirect(w, r, "https://stella.ennead.cc/latest.json", http.StatusFound)
+			return
+		}
+		_, _ = io.WriteString(w, `{"tag_name":"v2.1.0"}`)
+	}))
+	defer server.Close()
+	message, link := checkToolboxUpdate(t.Context(), "v1.0.0", server.Client(), server.URL+"/toolbox/latest.json", server.URL+"/github")
+	if !slices.Equal(paths, []string{"/toolbox/latest.json", "/github"}) || !strings.Contains(message, "v2.1.0") || !strings.HasSuffix(link, "/v2.1.0") {
+		t.Fatalf("%v, %q, %q", paths, message, link)
 	}
 }

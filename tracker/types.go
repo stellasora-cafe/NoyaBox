@@ -126,6 +126,8 @@ type ActivityPool struct {
 	Name      string `json:"name"`
 	Pulls     int    `json:"pulls"`
 	FiveStars int    `json:"five_stars"`
+	Start     int64  `json:"start"`
+	End       int64  `json:"end"`
 }
 
 type HomeSummary struct {
@@ -205,7 +207,7 @@ type Pool struct {
 	LastTime     int64       `json:"lastTime"`
 	Well         bool        `json:"well"`
 	Entries      []PoolEntry `json:"entries"`
-	EntriesTotal int         `json:"entriesTotal,omitempty"`
+	EntriesTotal int         `json:"entriesTotal"`
 }
 
 type PoolEntry struct {

@@ -61,7 +61,7 @@ func (c RemoteClient) client(timeout time.Duration) *http.Client {
 		client = *c.HTTPClient
 	}
 	if c.UseBestCF {
-		client = *NewPreferredHTTPClient(&client, bestCFURLHost(c.releaseBaseURL()), c.BestCF)
+		client = *NewPreferredHTTPClient(&client, BestCFHost(c.releaseBaseURL()), c.BestCF)
 	}
 	previous := client.CheckRedirect
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {

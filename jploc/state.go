@@ -37,6 +37,7 @@ type InstallStatus struct {
 	Files                            map[string]string
 	Modules                          map[string]bool
 	HasPatchedFiles, BackupComplete  bool
+	catalogChecked                   bool
 	patchedCount, missingBackupCount int
 }
 type Manager struct {
@@ -54,7 +55,11 @@ func NewManager(dataDir string) *Manager {
 	return NewManagerWithProfile(dataDir, JPProfile())
 }
 func NewManagerWithProfile(dataDir string, profile Profile) *Manager {
-	selector := NewBestCFSelector(dataDir)
+	return NewManagerWithBestCF(dataDir, profile, NewBestCFSelector(dataDir))
+}
+
+// NewManagerWithBestCF shares preferred nodes and connection pools with other clients.
+func NewManagerWithBestCF(dataDir string, profile Profile, selector *BestCFSelector) *Manager {
 	useBestCF := profile.DefaultBaseURL != ""
 	return &Manager{
 		DataDir: dataDir,
@@ -79,8 +84,8 @@ func NewManagerWithProfile(dataDir string, profile Profile) *Manager {
 // BestCFStatus returns the current selection for the release URL without network I/O.
 func (m *Manager) BestCFStatus(_ context.Context) BestCFStatus {
 	c := m.RemoteClient
-	if host := bestCFURLHost(c.releaseBaseURL()); c.UseBestCF && c.BestCF != nil && host != "" {
-		return c.BestCF.status(host)
+	if host := BestCFHost(c.releaseBaseURL()); c.UseBestCF && c.BestCF != nil && host != "" {
+		return c.BestCF.Status(host)
 	}
 	return BestCFStatus{}
 }
@@ -88,7 +93,7 @@ func (m *Manager) BestCFStatus(_ context.Context) BestCFStatus {
 // RefreshBestCF fetches new candidates and measures their TLS latency.
 func (m *Manager) RefreshBestCF(ctx context.Context) (BestCFStatus, error) {
 	c := m.RemoteClient
-	host := bestCFURLHost(c.releaseBaseURL())
+	host := BestCFHost(c.releaseBaseURL())
 	if !c.UseBestCF || c.BestCF == nil || host == "" {
 		return BestCFStatus{}, errors.New("preferred IP selection is disabled for this release URL")
 	}
@@ -99,7 +104,7 @@ func (m *Manager) RefreshBestCF(ctx context.Context) (BestCFStatus, error) {
 func (m *Manager) RotateBestCF() BestCFStatus {
 	c := m.RemoteClient
 	if c.UseBestCF && c.BestCF != nil {
-		return c.BestCF.Rotate(bestCFURLHost(c.releaseBaseURL()))
+		return c.BestCF.Rotate(BestCFHost(c.releaseBaseURL()))
 	}
 	return BestCFStatus{}
 }
@@ -437,7 +442,9 @@ func (m *Manager) inspectCatalog(ctx context.Context, dir string) (InstallStatus
 		s.Warnings = append(s.Warnings, "无法获取"+m.effectiveProfile().patchName()+"清单："+e.Error())
 		return s, nil
 	}
-	return m.inspect(dir)
+	s, e = m.inspect(dir)
+	s.catalogChecked = true
+	return s, e
 }
 func (m *Manager) PrepareProtectedLaunch(ctx context.Context, req ProtectedLaunchRequest) (*ProtectedLaunchDecision, error) {
 	engineMu.Lock()
@@ -464,10 +471,11 @@ func (m *Manager) PrepareProtectedLaunch(ctx context.Context, req ProtectedLaunc
 			d.AllowLaunch = true
 			return d, nil
 		}
-		d.Message = "缺少适用的" + profile.patchName() + "清单，无法核实游戏文件。请联网获取清单。" + strings.Join(s.Warnings, "；")
-		return d, nil
-	}
-	if !s.HasPatchedFiles && profile.ID != "cnuncensor" {
+		if !s.catalogChecked {
+			d.Message = "缺少适用的" + profile.patchName() + "清单，无法核实游戏文件。请联网获取清单。" + strings.Join(s.Warnings, "；")
+			return d, nil
+		}
+	} else if !s.HasPatchedFiles && profile.ID != "cnuncensor" {
 		d.AllowLaunch = true
 		return d, nil
 	}
@@ -497,6 +505,9 @@ func (m *Manager) PrepareProtectedLaunch(ctx context.Context, req ProtectedLaunc
 				e = m.finishRepair(dir)
 			}
 		}
+	case ProbeMaintenance:
+		d.AllowLaunch = req.AllowOnUnknown
+		d.Message = d.Probe.Detail
 	default:
 		d.AllowLaunch = req.AllowOnUnknown
 		d.Message = d.Probe.Detail

@@ -1,0 +1,6342 @@
+{
+  "ready": {
+    "type": "event",
+    "name": "ready",
+    "payload": {
+      "protocolVersion": 1
+    }
+  },
+  "cases": {
+    "primary.state": {
+      "response": {
+        "id": "primary.state",
+        "result": {
+          "protocolVersion": 1,
+          "version": "2.0.1",
+          "busy": false,
+          "offline": true,
+          "preferences": {
+            "color_mode": "light",
+            "auto_upload": false,
+            "auto_upload_hhmx": false,
+            "auto_upload_hhmx_progress": false,
+            "auto_update": true,
+            "update_channel": "beta",
+            "pool_columns": null
+          },
+          "accounts": [
+            {
+              "key": "10000001",
+              "uid": "10000001",
+              "name": "合成账号甲",
+              "label": "合成账号甲",
+              "groups": 59
+            },
+            {
+              "key": "10000002",
+              "uid": "10000002",
+              "name": "合成账号乙",
+              "label": "合成账号乙",
+              "groups": 1
+            },
+            {
+              "key": "default",
+              "uid": "",
+              "name": "",
+              "label": "默认账号",
+              "groups": 1
+            }
+          ],
+          "activeAccount": "10000001",
+          "server": "cn",
+          "serverManual": true,
+          "servers": [
+            {
+              "key": "cn",
+              "label": "国服"
+            },
+            {
+              "key": "intl",
+              "label": "国际服"
+            },
+            {
+              "key": "jp",
+              "label": "日服"
+            },
+            {
+              "key": "tw",
+              "label": "台服"
+            }
+          ],
+          "archivePath": "<OUTPUT_DIR>/10000001.json",
+          "summary": {
+            "uid": "10000001",
+            "pulls": 500,
+            "five": 72,
+            "rate": 14.4,
+            "average": 6.9,
+            "groups": 59,
+            "categories": [
+              {
+                "key": "traveler_limited",
+                "name": "旅人限时招募",
+                "pulls": 483,
+                "five": 66,
+                "pity": 292,
+                "limit": 160,
+                "average": 7.3
+              },
+              {
+                "key": "disc_limited",
+                "name": "秘纹限时招募",
+                "pulls": 9,
+                "five": 4,
+                "pity": 3,
+                "limit": 120,
+                "average": 2.2
+              },
+              {
+                "key": "traveler_standard",
+                "name": "旅人常驻招募",
+                "pulls": 3,
+                "five": 0,
+                "pity": 3,
+                "limit": 160,
+                "average": null
+              },
+              {
+                "key": "disc_standard",
+                "name": "秘纹常驻招募",
+                "pulls": 2,
+                "five": 0,
+                "pity": 2,
+                "limit": 120,
+                "average": null
+              }
+            ],
+            "activity": [
+              {
+                "gid": 1001,
+                "name": "合成周年特选池（活动）",
+                "pulls": 3,
+                "five_stars": 2,
+                "start": 1767974405,
+                "end": 1767974405
+              }
+            ],
+            "firstTime": 1767196799,
+            "lastTime": 1767974405
+          },
+          "tasks": [],
+          "outputPath": "<OUTPUT_DIR>",
+          "bindCommand": "星塔抽卡绑定 UID 10000001",
+          "update": {
+            "status": "idle",
+            "automatic": false
+          },
+          "packaged": false
+        }
+      }
+    },
+    "primary.home": {
+      "response": {
+        "id": "primary.home",
+        "result": {
+          "accountKey": "10000001",
+          "uid": "10000001",
+          "roster": {
+            "available": true,
+            "count": 4,
+            "highestLevel": 60,
+            "updatedAt": "2026-01-01T12:00:00+08:00",
+            "portraits": [
+              {
+                "id": 110,
+                "name": "翡冷翠",
+                "level": 60
+              },
+              {
+                "id": 114,
+                "name": "猫眼",
+                "level": 60
+              },
+              {
+                "id": 158,
+                "name": "菈露（圣夜）",
+                "level": 35
+              }
+            ],
+            "emblems": 2
+          },
+          "affinity": {
+            "available": true,
+            "count": 2,
+            "highestLevel": 4,
+            "updatedAt": "2026-01-01T12:00:00+08:00",
+            "portraits": [
+              {
+                "id": 110,
+                "name": "翡冷翠",
+                "level": 4
+              },
+              {
+                "id": 114,
+                "name": "猫眼",
+                "level": 4
+              }
+            ],
+            "emblems": 0
+          },
+          "recentFive": [
+            {
+              "key": "anniversary_selected:0:2",
+              "name": "你与我相似",
+              "kind": "disc",
+              "itemId": 214003,
+              "time": 1767974405,
+              "poolName": "合成周年特选池",
+              "result": "—"
+            },
+            {
+              "key": "anniversary_selected:0:1",
+              "name": "苍兰",
+              "kind": "traveler",
+              "itemId": 125,
+              "time": 1767974405,
+              "poolName": "合成周年特选池",
+              "result": "—"
+            },
+            {
+              "key": "disc_limited:2:1",
+              "name": "秘纹 #214099",
+              "kind": "disc",
+              "itemId": 214099,
+              "time": 1767974403,
+              "poolName": "合成秘纹乙池",
+              "result": "歪"
+            },
+            {
+              "key": "disc_limited:2:0",
+              "name": "猫神降歌",
+              "kind": "disc",
+              "itemId": 214001,
+              "time": 1767974403,
+              "poolName": "合成秘纹乙池",
+              "result": "歪"
+            }
+          ]
+        }
+      }
+    },
+    "primary.roster": {
+      "response": {
+        "id": "primary.roster",
+        "result": {
+          "uid": "10000001",
+          "updatedAt": "2026-01-01T12:00:00+08:00",
+          "characters": [
+            {
+              "id": 114,
+              "name": "猫眼",
+              "level": 60,
+              "advance": 4,
+              "favorite": true,
+              "skills": [
+                8,
+                6,
+                3
+              ],
+              "talent": {
+                "active": 2,
+                "max": 6,
+                "nodes": [
+                  1,
+                  3
+                ],
+                "names": [
+                  "合成天赋"
+                ],
+                "descs": [
+                  "合成说明"
+                ],
+                "fate": [
+                  2
+                ]
+              },
+              "emblems": [
+                {
+                  "slot": 1,
+                  "slotName": "尖章",
+                  "index": 2,
+                  "preset": 1,
+                  "active": true,
+                  "name": "合成纹章甲",
+                  "type": 1,
+                  "typeName": "尖章",
+                  "gemId": 101,
+                  "generateId": 0,
+                  "refreshId": 0,
+                  "icon": "",
+                  "desc": "",
+                  "locked": true,
+                  "upgrades": [
+                    2,
+                    1
+                  ],
+                  "alterUpgrades": [],
+                  "affixes": [],
+                  "alterAffixes": [],
+                  "affixNames": [],
+                  "attrs": [
+                    {
+                      "attrId": 3,
+                      "value": 1.25,
+                      "cfgValue": 2.0,
+                      "name": "合成属性"
+                    }
+                  ],
+                  "skillAffixes": [
+                    {
+                      "typeId": 2,
+                      "id": 8,
+                      "level": 3,
+                      "name": "合成技能"
+                    }
+                  ],
+                  "potentialAffixes": []
+                },
+                {
+                  "slot": 1,
+                  "slotName": "尖章",
+                  "index": 3,
+                  "preset": 2,
+                  "active": false,
+                  "name": "合成纹章乙",
+                  "type": 2,
+                  "typeName": "尖章",
+                  "gemId": 102,
+                  "generateId": 0,
+                  "refreshId": 0,
+                  "icon": "",
+                  "desc": "",
+                  "locked": false,
+                  "upgrades": [],
+                  "alterUpgrades": [
+                    1
+                  ],
+                  "affixes": [],
+                  "alterAffixes": [],
+                  "affixNames": [],
+                  "attrs": [],
+                  "skillAffixes": [],
+                  "potentialAffixes": [
+                    {
+                      "typeId": 1,
+                      "id": 7,
+                      "level": 2,
+                      "name": "合成潜能"
+                    }
+                  ]
+                }
+              ],
+              "slots": [
+                {
+                  "slot": 1,
+                  "name": "合成槽位",
+                  "unlockLevel": 20
+                }
+              ],
+              "potentials": {
+                "1": [
+                  "合成潜能"
+                ]
+              }
+            },
+            {
+              "id": 125,
+              "name": "苍兰",
+              "level": 10,
+              "advance": 0,
+              "favorite": false,
+              "skills": [],
+              "talent": {
+                "active": 0,
+                "max": 0,
+                "nodes": [],
+                "names": [],
+                "descs": [],
+                "fate": []
+              },
+              "emblems": [],
+              "slots": [],
+              "potentials": {}
+            },
+            {
+              "id": 110,
+              "name": "翡冷翠",
+              "level": 60,
+              "advance": 0,
+              "favorite": false,
+              "skills": [],
+              "talent": {
+                "active": 0,
+                "max": 0,
+                "nodes": [],
+                "names": [],
+                "descs": [],
+                "fate": []
+              },
+              "emblems": [],
+              "slots": [],
+              "potentials": {}
+            },
+            {
+              "id": 158,
+              "name": "菈露（圣夜）",
+              "level": 35,
+              "advance": 0,
+              "favorite": false,
+              "skills": [],
+              "talent": {
+                "active": 0,
+                "max": 0,
+                "nodes": [],
+                "names": [],
+                "descs": [],
+                "fate": []
+              },
+              "emblems": [],
+              "slots": [],
+              "potentials": {}
+            }
+          ],
+          "path": "<OUTPUT_DIR>/10000001_roster.json"
+        }
+      }
+    },
+    "primary.affinity": {
+      "response": {
+        "id": "primary.affinity",
+        "result": {
+          "uid": "10000001",
+          "updatedAt": "2026-01-01T12:00:00+08:00",
+          "entries": [
+            {
+              "id": 114,
+              "name": "猫眼",
+              "level": 4,
+              "exp": 1,
+              "need": 3,
+              "ratio": 0.3333,
+              "favorite": true
+            },
+            {
+              "id": 110,
+              "name": "翡冷翠",
+              "level": 4,
+              "exp": 0,
+              "need": 0,
+              "ratio": 0.0,
+              "favorite": false
+            }
+          ],
+          "path": "<OUTPUT_DIR>/10000001_affinity.json"
+        }
+      }
+    },
+    "calendar": {
+      "response": {
+        "id": "calendar",
+        "result": {
+          "items": [
+            {
+              "id": 900002,
+              "name": "旧封面活动",
+              "title": "合成公告：旧封面活动",
+              "kind": "event",
+              "startAt": 1767196800,
+              "endAt": 4070880000,
+              "startApproximate": false,
+              "description": "合成日历缓存",
+              "url": "https://stellasora.yostar.cn/news/900002",
+              "cover": "app://calendar/12e6164edcdf010bd6b0d694bb9ddf64c3882e8dc82c0a4633f743ae1f92edd5.webp?v=1767225600000000000"
+            },
+            {
+              "id": 900003,
+              "name": "无损封面招募",
+              "title": "合成公告：无损封面招募",
+              "kind": "recruit",
+              "startAt": 1767283200,
+              "endAt": 4070880000,
+              "startApproximate": true,
+              "description": "合成日历缓存",
+              "url": "https://stellasora.yostar.cn/news/900003",
+              "cover": "app://calendar/3547d87469a0f4ce9b7c390c79ab70c1fa2c912876fb1e1fd8e893acfc9e4208.webp?v=1767225600000000000"
+            },
+            {
+              "id": 900004,
+              "name": "无封面常驻",
+              "title": "合成公告：无封面常驻",
+              "kind": "permanent",
+              "startAt": 1767369600,
+              "endAt": 4070880000,
+              "startApproximate": false,
+              "description": "合成日历缓存",
+              "url": "https://stellasora.yostar.cn/news/900004",
+              "cover": ""
+            }
+          ],
+          "updatedAt": 1767196800,
+          "loading": false,
+          "stale": true,
+          "error": "",
+          "offline": true,
+          "source": "星塔旅人国服官网",
+          "sourceUrl": "https://stellasora.yostar.cn"
+        }
+      }
+    },
+    "five.default": {
+      "response": {
+        "id": "five.default",
+        "result": {
+          "items": [
+            {
+              "gid": 1001,
+              "name": "合成周年特选池",
+              "category": "anniversary_selected",
+              "activity": true,
+              "pulls": 3,
+              "five": 2,
+              "start": "2026-01-10",
+              "end": "2026-01-31",
+              "lastTime": 1767974405,
+              "well": false,
+              "entries": [
+                {
+                  "itemId": 214003,
+                  "kind": "disc",
+                  "name": "你与我相似",
+                  "time": 1767974405,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "—"
+                },
+                {
+                  "itemId": 125,
+                  "kind": "traveler",
+                  "name": "苍兰",
+                  "time": 1767974405,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "—"
+                }
+              ],
+              "entriesTotal": 2
+            },
+            {
+              "gid": 20902,
+              "name": "合成秘纹乙池",
+              "category": "disc_limited",
+              "activity": false,
+              "pulls": 6,
+              "five": 3,
+              "start": "2026-01-10",
+              "end": "2026-01-11",
+              "lastTime": 1767974404,
+              "well": false,
+              "entries": [
+                {
+                  "itemId": 214099,
+                  "kind": "disc",
+                  "name": "秘纹 #214099",
+                  "time": 1767974403,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "歪"
+                },
+                {
+                  "itemId": 214001,
+                  "kind": "disc",
+                  "name": "猫神降歌",
+                  "time": 1767974403,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "歪"
+                },
+                {
+                  "itemId": 214002,
+                  "kind": "disc",
+                  "name": "空与花与诗",
+                  "time": 1767974402,
+                  "interval": 4,
+                  "reward": false,
+                  "result": "UP"
+                }
+              ],
+              "entriesTotal": 3
+            },
+            {
+              "gid": 20901,
+              "name": "合成秘纹甲池",
+              "category": "disc_limited",
+              "activity": false,
+              "pulls": 3,
+              "five": 1,
+              "start": "2026-01-10",
+              "end": "2026-01-10",
+              "lastTime": 1767974401,
+              "well": false,
+              "entries": [
+                {
+                  "itemId": 214001,
+                  "kind": "disc",
+                  "name": "猫神降歌",
+                  "time": 1767974401,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                }
+              ],
+              "entriesTotal": 1
+            },
+            {
+              "gid": 2,
+              "name": "追忆洄游",
+              "category": "disc_standard",
+              "activity": false,
+              "pulls": 2,
+              "five": 0,
+              "start": "",
+              "end": "",
+              "lastTime": 1767974400,
+              "well": false,
+              "entries": [],
+              "entriesTotal": 0
+            },
+            {
+              "gid": 1,
+              "name": "星塔漫途",
+              "category": "traveler_standard",
+              "activity": false,
+              "pulls": 3,
+              "five": 0,
+              "start": "",
+              "end": "",
+              "lastTime": 1767974400,
+              "well": false,
+              "entries": [],
+              "entriesTotal": 0
+            },
+            {
+              "gid": 10903,
+              "name": "合成旅人一百十九池",
+              "category": "traveler_limited",
+              "activity": false,
+              "pulls": 121,
+              "five": 0,
+              "start": "2026-01-07",
+              "end": "2026-01-08",
+              "lastTime": 1767888000,
+              "well": false,
+              "entries": [],
+              "entriesTotal": 0
+            },
+            {
+              "gid": 10902,
+              "name": "合成旅人二百四十池",
+              "category": "traveler_limited",
+              "activity": false,
+              "pulls": 240,
+              "five": 64,
+              "start": "2026-01-04",
+              "end": "2026-01-05",
+              "lastTime": 1767456023,
+              "well": true,
+              "entries": [
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈 露(圣夜)",
+                  "time": 1767456023,
+                  "interval": null,
+                  "reward": true,
+                  "result": "井"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 114,
+                  "kind": "traveler",
+                  "name": "猫眼",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "歪"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                }
+              ],
+              "entriesTotal": 65
+            },
+            {
+              "gid": 10901,
+              "name": "合成旅人一百二十池",
+              "category": "traveler_limited",
+              "activity": false,
+              "pulls": 122,
+              "five": 2,
+              "start": "2026-01-01",
+              "end": "2026-01-02",
+              "lastTime": 1767369600,
+              "well": true,
+              "entries": [
+                {
+                  "itemId": 110,
+                  "kind": "traveler",
+                  "name": "翡冷翠",
+                  "time": 1767369599,
+                  "interval": null,
+                  "reward": true,
+                  "result": "井"
+                },
+                {
+                  "itemId": 110,
+                  "kind": "traveler",
+                  "name": "翡冷翠",
+                  "time": 1767196800,
+                  "interval": 4,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 114,
+                  "kind": "traveler",
+                  "name": "猫眼",
+                  "time": 1767196800,
+                  "interval": 3,
+                  "reward": false,
+                  "result": "歪"
+                }
+              ],
+              "entriesTotal": 3
+            }
+          ],
+          "total": 8,
+          "page": 1,
+          "pageSize": 50
+        }
+      }
+    },
+    "five.ascending": {
+      "response": {
+        "id": "five.ascending",
+        "result": {
+          "items": [
+            {
+              "gid": 10901,
+              "name": "合成旅人一百二十池",
+              "category": "traveler_limited",
+              "activity": false,
+              "pulls": 122,
+              "five": 2,
+              "start": "2026-01-01",
+              "end": "2026-01-02",
+              "lastTime": 1767369600,
+              "well": true,
+              "entries": [
+                {
+                  "itemId": 110,
+                  "kind": "traveler",
+                  "name": "翡冷翠",
+                  "time": 1767369599,
+                  "interval": null,
+                  "reward": true,
+                  "result": "井"
+                },
+                {
+                  "itemId": 110,
+                  "kind": "traveler",
+                  "name": "翡冷翠",
+                  "time": 1767196800,
+                  "interval": 4,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 114,
+                  "kind": "traveler",
+                  "name": "猫眼",
+                  "time": 1767196800,
+                  "interval": 3,
+                  "reward": false,
+                  "result": "歪"
+                }
+              ],
+              "entriesTotal": 3
+            },
+            {
+              "gid": 10902,
+              "name": "合成旅人二百四十池",
+              "category": "traveler_limited",
+              "activity": false,
+              "pulls": 240,
+              "five": 64,
+              "start": "2026-01-04",
+              "end": "2026-01-05",
+              "lastTime": 1767456023,
+              "well": true,
+              "entries": [
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈 露(圣夜)",
+                  "time": 1767456023,
+                  "interval": null,
+                  "reward": true,
+                  "result": "井"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 114,
+                  "kind": "traveler",
+                  "name": "猫眼",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "歪"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                }
+              ],
+              "entriesTotal": 65
+            },
+            {
+              "gid": 10903,
+              "name": "合成旅人一百十九池",
+              "category": "traveler_limited",
+              "activity": false,
+              "pulls": 121,
+              "five": 0,
+              "start": "2026-01-07",
+              "end": "2026-01-08",
+              "lastTime": 1767888000,
+              "well": false,
+              "entries": [],
+              "entriesTotal": 0
+            },
+            {
+              "gid": 1,
+              "name": "星塔漫途",
+              "category": "traveler_standard",
+              "activity": false,
+              "pulls": 3,
+              "five": 0,
+              "start": "",
+              "end": "",
+              "lastTime": 1767974400,
+              "well": false,
+              "entries": [],
+              "entriesTotal": 0
+            },
+            {
+              "gid": 2,
+              "name": "追忆洄游",
+              "category": "disc_standard",
+              "activity": false,
+              "pulls": 2,
+              "five": 0,
+              "start": "",
+              "end": "",
+              "lastTime": 1767974400,
+              "well": false,
+              "entries": [],
+              "entriesTotal": 0
+            },
+            {
+              "gid": 20901,
+              "name": "合成秘纹甲池",
+              "category": "disc_limited",
+              "activity": false,
+              "pulls": 3,
+              "five": 1,
+              "start": "2026-01-10",
+              "end": "2026-01-10",
+              "lastTime": 1767974401,
+              "well": false,
+              "entries": [
+                {
+                  "itemId": 214001,
+                  "kind": "disc",
+                  "name": "猫神降歌",
+                  "time": 1767974401,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                }
+              ],
+              "entriesTotal": 1
+            },
+            {
+              "gid": 20902,
+              "name": "合成秘纹乙池",
+              "category": "disc_limited",
+              "activity": false,
+              "pulls": 6,
+              "five": 3,
+              "start": "2026-01-10",
+              "end": "2026-01-11",
+              "lastTime": 1767974404,
+              "well": false,
+              "entries": [
+                {
+                  "itemId": 214099,
+                  "kind": "disc",
+                  "name": "秘纹 #214099",
+                  "time": 1767974403,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "歪"
+                },
+                {
+                  "itemId": 214001,
+                  "kind": "disc",
+                  "name": "猫神降歌",
+                  "time": 1767974403,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "歪"
+                },
+                {
+                  "itemId": 214002,
+                  "kind": "disc",
+                  "name": "空与花与诗",
+                  "time": 1767974402,
+                  "interval": 4,
+                  "reward": false,
+                  "result": "UP"
+                }
+              ],
+              "entriesTotal": 3
+            },
+            {
+              "gid": 1001,
+              "name": "合成周年特选池",
+              "category": "anniversary_selected",
+              "activity": true,
+              "pulls": 3,
+              "five": 2,
+              "start": "2026-01-10",
+              "end": "2026-01-31",
+              "lastTime": 1767974405,
+              "well": false,
+              "entries": [
+                {
+                  "itemId": 214003,
+                  "kind": "disc",
+                  "name": "你与我相似",
+                  "time": 1767974405,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "—"
+                },
+                {
+                  "itemId": 125,
+                  "kind": "traveler",
+                  "name": "苍兰",
+                  "time": 1767974405,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "—"
+                }
+              ],
+              "entriesTotal": 2
+            }
+          ],
+          "total": 8,
+          "page": 1,
+          "pageSize": 50
+        }
+      }
+    },
+    "five.activity": {
+      "response": {
+        "id": "five.activity",
+        "result": {
+          "items": [
+            {
+              "gid": 1001,
+              "name": "合成周年特选池",
+              "category": "anniversary_selected",
+              "activity": true,
+              "pulls": 3,
+              "five": 2,
+              "start": "2026-01-10",
+              "end": "2026-01-31",
+              "lastTime": 1767974405,
+              "well": false,
+              "entries": [
+                {
+                  "itemId": 214003,
+                  "kind": "disc",
+                  "name": "你与我相似",
+                  "time": 1767974405,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "—"
+                },
+                {
+                  "itemId": 125,
+                  "kind": "traveler",
+                  "name": "苍兰",
+                  "time": 1767974405,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "—"
+                }
+              ],
+              "entriesTotal": 2
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "pageSize": 50
+        }
+      }
+    },
+    "five.poolName": {
+      "response": {
+        "id": "five.poolName",
+        "result": {
+          "items": [
+            {
+              "gid": 10902,
+              "name": "合成旅人二百四十池",
+              "category": "traveler_limited",
+              "activity": false,
+              "pulls": 240,
+              "five": 64,
+              "start": "2026-01-04",
+              "end": "2026-01-05",
+              "lastTime": 1767456023,
+              "well": true,
+              "entries": [
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈 露(圣夜)",
+                  "time": 1767456023,
+                  "interval": null,
+                  "reward": true,
+                  "result": "井"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 114,
+                  "kind": "traveler",
+                  "name": "猫眼",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "歪"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                }
+              ],
+              "entriesTotal": 65
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "pageSize": 50
+        }
+      }
+    },
+    "five.itemName": {
+      "response": {
+        "id": "five.itemName",
+        "result": {
+          "items": [
+            {
+              "gid": 10902,
+              "name": "合成旅人二百四十池",
+              "category": "traveler_limited",
+              "activity": false,
+              "pulls": 240,
+              "five": 64,
+              "start": "2026-01-04",
+              "end": "2026-01-05",
+              "lastTime": 1767456023,
+              "well": true,
+              "entries": [
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                }
+              ],
+              "entriesTotal": 63
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "pageSize": 50
+        }
+      }
+    },
+    "five.truncated": {
+      "response": {
+        "id": "five.truncated",
+        "result": {
+          "items": [
+            {
+              "gid": 10902,
+              "name": "合成旅人二百四十池",
+              "category": "traveler_limited",
+              "activity": false,
+              "pulls": 240,
+              "five": 64,
+              "start": "2026-01-04",
+              "end": "2026-01-05",
+              "lastTime": 1767456023,
+              "well": true,
+              "entries": [
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈 露(圣夜)",
+                  "time": 1767456023,
+                  "interval": null,
+                  "reward": true,
+                  "result": "井"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456006,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456005,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456004,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456003,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456002,
+                  "interval": 2,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456001,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 114,
+                  "kind": "traveler",
+                  "name": "猫眼",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "歪"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                },
+                {
+                  "itemId": 158,
+                  "kind": "traveler",
+                  "name": "菈露（圣夜）",
+                  "time": 1767456000,
+                  "interval": 1,
+                  "reward": false,
+                  "result": "UP"
+                }
+              ],
+              "entriesTotal": 65
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "pageSize": 50
+        }
+      }
+    },
+    "all.clamped": {
+      "response": {
+        "id": "all.clamped",
+        "result": {
+          "items": [
+            {
+              "key": "traveler_limited:1:5",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196800,
+              "itemId": 110,
+              "kind": "traveler",
+              "name": "翡冷翠",
+              "five": true,
+              "poolName": "合成旅人一百二十池",
+              "interval": 4,
+              "activity": false,
+              "result": "UP"
+            },
+            {
+              "key": "traveler_limited:1:1",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196800,
+              "itemId": 114,
+              "kind": "traveler",
+              "name": "猫眼",
+              "five": true,
+              "poolName": "合成旅人一百二十池",
+              "interval": 3,
+              "activity": false,
+              "result": "歪"
+            }
+          ],
+          "total": 72,
+          "page": 8,
+          "pageSize": 10
+        }
+      }
+    },
+    "all.sameSecond": {
+      "response": {
+        "id": "all.sameSecond",
+        "result": {
+          "items": [
+            {
+              "key": "traveler_limited:13:0",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767369600,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:12:9",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767369599,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:12:8",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767369599,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:12:7",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767369599,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:12:6",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767369599,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:12:5",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767369599,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:12:4",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767369599,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:12:3",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767369599,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:12:2",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767369599,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:12:1",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767369599,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:12:0",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767369599,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:11:9",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196810,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:11:8",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196810,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:11:7",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196810,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:11:6",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196810,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:11:5",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196810,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:11:4",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196810,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:11:3",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196810,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:11:2",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196810,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:11:1",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196810,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:11:0",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196810,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:10:9",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196809,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:10:8",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196809,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:10:7",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196809,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:10:6",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196809,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:10:5",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196809,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:10:4",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196809,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:10:3",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196809,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:10:2",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196809,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:10:1",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196809,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:10:0",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196809,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:9:9",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196808,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:9:8",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196808,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:9:7",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196808,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:9:6",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196808,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:9:5",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196808,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:9:4",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196808,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:9:3",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196808,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:9:2",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196808,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:9:1",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196808,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:9:0",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196808,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:8:9",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196807,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:8:8",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196807,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:8:7",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196807,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:8:6",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196807,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:8:5",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196807,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:8:4",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196807,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:8:3",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196807,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:8:2",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196807,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:8:1",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196807,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:8:0",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196807,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:7:9",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196806,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:7:8",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196806,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:7:7",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196806,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:7:6",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196806,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:7:5",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196806,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:7:4",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196806,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:7:3",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196806,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:7:2",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196806,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:7:1",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196806,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:7:0",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196806,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:6:9",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196805,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:6:8",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196805,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:6:7",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196805,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:6:6",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196805,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:6:5",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196805,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:6:4",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196805,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:6:3",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196805,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:6:2",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196805,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:6:1",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196805,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:6:0",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196805,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:5:9",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196804,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:5:8",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196804,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:5:7",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196804,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:5:6",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196804,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:5:5",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196804,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:5:4",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196804,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:5:3",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196804,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:5:2",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196804,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:5:1",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196804,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:5:0",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196804,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:4:9",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196803,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:4:8",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196803,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:4:7",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196803,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:4:6",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196803,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:4:5",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196803,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:4:4",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196803,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:4:3",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196803,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:4:2",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196803,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:4:1",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196803,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:4:0",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196803,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:3:9",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196802,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:3:8",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196802,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:3:7",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196802,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:3:6",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196802,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:3:5",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196802,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:3:4",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196802,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:3:3",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196802,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:3:2",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196802,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:3:1",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196802,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:3:0",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196802,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:2:9",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196801,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:2:8",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196801,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:2:7",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196801,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:2:6",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196801,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:2:5",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196801,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:2:4",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196801,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:2:3",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196801,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:2:2",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196801,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:2:1",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196801,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:2:0",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196801,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:1:9",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196800,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:1:8",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196800,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:1:7",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196800,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:1:6",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196800,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:1:5",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196800,
+              "itemId": 110,
+              "kind": "traveler",
+              "name": "翡冷翠",
+              "five": true,
+              "poolName": "合成旅人一百二十池",
+              "interval": 4,
+              "activity": false,
+              "result": "UP"
+            },
+            {
+              "key": "traveler_limited:1:4",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196800,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:1:3",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196800,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:1:2",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196800,
+              "itemId": 107,
+              "kind": "unknown",
+              "name": "缇莉娅",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:1:1",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196800,
+              "itemId": 114,
+              "kind": "traveler",
+              "name": "猫眼",
+              "five": true,
+              "poolName": "合成旅人一百二十池",
+              "interval": 3,
+              "activity": false,
+              "result": "歪"
+            },
+            {
+              "key": "traveler_limited:1:0",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196800,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "traveler_limited:0:0",
+              "category": "traveler_limited",
+              "gid": 10901,
+              "time": 1767196799,
+              "itemId": 103,
+              "kind": "unknown",
+              "name": "琥珀",
+              "five": false,
+              "poolName": "合成旅人一百二十池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            }
+          ],
+          "total": 122,
+          "page": 1,
+          "pageSize": 200
+        }
+      }
+    },
+    "all.discs": {
+      "response": {
+        "id": "all.discs",
+        "result": {
+          "items": [
+            {
+              "key": "disc_limited:3:0",
+              "category": "disc_limited",
+              "gid": 20902,
+              "time": 1767974404,
+              "itemId": 212005,
+              "kind": "unknown",
+              "name": "情热",
+              "five": false,
+              "poolName": "合成秘纹乙池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "disc_limited:2:1",
+              "category": "disc_limited",
+              "gid": 20902,
+              "time": 1767974403,
+              "itemId": 214099,
+              "kind": "disc",
+              "name": "秘纹 #214099",
+              "five": true,
+              "poolName": "合成秘纹乙池",
+              "interval": 1,
+              "activity": false,
+              "result": "歪"
+            },
+            {
+              "key": "disc_limited:2:0",
+              "category": "disc_limited",
+              "gid": 20902,
+              "time": 1767974403,
+              "itemId": 214001,
+              "kind": "disc",
+              "name": "猫神降歌",
+              "five": true,
+              "poolName": "合成秘纹乙池",
+              "interval": 1,
+              "activity": false,
+              "result": "歪"
+            },
+            {
+              "key": "disc_limited:1:2",
+              "category": "disc_limited",
+              "gid": 20902,
+              "time": 1767974402,
+              "itemId": 214002,
+              "kind": "disc",
+              "name": "空与花与诗",
+              "five": true,
+              "poolName": "合成秘纹乙池",
+              "interval": 4,
+              "activity": false,
+              "result": "UP"
+            },
+            {
+              "key": "disc_limited:1:1",
+              "category": "disc_limited",
+              "gid": 20902,
+              "time": 1767974402,
+              "itemId": 212004,
+              "kind": "unknown",
+              "name": "物品 #212004",
+              "five": false,
+              "poolName": "合成秘纹乙池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "disc_limited:1:0",
+              "category": "disc_limited",
+              "gid": 20902,
+              "time": 1767974402,
+              "itemId": 212003,
+              "kind": "unknown",
+              "name": "极乐",
+              "five": false,
+              "poolName": "合成秘纹乙池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "disc_limited:0:2",
+              "category": "disc_limited",
+              "gid": 20901,
+              "time": 1767974401,
+              "itemId": 212002,
+              "kind": "unknown",
+              "name": "喧哗",
+              "five": false,
+              "poolName": "合成秘纹甲池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            },
+            {
+              "key": "disc_limited:0:1",
+              "category": "disc_limited",
+              "gid": 20901,
+              "time": 1767974401,
+              "itemId": 214001,
+              "kind": "disc",
+              "name": "猫神降歌",
+              "five": true,
+              "poolName": "合成秘纹甲池",
+              "interval": 2,
+              "activity": false,
+              "result": "UP"
+            },
+            {
+              "key": "disc_limited:0:0",
+              "category": "disc_limited",
+              "gid": 20901,
+              "time": 1767974401,
+              "itemId": 212001,
+              "kind": "unknown",
+              "name": "盛宴",
+              "five": false,
+              "poolName": "合成秘纹甲池",
+              "interval": null,
+              "activity": false,
+              "result": "—"
+            }
+          ],
+          "total": 9,
+          "page": 1,
+          "pageSize": 50
+        }
+      }
+    },
+    "export": {
+      "response": {
+        "id": "export",
+        "result": {
+          "operationId": "<TASK_ID:export>"
+        }
+      },
+      "terminalTask": {
+        "type": "event",
+        "name": "task",
+        "payload": {
+          "id": "<TASK_ID:export>",
+          "label": "导出记录",
+          "state": "succeeded",
+          "logs": [
+            {
+              "time": "<RUN_LOCAL_TIME>",
+              "message": "开始导出记录"
+            },
+            {
+              "time": "<RUN_LOCAL_TIME>",
+              "message": "JSON / CSV 已导出"
+            },
+            {
+              "time": "<RUN_LOCAL_TIME>",
+              "message": "导出记录完成"
+            }
+          ],
+          "exclusive": true,
+          "startedAt": "<RUN_LOCAL_TIME>",
+          "finishedAt": "<RUN_LOCAL_TIME>"
+        }
+      },
+      "resultEvent": {
+        "type": "event",
+        "name": "result",
+        "payload": {
+          "operationId": "<TASK_ID:export>",
+          "result": {
+            "files": [
+              "<OUTPUT_DIR>/export/stellasora_gacha_<EXPORT_STAMP>.json",
+              "<OUTPUT_DIR>/export/stellasora_gacha_<EXPORT_STAMP>.csv"
+            ]
+          }
+        }
+      },
+      "changedEvent": {
+        "type": "event",
+        "name": "changed",
+        "payload": {
+          "busy": false
+        }
+      }
+    },
+    "share": {
+      "response": {
+        "id": "share",
+        "result": {
+          "operationId": "<TASK_ID:share>"
+        }
+      },
+      "terminalTask": {
+        "type": "event",
+        "name": "task",
+        "payload": {
+          "id": "<TASK_ID:share>",
+          "label": "导出分享文件",
+          "state": "succeeded",
+          "logs": [
+            {
+              "time": "<RUN_LOCAL_TIME>",
+              "message": "开始导出分享文件"
+            },
+            {
+              "time": "<RUN_LOCAL_TIME>",
+              "message": "已导出 10000001.json"
+            },
+            {
+              "time": "<RUN_LOCAL_TIME>",
+              "message": "导出分享文件完成"
+            }
+          ],
+          "exclusive": true,
+          "startedAt": "<RUN_LOCAL_TIME>",
+          "finishedAt": "<RUN_LOCAL_TIME>"
+        }
+      },
+      "resultEvent": {
+        "type": "event",
+        "name": "result",
+        "payload": {
+          "operationId": "<TASK_ID:share>",
+          "result": {
+            "path": "<OUTPUT_DIR>/10000001.json"
+          }
+        }
+      },
+      "changedEvent": {
+        "type": "event",
+        "name": "changed",
+        "payload": {
+          "busy": false
+        }
+      }
+    },
+    "switch.second": {
+      "response": {
+        "id": "switch.second",
+        "result": {
+          "operationId": "<TASK_ID:switch.second>"
+        }
+      },
+      "terminalTask": {
+        "type": "event",
+        "name": "task",
+        "payload": {
+          "id": "<TASK_ID:switch.second>",
+          "label": "账号操作",
+          "state": "succeeded",
+          "logs": [
+            {
+              "time": "<RUN_LOCAL_TIME>",
+              "message": "开始账号操作"
+            },
+            {
+              "time": "<RUN_LOCAL_TIME>",
+              "message": "账号操作完成"
+            }
+          ],
+          "exclusive": true,
+          "startedAt": "<RUN_LOCAL_TIME>",
+          "finishedAt": "<RUN_LOCAL_TIME>"
+        }
+      },
+      "resultEvent": {
+        "type": "event",
+        "name": "result",
+        "payload": {
+          "operationId": "<TASK_ID:switch.second>",
+          "result": {
+            "ok": true
+          }
+        }
+      },
+      "changedEvent": {
+        "type": "event",
+        "name": "changed",
+        "payload": {
+          "busy": false
+        }
+      }
+    },
+    "second.state": {
+      "response": {
+        "id": "second.state",
+        "result": {
+          "protocolVersion": 1,
+          "version": "2.0.1",
+          "busy": false,
+          "offline": true,
+          "preferences": {
+            "color_mode": "light",
+            "auto_upload": false,
+            "auto_upload_hhmx": false,
+            "auto_upload_hhmx_progress": false,
+            "auto_update": true,
+            "update_channel": "beta",
+            "pool_columns": null
+          },
+          "accounts": [
+            {
+              "key": "10000001",
+              "uid": "10000001",
+              "name": "合成账号甲",
+              "label": "合成账号甲",
+              "groups": 59
+            },
+            {
+              "key": "10000002",
+              "uid": "10000002",
+              "name": "合成账号乙",
+              "label": "合成账号乙",
+              "groups": 1
+            },
+            {
+              "key": "default",
+              "uid": "",
+              "name": "",
+              "label": "默认账号",
+              "groups": 1
+            }
+          ],
+          "activeAccount": "10000002",
+          "server": "cn",
+          "serverManual": true,
+          "servers": [
+            {
+              "key": "cn",
+              "label": "国服"
+            },
+            {
+              "key": "intl",
+              "label": "国际服"
+            },
+            {
+              "key": "jp",
+              "label": "日服"
+            },
+            {
+              "key": "tw",
+              "label": "台服"
+            }
+          ],
+          "archivePath": "<OUTPUT_DIR>/10000002.json",
+          "summary": {
+            "uid": "10000002",
+            "pulls": 2,
+            "five": 1,
+            "rate": 50.0,
+            "average": 2.0,
+            "groups": 1,
+            "categories": [
+              {
+                "key": "traveler_limited",
+                "name": "旅人限时招募",
+                "pulls": 0,
+                "five": 0,
+                "pity": 0,
+                "limit": 160,
+                "average": null
+              },
+              {
+                "key": "disc_limited",
+                "name": "秘纹限时招募",
+                "pulls": 0,
+                "five": 0,
+                "pity": 0,
+                "limit": 120,
+                "average": null
+              },
+              {
+                "key": "traveler_standard",
+                "name": "旅人常驻招募",
+                "pulls": 2,
+                "five": 1,
+                "pity": 1,
+                "limit": 160,
+                "average": 2.0
+              },
+              {
+                "key": "disc_standard",
+                "name": "秘纹常驻招募",
+                "pulls": 0,
+                "five": 0,
+                "pity": 0,
+                "limit": 120,
+                "average": null
+              }
+            ],
+            "activity": [],
+            "firstTime": 1769875200,
+            "lastTime": 1769875200
+          },
+          "tasks": [
+            {
+              "id": "<TASK_ID:switch.second>",
+              "label": "账号操作",
+              "state": "succeeded",
+              "logs": [
+                {
+                  "time": "<RUN_LOCAL_TIME>",
+                  "message": "开始账号操作"
+                },
+                {
+                  "time": "<RUN_LOCAL_TIME>",
+                  "message": "账号操作完成"
+                }
+              ],
+              "exclusive": true,
+              "startedAt": "<RUN_LOCAL_TIME>",
+              "finishedAt": "<RUN_LOCAL_TIME>"
+            },
+            {
+              "id": "<TASK_ID:share>",
+              "label": "导出分享文件",
+              "state": "succeeded",
+              "logs": [
+                {
+                  "time": "<RUN_LOCAL_TIME>",
+                  "message": "开始导出分享文件"
+                },
+                {
+                  "time": "<RUN_LOCAL_TIME>",
+                  "message": "已导出 10000001.json"
+                },
+                {
+                  "time": "<RUN_LOCAL_TIME>",
+                  "message": "导出分享文件完成"
+                }
+              ],
+              "exclusive": true,
+              "startedAt": "<RUN_LOCAL_TIME>",
+              "finishedAt": "<RUN_LOCAL_TIME>"
+            },
+            {
+              "id": "<TASK_ID:export>",
+              "label": "导出记录",
+              "state": "succeeded",
+              "logs": [
+                {
+                  "time": "<RUN_LOCAL_TIME>",
+                  "message": "开始导出记录"
+                },
+                {
+                  "time": "<RUN_LOCAL_TIME>",
+                  "message": "JSON / CSV 已导出"
+                },
+                {
+                  "time": "<RUN_LOCAL_TIME>",
+                  "message": "导出记录完成"
+                }
+              ],
+              "exclusive": true,
+              "startedAt": "<RUN_LOCAL_TIME>",
+              "finishedAt": "<RUN_LOCAL_TIME>"
+            }
+          ],
+          "outputPath": "<OUTPUT_DIR>",
+          "bindCommand": "星塔抽卡绑定 UID 10000002",
+          "update": {
+            "status": "idle",
+            "automatic": false
+          },
+          "packaged": false
+        }
+      }
+    },
+    "second.home": {
+      "response": {
+        "id": "second.home",
+        "result": {
+          "accountKey": "10000002",
+          "uid": "10000002",
+          "roster": {
+            "available": false,
+            "count": 0,
+            "highestLevel": 0,
+            "updatedAt": "",
+            "portraits": [],
+            "emblems": 0
+          },
+          "affinity": {
+            "available": false,
+            "count": 0,
+            "highestLevel": 0,
+            "updatedAt": "",
+            "portraits": [],
+            "emblems": 0
+          },
+          "recentFive": [
+            {
+              "key": "traveler_standard:0:0",
+              "name": "苍兰",
+              "kind": "traveler",
+              "itemId": 125,
+              "time": 1769875200,
+              "poolName": "星塔漫途",
+              "result": "—"
+            }
+          ]
+        }
+      }
+    },
+    "second.roster": {
+      "response": {
+        "id": "second.roster",
+        "result": {
+          "uid": "10000002",
+          "updatedAt": "",
+          "characters": [],
+          "path": "<OUTPUT_DIR>/10000002_roster.json"
+        }
+      }
+    },
+    "second.affinity": {
+      "response": {
+        "id": "second.affinity",
+        "result": {
+          "uid": "10000001",
+          "updatedAt": "2026-01-01T12:00:00+08:00",
+          "entries": [
+            {
+              "id": 114,
+              "name": "猫眼",
+              "level": 4,
+              "exp": 1,
+              "need": 3,
+              "ratio": 0.3333,
+              "favorite": true
+            },
+            {
+              "id": 110,
+              "name": "翡冷翠",
+              "level": 4,
+              "exp": 0,
+              "need": 0,
+              "ratio": 0.0,
+              "favorite": false
+            }
+          ],
+          "path": "<OUTPUT_DIR>/10000001_affinity.json"
+        }
+      }
+    },
+    "switch.anonymous": {
+      "response": {
+        "id": "switch.anonymous",
+        "result": {
+          "operationId": "<TASK_ID:switch.anonymous>"
+        }
+      },
+      "terminalTask": {
+        "type": "event",
+        "name": "task",
+        "payload": {
+          "id": "<TASK_ID:switch.anonymous>",
+          "label": "账号操作",
+          "state": "succeeded",
+          "logs": [
+            {
+              "time": "<RUN_LOCAL_TIME>",
+              "message": "开始账号操作"
+            },
+            {
+              "time": "<RUN_LOCAL_TIME>",
+              "message": "账号操作完成"
+            }
+          ],
+          "exclusive": true,
+          "startedAt": "<RUN_LOCAL_TIME>",
+          "finishedAt": "<RUN_LOCAL_TIME>"
+        }
+      },
+      "resultEvent": {
+        "type": "event",
+        "name": "result",
+        "payload": {
+          "operationId": "<TASK_ID:switch.anonymous>",
+          "result": {
+            "ok": true
+          }
+        }
+      },
+      "changedEvent": {
+        "type": "event",
+        "name": "changed",
+        "payload": {
+          "busy": false
+        }
+      }
+    },
+    "anonymous.state": {
+      "response": {
+        "id": "anonymous.state",
+        "result": {
+          "protocolVersion": 1,
+          "version": "2.0.1",
+          "busy": false,
+          "offline": true,
+          "preferences": {
+            "color_mode": "light",
+            "auto_upload": false,
+            "auto_upload_hhmx": false,
+            "auto_upload_hhmx_progress": false,
+            "auto_update": true,
+            "update_channel": "beta",
+            "pool_columns": null
+          },
+          "accounts": [
+            {
+              "key": "10000001",
+              "uid": "10000001",
+              "name": "合成账号甲",
+              "label": "合成账号甲",
+              "groups": 59
+            },
+            {
+              "key": "10000002",
+              "uid": "10000002",
+              "name": "合成账号乙",
+              "label": "合成账号乙",
+              "groups": 1
+            },
+            {
+              "key": "default",
+              "uid": "",
+              "name": "",
+              "label": "默认账号",
+              "groups": 1
+            }
+          ],
+          "activeAccount": "default",
+          "server": "cn",
+          "serverManual": true,
+          "servers": [
+            {
+              "key": "cn",
+              "label": "国服"
+            },
+            {
+              "key": "intl",
+              "label": "国际服"
+            },
+            {
+              "key": "jp",
+              "label": "日服"
+            },
+            {
+              "key": "tw",
+              "label": "台服"
+            }
+          ],
+          "archivePath": "<OUTPUT_DIR>/accounts/default/stellasora_gacha_archive.json",
+          "summary": {
+            "uid": "",
+            "pulls": 1,
+            "five": 0,
+            "rate": 0.0,
+            "average": null,
+            "groups": 1,
+            "categories": [
+              {
+                "key": "traveler_limited",
+                "name": "旅人限时招募",
+                "pulls": 0,
+                "five": 0,
+                "pity": 0,
+                "limit": 160,
+                "average": null
+              },
+              {
+                "key": "disc_limited",
+                "name": "秘纹限时招募",
+                "pulls": 0,
+                "five": 0,
+                "pity": 0,
+                "limit": 120,
+                "average": null
+              },
+              {
+                "key": "traveler_standard",
+                "name": "旅人常驻招募",
+                "pulls": 0,
+                "five": 0,
+                "pity": 0,
+                "limit": 160,
+                "average": null
+              },
+              {
+                "key": "disc_standard",
+                "name": "秘纹常驻招募",
+                "pulls": 1,
+                "five": 0,
+                "pity": 1,
+                "limit": 120,
+                "average": null
+              }
+            ],
+            "activity": [],
+            "firstTime": 1772294400,
+            "lastTime": 1772294400
+          },
+          "tasks": [
+            {
+              "id": "<TASK_ID:switch.anonymous>",
+              "label": "账号操作",
+              "state": "succeeded",
+              "logs": [
+                {
+                  "time": "<RUN_LOCAL_TIME>",
+                  "message": "开始账号操作"
+                },
+                {
+                  "time": "<RUN_LOCAL_TIME>",
+                  "message": "账号操作完成"
+                }
+              ],
+              "exclusive": true,
+              "startedAt": "<RUN_LOCAL_TIME>",
+              "finishedAt": "<RUN_LOCAL_TIME>"
+            },
+            {
+              "id": "<TASK_ID:switch.second>",
+              "label": "账号操作",
+              "state": "succeeded",
+              "logs": [
+                {
+                  "time": "<RUN_LOCAL_TIME>",
+                  "message": "开始账号操作"
+                },
+                {
+                  "time": "<RUN_LOCAL_TIME>",
+                  "message": "账号操作完成"
+                }
+              ],
+              "exclusive": true,
+              "startedAt": "<RUN_LOCAL_TIME>",
+              "finishedAt": "<RUN_LOCAL_TIME>"
+            },
+            {
+              "id": "<TASK_ID:share>",
+              "label": "导出分享文件",
+              "state": "succeeded",
+              "logs": [
+                {
+                  "time": "<RUN_LOCAL_TIME>",
+                  "message": "开始导出分享文件"
+                },
+                {
+                  "time": "<RUN_LOCAL_TIME>",
+                  "message": "已导出 10000001.json"
+                },
+                {
+                  "time": "<RUN_LOCAL_TIME>",
+                  "message": "导出分享文件完成"
+                }
+              ],
+              "exclusive": true,
+              "startedAt": "<RUN_LOCAL_TIME>",
+              "finishedAt": "<RUN_LOCAL_TIME>"
+            },
+            {
+              "id": "<TASK_ID:export>",
+              "label": "导出记录",
+              "state": "succeeded",
+              "logs": [
+                {
+                  "time": "<RUN_LOCAL_TIME>",
+                  "message": "开始导出记录"
+                },
+                {
+                  "time": "<RUN_LOCAL_TIME>",
+                  "message": "JSON / CSV 已导出"
+                },
+                {
+                  "time": "<RUN_LOCAL_TIME>",
+                  "message": "导出记录完成"
+                }
+              ],
+              "exclusive": true,
+              "startedAt": "<RUN_LOCAL_TIME>",
+              "finishedAt": "<RUN_LOCAL_TIME>"
+            }
+          ],
+          "outputPath": "<OUTPUT_DIR>",
+          "bindCommand": "",
+          "update": {
+            "status": "idle",
+            "automatic": false
+          },
+          "packaged": false
+        }
+      }
+    },
+    "anonymous.five": {
+      "response": {
+        "id": "anonymous.five",
+        "result": {
+          "items": [
+            {
+              "gid": 2,
+              "name": "追忆洄游",
+              "category": "disc_standard",
+              "activity": false,
+              "pulls": 1,
+              "five": 0,
+              "start": "",
+              "end": "",
+              "lastTime": 1772294400,
+              "well": false,
+              "entries": [],
+              "entriesTotal": 0
+            }
+          ],
+          "total": 1,
+          "page": 1,
+          "pageSize": 50
+        }
+      }
+    },
+    "shutdown": {
+      "response": {
+        "id": "shutdown",
+        "result": {
+          "ok": true
+        }
+      }
+    }
+  }
+}

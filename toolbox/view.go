@@ -33,7 +33,9 @@ func (p *panel) checkUpdates(interactive bool) {
 		p.releaseURL = ""
 		p.window.Invalidate()
 		go func() {
-			status, url := checkToolboxUpdate(p.parent, currentToolboxVersion())
+			client := *httpClient
+			client.Transport = p.cloud
+			status, url := checkToolboxUpdate(p.parent, currentToolboxVersion(), &client, toolboxUpdateMirrorURL, toolboxGitHubReleaseURL)
 			p.render(p.parent, func() {
 				p.toolboxUpdate, p.releaseURL = status, url
 				p.toolboxChecking = false

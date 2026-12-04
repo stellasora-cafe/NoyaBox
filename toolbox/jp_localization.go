@@ -154,13 +154,9 @@ func launcherPatchBackupDir(dataDir string, region launcherRegion) string {
 	return filepath.Join(dataDir, meta.profile.Namespace, "backups")
 }
 
-func newLocManager(dir string, s locSettings) *jploc.Manager {
-	return newPatchManager(dir, regionJP, s)
-}
-
-func newPatchManager(dir string, region launcherRegion, s locSettings) *jploc.Manager {
+func newPatchManager(dir string, region launcherRegion, s locSettings, selector *jploc.BestCFSelector) *jploc.Manager {
 	meta := patchMetaFor(region)
-	m := jploc.NewManagerWithProfile(dir, meta.profile)
+	m := jploc.NewManagerWithBestCF(dir, meta.profile, selector)
 	m.BackupDir = launcherPatchBackupDir(dir, region)
 	if s.JPLocBaseURL != "" {
 		m.RemoteClient.BaseURL = s.JPLocBaseURL
@@ -204,6 +200,8 @@ const (
 	decisionHotfixAskRestore
 	decisionHotfixMissingBackup
 	decisionRestoredReady
+	decisionProbeMaintenance
+	decisionHotfix
 )
 
 type launchDecision struct {
@@ -249,6 +247,14 @@ func protectLocLaunch(ctx context.Context, m locGuard, region launcherRegion, en
 		if remoteVer != "" {
 			verNote = fmt.Sprintf("（资源版本 %s）", remoteVer)
 		}
+		if region == regionJP && d.PatchedCount == 0 {
+			return "", &launchDecision{
+				kind:         decisionHotfix,
+				title:        "检测到" + meta.regionName + "热更新",
+				detail:       fmt.Sprintf("%s已发布新的热更新%s。您可以启动游戏，在游戏内完成资源更新。", meta.regionName, verNote),
+				remoteResVer: remoteVer,
+			}
+		}
 		if d.HasCompleteBackup && d.MissingBackupCount == 0 {
 			var body strings.Builder
 			if d.CloudMatchedRemote {
@@ -279,6 +285,19 @@ func protectLocLaunch(ctx context.Context, m locGuard, region launcherRegion, en
 			title:        "检测到" + meta.regionName + "热更新",
 			detail:       body.String(),
 			remoteResVer: remoteVer,
+		}
+	}
+	if d.Probe.Status == jploc.ProbeMaintenance {
+		detail := fmt.Sprintf("%s官方服务器正在维护，维护期间可能推送热更新。为避免热更新与现有%s文件冲突，本次启动已暂停。", meta.regionName, meta.noun)
+		if notice := d.Probe.Remote.ServerMessage; notice != "" {
+			detail += "\n\n官方维护公告：" + notice
+		} else if cloudDetail := d.Probe.Remote.Detail; cloudDetail != "" {
+			detail += "\n\n" + cloudDetail
+		}
+		return "", &launchDecision{
+			kind:   decisionProbeMaintenance,
+			title:  meta.regionName + "服务器维护中",
+			detail: detail,
 		}
 	}
 	detail := fmt.Sprintf("当前无法连接%s服务器核对热更新状态，为避免%s文件与官方热更冲突，本次启动已暂停。\n\n请检查网络后重试，或确认无需更新后继续启动。", meta.regionName, meta.noun)

@@ -166,7 +166,7 @@ func TestBestCFTLSProbeAndTransport(t *testing.T) {
 	resp, err := client.Do(req)
 	must(t, err)
 	must(t, resp.Body.Close())
-	status := selector.status(bestCFAssets)
+	status := selector.Status(bestCFAssets)
 	if len(status.Candidates) != 4 || status.ActiveIP != slow ||
 		status.Candidates[0].IP != fast || status.Candidates[1].IP != slow ||
 		status.Candidates[2].IP != third || status.Candidates[3].IP != fourth ||
@@ -207,7 +207,7 @@ func TestBestCFTLSProbeAndTransport(t *testing.T) {
 	delete(routes, fast)
 	mu.Unlock()
 	checkRequest(fast, slow)
-	if active := selector.status(bestCFAssets).ActiveIP; active != slow {
+	if active := selector.Status(bestCFAssets).ActiveIP; active != slow {
 		t.Fatalf("degraded endpoint was still active: %s", active)
 	}
 	for _, want := range []string{third, fourth, slow} {
@@ -223,7 +223,7 @@ func TestBestCFTLSProbeAndTransport(t *testing.T) {
 	mu.Unlock()
 	checkRequest(slow, third, fourth, bestCFAssets)
 	checkRequest(bestCFAssets)
-	if active := selector.status(bestCFAssets).ActiveIP; active != "" {
+	if active := selector.Status(bestCFAssets).ActiveIP; active != "" {
 		t.Fatalf("all preferred endpoints were degraded: %s", active)
 	}
 	for len(sni) > 0 {
@@ -420,11 +420,11 @@ func TestBestCFCacheCoexistsAcrossProfiles(t *testing.T) {
 	workers.Wait()
 
 	cached := NewBestCFSelector(dir)
-	if status := cached.status(bestCFAssets); status.ActiveIP != jpIP || status.Source != feed.URL+"/jp" {
+	if status := cached.Status(bestCFAssets); status.ActiveIP != jpIP || status.Source != feed.URL+"/jp" {
 		t.Fatalf("unexpected JP cache %+v", status)
 	}
 	initial := cn.BestCFStatus(t.Context())
-	if status := cached.status(bestCFCNAssets); len(initial.Candidates) != 2 ||
+	if status := cached.Status(bestCFCNAssets); len(initial.Candidates) != 2 ||
 		status.ActiveIP != initial.ActiveIP || status.Source != feed.URL+"/cn" {
 		t.Fatalf("unexpected CN cache %+v, live selection %+v", status, initial)
 	}
@@ -433,13 +433,18 @@ func TestBestCFCacheCoexistsAcrossProfiles(t *testing.T) {
 		t.Fatalf("unexpected CN rotation %+v", status)
 	}
 	for _, host := range []string{bestCFNotice, bestCFCNNotice} {
-		if bestCFURLHost("https://"+host) != host || !cached.Rotate(host).Enabled {
+		if BestCFHost("https://"+host) != host || !cached.Rotate(host).Enabled {
 			t.Errorf("notice host %s did not enable preferred IPs", host)
 		}
 	}
 }
 
 func TestBestCFDefaultFeedAggregation(t *testing.T) {
+	for _, host := range []string{bestCFAssets, bestCFNotice, bestCFCNAssets, bestCFCNNotice, "tracker.stellasora.cafe"} {
+		if BestCFHost("https://"+host+"/tracker") != host || defaultBestCFSources(host)[0] != "https://"+host+"/v1/bestcf" {
+			t.Fatalf("missing project host or primary Worker feed: %s", host)
+		}
+	}
 	const (
 		shared   = "104.20.0.1"
 		secondIP = "162.159.128.34"
@@ -484,10 +489,10 @@ func TestBestCFDefaultFeedAggregation(t *testing.T) {
 		probed <- address
 		return (&net.Dialer{}).DialContext(ctx, network, local.Listener.Addr().String())
 	}
-	sources := []string{feed.URL + "/first", feed.URL + "/second", feed.URL + "/offline", feed.URL + "/third", feed.URL + "/v1/bestcf"}
+	sources := []string{feed.URL + "/v1/bestcf", feed.URL + "/first", feed.URL + "/second", feed.URL + "/offline", feed.URL + "/third"}
 	cache, err := selector.refreshAggregated(t.Context(), bestCFCNAssets, sources)
 	must(t, err)
-	if len(cache.SelectedIPs) != bestCFSelected || cache.Source != feed.URL+"/first (4/5 feeds)" {
+	if len(cache.SelectedIPs) != bestCFSelected || cache.Source != feed.URL+"/v1/bestcf (4/5 feeds)" {
 		t.Fatalf("unexpected aggregated selection %+v", cache)
 	}
 	close(probed)

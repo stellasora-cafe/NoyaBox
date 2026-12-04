@@ -24,9 +24,10 @@ import (
 type ProbeStatus string
 
 const (
-	ProbeMatch   ProbeStatus = "match"
-	ProbeUpdate  ProbeStatus = "update"
-	ProbeUnknown ProbeStatus = "unknown"
+	ProbeMatch       ProbeStatus = "match"
+	ProbeUpdate      ProbeStatus = "update"
+	ProbeUnknown     ProbeStatus = "unknown"
+	ProbeMaintenance ProbeStatus = "maintenance"
 )
 
 type LocalInfo struct {
@@ -37,6 +38,9 @@ type RemoteInfo struct {
 	ResVer                                          string `json:"res_ver"`
 	GameVersion                                     string `json:"game_version"`
 	ServerRevision                                  int64  `json:"server_revision"`
+	ServerStatus                                    int    `json:"server_status,omitempty"`
+	ServerMessage                                   string `json:"server_message,omitempty"`
+	Detail                                          string `json:"detail,omitempty"`
 	ClientVersion, DiffNo, ManifestURL, ManifestMD5 string
 	LatestPatchResVer, Status, CheckedAt            string
 	CompatibleWithLatest                            *bool
@@ -253,7 +257,7 @@ func (p ProbeClient) FetchCloudUpstreamStatus(ctx context.Context, baseURL strin
 		baseURL = DefaultBaseURL
 	}
 	client := p.HTTPClient
-	if host := bestCFURLHost(baseURL); p.UseBestCF && p.BestCF != nil && host != "" {
+	if host := BestCFHost(baseURL); p.UseBestCF && p.BestCF != nil && host != "" {
 		if client == nil {
 			client = &http.Client{Timeout: 20 * time.Second}
 		}
@@ -264,26 +268,52 @@ func (p ProbeClient) FetchCloudUpstreamStatus(ctx context.Context, baseURL strin
 		return r, e
 	}
 	var wire struct {
-		ResVer               json.Number `json:"res_ver"`
-		ServerRevision       json.Number `json:"server_revision"`
-		DiffNo               json.Number `json:"diff_no"`
-		ManifestMD5          string      `json:"manifest_md5"`
-		LatestPatchResVer    json.Number `json:"latest_patch_res_ver"`
-		CompatibleWithLatest *bool       `json:"compatible_with_latest"`
-		Status               string      `json:"status"`
-		CheckedAt            string      `json:"checked_at"`
+		ResVer               json.RawMessage `json:"res_ver"`
+		ServerRevision       json.Number     `json:"server_revision"`
+		DiffNo               json.Number     `json:"diff_no"`
+		ManifestMD5          string          `json:"manifest_md5"`
+		LatestPatchResVer    json.Number     `json:"latest_patch_res_ver"`
+		CompatibleWithLatest *bool           `json:"compatible_with_latest"`
+		Status               string          `json:"status"`
+		ServerStatus         int             `json:"server_status"`
+		ServerMessage        string          `json:"server_message"`
+		Detail               string          `json:"detail"`
+		CheckedAt            string          `json:"checked_at"`
 	}
 	e = json.Unmarshal(b, &wire)
+	if e == nil && len(wire.ResVer) != 0 {
+		if wire.ResVer[0] == '"' {
+			e = json.Unmarshal(wire.ResVer, &r.ResVer)
+		} else {
+			var resVer json.Number
+			e = json.Unmarshal(wire.ResVer, &resVer)
+			r.ResVer = resVer.String()
+		}
+	}
 	if e == nil && wire.ServerRevision != "" {
 		r.ServerRevision, e = wire.ServerRevision.Int64()
 	}
-	r.ResVer, r.DiffNo, r.ManifestMD5 = wire.ResVer.String(), wire.DiffNo.String(), wire.ManifestMD5
+	r.DiffNo, r.ManifestMD5 = wire.DiffNo.String(), wire.ManifestMD5
 	r.LatestPatchResVer, r.CompatibleWithLatest, r.Status, r.CheckedAt = wire.LatestPatchResVer.String(), wire.CompatibleWithLatest, wire.Status, wire.CheckedAt
-	if e == nil && !digits.MatchString(r.ResVer) {
-		e = errors.New("missing upstream res_ver")
+	r.ServerStatus, r.ServerMessage, r.Detail = wire.ServerStatus, strings.TrimSpace(wire.ServerMessage), strings.TrimSpace(wire.Detail)
+	if e == nil && r.Status != string(ProbeMaintenance) && !digits.MatchString(r.ResVer) {
+		if r.Detail != "" {
+			e = errors.New(r.Detail)
+		} else {
+			e = errors.New("missing upstream res_ver")
+		}
 	}
 	return r, e
 }
+
+func maintenanceDetail(message string) string {
+	const summary = "官方服务器维护中"
+	if message == "" {
+		return summary
+	}
+	return summary + "：" + message
+}
+
 func (p ProbeClient) Probe(ctx context.Context, dir string) ProbeResult {
 	return p.probe(ctx, dir, false)
 }
@@ -304,7 +334,15 @@ func (p ProbeClient) probe(ctx context.Context, dir string, resolveUpdateVersion
 		if err == nil {
 			r.Source = "cloud"
 			r.Remote = c
-			r.Detail += "；云端缓存资源版本 " + c.ResVer
+			if c.Status == string(ProbeMaintenance) {
+				r.Status = ProbeMaintenance
+				r.Detail = maintenanceDetail(c.ServerMessage)
+				if c.ServerMessage == "" && c.Detail != "" {
+					r.Detail = c.Detail
+				}
+			} else {
+				r.Detail += "；云端缓存资源版本 " + c.ResVer
+			}
 		} else {
 			r.Detail += "；云端查询失败 " + err.Error()
 		}
@@ -328,6 +366,8 @@ func (p ProbeClient) direct(ctx context.Context, dir string, r *ProbeResult, res
 		return e
 	}
 	online := false
+	var serverStatus uint64
+	var serverMessage string
 	if _, e = version(r.Local.ClientVersion); e != nil {
 		return e
 	}
@@ -336,9 +376,9 @@ func (p ProbeClient) direct(ctx context.Context, dir string, r *ProbeResult, res
 		case 1:
 			r.Remote.ServerRevision = int64(f.number)
 		case 3:
-			if f.number != 0 {
-				return errors.New("服务器状态异常")
-			}
+			serverStatus = f.number
+		case 4:
+			serverMessage = strings.TrimSpace(string(f.data))
 		case 2, 7:
 			m, e := message(f.data)
 			if e != nil {
@@ -358,7 +398,7 @@ func (p ProbeClient) direct(ctx context.Context, dir string, r *ProbeResult, res
 				}
 			}
 			online = online || m[3].number == 1
-		case 4, 6:
+		case 6:
 		default:
 			return errors.New("unknown ServerListMeta field")
 		}
@@ -366,6 +406,21 @@ func (p ProbeClient) direct(ctx context.Context, dir string, r *ProbeResult, res
 	})
 	if e != nil {
 		return e
+	}
+	r.Remote.ServerStatus, r.Remote.ServerMessage = int(serverStatus), serverMessage
+	if serverStatus != 0 {
+		if serverStatus != 1 && serverMessage == "" {
+			return fmt.Errorf("服务器状态异常 (%d)", serverStatus)
+		}
+		r.Status = ProbeMaintenance
+		r.Detail = maintenanceDetail(serverMessage)
+		if r.Remote.ServerRevision > 0 {
+			remote := r.Remote
+			if _, err := p.readRemoteManifest(ctx, root, &remote); err == nil {
+				r.Remote.ResVer, r.Remote.DiffNo, r.Remote.ManifestMD5 = remote.ResVer, remote.DiffNo, remote.ManifestMD5
+			}
+		}
+		return nil
 	}
 	rev := r.Remote.ServerRevision
 	l := r.Local

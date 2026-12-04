@@ -98,6 +98,7 @@ func TestLocProtectedLaunch(t *testing.T) {
 		{"cn-disabled", regionCN, false, false, true, jploc.ProtectedLaunchDecision{}, "", 0},
 		{"disabled", regionJP, false, false, true, jploc.ProtectedLaunchDecision{}, "", 0},
 		{"match", regionJP, true, true, true, jploc.ProtectedLaunchDecision{AllowLaunch: true, Warning: "备份缺失", Probe: jploc.ProbeResult{Status: jploc.ProbeMatch}}, "备份缺失", 0},
+		{"update-without-known-patched-files", regionJP, true, true, false, jploc.ProtectedLaunchDecision{Probe: jploc.ProbeResult{Status: jploc.ProbeUpdate, Remote: jploc.RemoteInfo{ResVer: "2612041400"}}}, "您可以启动游戏，在游戏内完成资源更新", decisionHotfix},
 		{"update-ask-restore-adapting", regionJP, true, true, false, jploc.ProtectedLaunchDecision{HasCompleteBackup: true, PatchedCount: 10, Probe: jploc.ProbeResult{Status: jploc.ProbeUpdate, Remote: jploc.RemoteInfo{ResVer: "2611251758"}}}, "是否先一键还原为日服原版", decisionHotfixAskRestore},
 		{"update-ask-restore-synced", regionJP, true, true, false, jploc.ProtectedLaunchDecision{HasCompleteBackup: true, PatchedCount: 10, CloudMatchedRemote: true, CloudLatestResVer: "2611251758", Probe: jploc.ProbeResult{Status: jploc.ProbeUpdate, Remote: jploc.RemoteInfo{ResVer: "2611251758"}}}, "最新版汉化也已同步上线", decisionHotfixAskRestore},
 		{"update-missing-backup", regionJP, true, true, false, jploc.ProtectedLaunchDecision{HasCompleteBackup: false, MissingBackupCount: 106, PatchedCount: 106, Probe: jploc.ProbeResult{Status: jploc.ProbeUpdate}}, "106 个汉化文件缺少本工具箱备份", decisionHotfixMissingBackup},
@@ -130,12 +131,108 @@ func TestLocProtectedLaunch(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "StellaSora.exe"), nil, 0600); err != nil {
 			t.Fatal(err)
 		}
-		msg, err := protectLocLaunch(t.Context(), jploc.NewManager(t.TempDir()), regionJP, true, dir)
+		manager := jploc.NewManager(t.TempDir())
+		original := []byte("original tables")
+		path := "Persistent_Store/data.arcx"
+		steamFixtureFile(t, filepath.Join(dir, path), original)
+		manifest := jploc.Manifest{ManifestVersion: 1, GameVersion: "2", ResVer: "1", Files: []jploc.File{{
+			Path: path, Layer: "tables", OriginalSHA256: fmt.Sprintf("%x", sha256.Sum256(original)),
+			PatchedSHA256: fmt.Sprintf("%x", sha256.Sum256([]byte("localized"))), PatchedSize: 9,
+		}}}
+		data, err := json.Marshal(manifest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		steamFixtureFile(t, filepath.Join(manager.DataDir, "jploc/cache/releases/test/manifest.json"), data)
+		msg, err := protectLocLaunch(t.Context(), manager, regionJP, true, dir)
 		if err != nil || msg != "" {
 			t.Fatal(msg, err)
 		}
 	})
 }
+func TestLocMaintenanceLaunchAndStatus(t *testing.T) {
+	for _, tc := range []struct {
+		region                  launcherRegion
+		title, patchPage, files string
+		notice                  string
+	}{
+		{regionCN, "国服服务器维护中", "国服反和谐", "反和谐文件", "服务器维护中，预计结束时间： 2026-12-04 17:00:00"},
+		{regionJP, "日服服务器维护中", "日服汉化", "汉化文件", "メンテナンス中です。終了予定は17:00です。"},
+	} {
+		t.Run(string(tc.region), func(t *testing.T) {
+			dir := t.TempDir()
+			probe := jploc.ProbeResult{
+				Status: jploc.ProbeMaintenance,
+				Detail: "官方服务器维护中：" + tc.notice,
+				Remote: jploc.RemoteInfo{ServerStatus: 1, ServerMessage: tc.notice},
+			}
+			guard := &guardResult{decision: jploc.ProtectedLaunchDecision{Probe: probe, Message: probe.Detail}}
+			message, err := protectLocLaunch(t.Context(), guard, tc.region, true, dir)
+			var decision *launchDecision
+			if message != "" || !errors.As(err, &decision) || guard.request == nil || guard.request.AllowOnUnknown {
+				t.Fatalf("protected launch: message=%q, error=%v, request=%+v", message, err, guard.request)
+			}
+			if decision.kind != decisionProbeMaintenance || decision.title != tc.title {
+				t.Fatalf("maintenance dialog: %+v", decision)
+			}
+			for _, text := range []string{"维护期间可能推送热更新", tc.files, "本次启动已暂停", "官方维护公告：" + tc.notice} {
+				if !strings.Contains(decision.detail, text) {
+					t.Fatalf("maintenance dialog missing %q: %s", text, decision.detail)
+				}
+			}
+			p := &panel{
+				region: tc.region, directory: dir, dataDirectory: dir,
+				theme: func(bool) *ui.Theme { return ui.DarkTheme() }, launchDecision: decision,
+			}
+			v := ui.NewTester(p.view, launcherWidth, launcherHeight)
+			for _, label := range []string{tc.title, "取消", "前往" + tc.patchPage, "仍要启动游戏"} {
+				if _, ok := v.Find(label); !ok {
+					t.Fatalf("maintenance dialog missing %q", label)
+				}
+			}
+			if err := v.Click("取消"); err != nil || p.launchDecision != nil {
+				t.Fatalf("cancel maintenance dialog: %v", err)
+			}
+
+			p.locPage, p.tools = true, true
+			p.locStatus = locSnapshot{region: tc.region, dir: dir, probe: probe}
+			v.Frame()
+			for _, label := range []string{"服务器维护中", probe.Detail} {
+				if _, ok := v.Find(label); !ok {
+					t.Fatalf("status panel missing %q", label)
+				}
+			}
+		})
+	}
+}
+
+func TestJPLocCatalogBadge(t *testing.T) {
+	for _, tc := range []struct {
+		name, latest, want string
+	}{
+		{name: "cloud is lagging", latest: "2611251758", want: "待适配当前版本"},
+		{name: "cloud is unavailable", want: "等待核对清单"},
+		{name: "matching manifest is unavailable", latest: "2612041353", want: "等待核对清单"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			p := &panel{
+				region: regionJP, directory: dir, dataDirectory: dir, locPage: true, tools: true,
+				theme: func(bool) *ui.Theme { return ui.DarkTheme() },
+				locStatus: locSnapshot{
+					region: regionJP, dir: dir,
+					local:  jploc.InstallStatus{Local: jploc.LocalInfo{ResVer: "2612041353"}},
+					latest: jploc.Latest{ResVer: tc.latest},
+				},
+			}
+			view := ui.NewTester(p.view, launcherWidth, launcherHeight)
+			if _, ok := view.Find(tc.want); !ok {
+				t.Fatalf("missing status badge %q", tc.want)
+			}
+		})
+	}
+}
+
 func TestLocRepairCoordination(t *testing.T) {
 	for _, tc := range []struct {
 		restored bool
@@ -205,7 +302,7 @@ func TestVerifyLeavesCNUncensorResourceInPlace(t *testing.T) {
 	}
 	steamFixtureFile(t, filepath.Join(data, "cnuncensor/cache/releases/test/manifest.json"), b)
 	steamFixtureFile(t, filepath.Join(dir, cnProfile.executable), nil)
-	msg, err := cnProfile.runGameAction(t.Context(), nil, dir, verifyGame, "", "", data, &downloadRate{}, func(string, int, int) {}, loadPatchSettings(data, regionCN), "")
+	msg, err := cnProfile.runGameAction(t.Context(), nil, dir, verifyGame, "", "", data, &downloadRate{}, func(string, int, int) {}, loadPatchSettings(data, regionCN), "", nil)
 	if err != nil || !strings.Contains(msg, "官方原件 1 个，已反和谐 1 个，缺失或异常 0 个") {
 		t.Fatal(msg, err)
 	}
@@ -233,7 +330,7 @@ func TestVerifyLeavesLocalizedResourceInPlace(t *testing.T) {
 	}
 	steamFixtureFile(t, filepath.Join(data, "jploc/cache/releases/test/manifest.json"), b)
 	verify := func() (string, error) {
-		return jpProfile.runGameAction(t.Context(), nil, dir, verifyGame, "", "", data, &downloadRate{}, func(string, int, int) {}, loadLocSettings(data), "")
+		return jpProfile.runGameAction(t.Context(), nil, dir, verifyGame, "", "", data, &downloadRate{}, func(string, int, int) {}, loadLocSettings(data), "", nil)
 	}
 	_, err = verify()
 	if err == nil || !strings.Contains(err.Error(), "已汉化 1 个，缺失或异常 1 个") {
@@ -258,7 +355,7 @@ func TestFailedJPUninstallPreservesActiveState(t *testing.T) {
 	}
 	statePath := filepath.Join(data, "jploc", "state.json")
 	steamFixtureFile(t, statePath, raw)
-	_, err = jpProfile.runGameAction(t.Context(), nil, dir, uninstallGame, "", "", data, &downloadRate{}, func(string, int, int) {}, loadLocSettings(data), "")
+	_, err = jpProfile.runGameAction(t.Context(), nil, dir, uninstallGame, "", "", data, &downloadRate{}, func(string, int, int) {}, loadLocSettings(data), "", nil)
 	if err == nil {
 		t.Fatal("uninstall accepted missing official manifest")
 	}

@@ -1,0 +1,1043 @@
+{
+  "version": 1,
+  "server": "jp",
+  "lang": "jp",
+  "items": [
+    {
+      "id": 103,
+      "kind": "traveler",
+      "name": "コハク",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 107,
+      "kind": "traveler",
+      "name": "ティリア",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 108,
+      "kind": "traveler",
+      "name": "カシミラ",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 110,
+      "kind": "traveler",
+      "name": "フィレン",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 111,
+      "kind": "traveler",
+      "name": "アヤメ",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 112,
+      "kind": "traveler",
+      "name": "セイナ",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 113,
+      "kind": "traveler",
+      "name": "シーミャオ",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 114,
+      "kind": "traveler",
+      "name": "シャトン",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 115,
+      "kind": "traveler",
+      "name": "ホタル",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 116,
+      "kind": "traveler",
+      "name": "レイセン",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 117,
+      "kind": "traveler",
+      "name": "ジンリン",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 118,
+      "kind": "traveler",
+      "name": "クルニス",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 119,
+      "kind": "traveler",
+      "name": "ナノハ",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 120,
+      "kind": "traveler",
+      "name": "カナーチェ",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 123,
+      "kind": "traveler",
+      "name": "アンズ",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 125,
+      "kind": "traveler",
+      "name": "フリージア",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 126,
+      "kind": "traveler",
+      "name": "フローラ",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 127,
+      "kind": "traveler",
+      "name": "テレサ",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 130,
+      "kind": "traveler",
+      "name": "トーナ",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 132,
+      "kind": "traveler",
+      "name": "ミネルバ",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 133,
+      "kind": "traveler",
+      "name": "ナツカ",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 134,
+      "kind": "traveler",
+      "name": "フユカ",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 135,
+      "kind": "traveler",
+      "name": "ミスティ",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 137,
+      "kind": "traveler",
+      "name": "エレノア",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 139,
+      "kind": "traveler",
+      "name": "エリー",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 140,
+      "kind": "traveler",
+      "name": "スパクル",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 141,
+      "kind": "traveler",
+      "name": "チーシア",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 142,
+      "kind": "traveler",
+      "name": "コゼット",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 143,
+      "kind": "traveler",
+      "name": "レイス",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 144,
+      "kind": "traveler",
+      "name": "チトセ",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 145,
+      "kind": "traveler",
+      "name": "オトハ",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 147,
+      "kind": "traveler",
+      "name": "キャラメル",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 149,
+      "kind": "traveler",
+      "name": "グレイ",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 150,
+      "kind": "traveler",
+      "name": "ラール",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 155,
+      "kind": "traveler",
+      "name": "シア",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 156,
+      "kind": "traveler",
+      "name": "ナズナ",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 157,
+      "kind": "traveler",
+      "name": "カリン",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 158,
+      "kind": "traveler",
+      "name": "ラール（聖夜）",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 159,
+      "kind": "traveler",
+      "name": "クルニス（華服）",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 160,
+      "kind": "traveler",
+      "name": "ウィロー（水着）",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 161,
+      "kind": "traveler",
+      "name": "スグハ",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 162,
+      "kind": "traveler",
+      "name": "セイナ（原点）",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 211001,
+      "kind": "disc",
+      "name": "朝靄",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 211002,
+      "kind": "disc",
+      "name": "長閑",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 211003,
+      "kind": "disc",
+      "name": "薄暮",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 211004,
+      "kind": "disc",
+      "name": "儚雲",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 211005,
+      "kind": "disc",
+      "name": "寒煙",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 211006,
+      "kind": "disc",
+      "name": "甘露",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 211007,
+      "kind": "disc",
+      "name": "希望",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 211008,
+      "kind": "disc",
+      "name": "帰路",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 212001,
+      "kind": "disc",
+      "name": "いただきま〜す",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 212002,
+      "kind": "disc",
+      "name": "敵役たちの日常",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 212003,
+      "kind": "disc",
+      "name": "死出の舞踏会",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 212005,
+      "kind": "disc",
+      "name": "情熱ステップ",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 212006,
+      "kind": "disc",
+      "name": "幸運の光",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 212007,
+      "kind": "disc",
+      "name": "風に乗って",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 212008,
+      "kind": "disc",
+      "name": "スローライフ",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 212009,
+      "kind": "disc",
+      "name": "闇に消える",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 212010,
+      "kind": "disc",
+      "name": "強靭",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 213001,
+      "kind": "disc",
+      "name": "爽やかな香り",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213002,
+      "kind": "disc",
+      "name": "四季折々",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213003,
+      "kind": "disc",
+      "name": "覚めない熱帯夜",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213004,
+      "kind": "disc",
+      "name": "アッシュ・アイ",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213005,
+      "kind": "disc",
+      "name": "舞台裏の魔女★",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213006,
+      "kind": "disc",
+      "name": "おやすみ",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213007,
+      "kind": "disc",
+      "name": "翡翠の夢",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213008,
+      "kind": "disc",
+      "name": "憩いのひと時",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213009,
+      "kind": "disc",
+      "name": "雨に唄おう",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213010,
+      "kind": "disc",
+      "name": "蒼梧城の休日",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213011,
+      "kind": "disc",
+      "name": "ニャーのリズム",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213012,
+      "kind": "disc",
+      "name": "星空に夜露死苦",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213013,
+      "kind": "disc",
+      "name": "秋に包まれて",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213014,
+      "kind": "disc",
+      "name": "騎士様の鍛冶師",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213015,
+      "kind": "disc",
+      "name": "知らない名前",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213016,
+      "kind": "disc",
+      "name": "鳥かごの薔薇",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213017,
+      "kind": "disc",
+      "name": "MCをねらえ！",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213018,
+      "kind": "disc",
+      "name": "新商品の飲み物",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213019,
+      "kind": "disc",
+      "name": "虚ろの中の美",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213020,
+      "kind": "disc",
+      "name": "おコンバンハ！",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213021,
+      "kind": "disc",
+      "name": "とろける言の葉",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213022,
+      "kind": "disc",
+      "name": "川より深い愛で",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213023,
+      "kind": "disc",
+      "name": "穢れなき純白",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213024,
+      "kind": "disc",
+      "name": "休日の泡",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213025,
+      "kind": "disc",
+      "name": "甘い招待",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213026,
+      "kind": "disc",
+      "name": "♥配信たいむ♥",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 214001,
+      "kind": "disc",
+      "name": "在りし日の記憶",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214002,
+      "kind": "disc",
+      "name": "空と花の詩",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214003,
+      "kind": "disc",
+      "name": "似たもの同士",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214004,
+      "kind": "disc",
+      "name": "ミルク色の夢",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214005,
+      "kind": "disc",
+      "name": "晴天の彩花",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214006,
+      "kind": "disc",
+      "name": "魔女の秘薬",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214007,
+      "kind": "disc",
+      "name": "真夜中の堕天使",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214008,
+      "kind": "disc",
+      "name": "青空を越えて",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214009,
+      "kind": "disc",
+      "name": "『空白』の序章",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214010,
+      "kind": "disc",
+      "name": "清浄なる祈り",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214011,
+      "kind": "disc",
+      "name": "昼下がりの雨",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214012,
+      "kind": "disc",
+      "name": "見据える先に",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214013,
+      "kind": "disc",
+      "name": "白紙の航海図",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214014,
+      "kind": "disc",
+      "name": "甘く咲く時間",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214015,
+      "kind": "disc",
+      "name": "鹿の声",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214016,
+      "kind": "disc",
+      "name": "桜花爛漫",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214017,
+      "kind": "disc",
+      "name": "ハナビ",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214018,
+      "kind": "disc",
+      "name": "レモネードと紅茶",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214019,
+      "kind": "disc",
+      "name": "一撃必中",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214020,
+      "kind": "disc",
+      "name": "かけがえのない時間",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214021,
+      "kind": "disc",
+      "name": "一期一会",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214022,
+      "kind": "disc",
+      "name": "真夜中の鈴",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214023,
+      "kind": "disc",
+      "name": "虹を描こう",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214024,
+      "kind": "disc",
+      "name": "地底の彼方へ！",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214026,
+      "kind": "disc",
+      "name": "古池の水音",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214027,
+      "kind": "disc",
+      "name": "自由自在",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214028,
+      "kind": "disc",
+      "name": "白日の花園",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214029,
+      "kind": "disc",
+      "name": "欲しかったもの",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214030,
+      "kind": "disc",
+      "name": "穴あきおサボり",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214031,
+      "kind": "disc",
+      "name": "強者を求めて",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214032,
+      "kind": "disc",
+      "name": "真理の大釜",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214033,
+      "kind": "disc",
+      "name": "メメント×モリ",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214036,
+      "kind": "disc",
+      "name": "痛みは救済",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214037,
+      "kind": "disc",
+      "name": "伝説のアラシ",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214038,
+      "kind": "disc",
+      "name": "波にゆられて",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214039,
+      "kind": "disc",
+      "name": "夕涼み",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214040,
+      "kind": "disc",
+      "name": "迷いを断つ拳",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214041,
+      "kind": "disc",
+      "name": "ジングルラール",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214042,
+      "kind": "disc",
+      "name": "友と囲む新春の灯火",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214043,
+      "kind": "disc",
+      "name": "革命の萌芽",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214044,
+      "kind": "disc",
+      "name": "帳の内の秘め事",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214045,
+      "kind": "disc",
+      "name": "千変万花",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214046,
+      "kind": "disc",
+      "name": "雪解け告げる黎明",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214047,
+      "kind": "disc",
+      "name": "風に舞う想い",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214048,
+      "kind": "disc",
+      "name": "メリーサプライズ",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214049,
+      "kind": "disc",
+      "name": "星光の道標",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214050,
+      "kind": "disc",
+      "name": "夜宴に踊る影",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214051,
+      "kind": "disc",
+      "name": "惹かれ合う星",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214052,
+      "kind": "disc",
+      "name": "奇跡の創造",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214053,
+      "kind": "disc",
+      "name": "団らんのひととき",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214054,
+      "kind": "disc",
+      "name": "私と君の楽園",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214055,
+      "kind": "disc",
+      "name": "揺らめく光の向こう側",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214056,
+      "kind": "disc",
+      "name": "友との夏休み",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214057,
+      "kind": "disc",
+      "name": "共に航る",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214058,
+      "kind": "disc",
+      "name": "サマーマーチ",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214059,
+      "kind": "disc",
+      "name": "飛びたて、籠の鳥",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214060,
+      "kind": "disc",
+      "name": "栄光の瞬間",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214061,
+      "kind": "disc",
+      "name": "明日へと続く物語",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214062,
+      "kind": "disc",
+      "name": "美しき昨日を糧にして",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214066,
+      "kind": "disc",
+      "name": "未来導く明星",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214067,
+      "kind": "disc",
+      "name": "願い星の願い",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214068,
+      "kind": "disc",
+      "name": "地図に夢見て",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214069,
+      "kind": "disc",
+      "name": "隊長のつとめ",
+      "rarity": 5,
+      "five_star": true
+    }
+  ]
+}

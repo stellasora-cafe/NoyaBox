@@ -14,6 +14,8 @@ import (
 	"github.com/stellasora-cafe/ss-cafe-tool/tracker"
 )
 
+const trackerNoticesTitle = "第三方许可"
+
 func (s *trackerController) openPath(path string) {
 	if err := mygo.Shell.OpenPath(path); err != nil {
 		s.status = err.Error()
@@ -205,15 +207,18 @@ func (s *trackerController) accountsView(c *ui.Context) {
 					client := s.client
 					runTracker(s, "同步资源", func(ctx context.Context) (tracker.ResourcesSyncResult, error) {
 						return client.ResourcesSync(ctx, false)
-					}, nil)
+					}, trackerSyncMessage)
 				})
 			})
+			s.bestCFControls(c)
 		})
 		card(c).MinWidth(0).ColumnSpan(2).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 				sectionTitle(c, "引擎运行信息")
 				ui.Spacer(c)
-				pill(c, "引擎模式 "+s.source, pal.accent)
+				if s.source != "" {
+					pill(c, s.source, pal.accent)
+				}
 				if s.app.Version != "" {
 					pill(c, "版本 "+s.app.Version, pal.well)
 				}
@@ -225,13 +230,83 @@ func (s *trackerController) accountsView(c *ui.Context) {
 			trackerRow(c, func() {
 				ui.Button(c, "打开输出目录").OnClick(func() { s.openPath(s.output) })
 				ui.Button(c, "重启引擎").Disabled(s.busy).OnClick(s.start)
+				ui.Button(c, trackerNoticesTitle).OnClick(func() { s.modal = trackerNoticesTitle })
 			})
+		})
+	})
+}
+
+func trackerSyncMessage(result tracker.ResourcesSyncResult) string {
+	switch {
+	case result.Offline:
+		return "已使用本地资源"
+	case result.Pending || result.Deferred:
+		return "资源同步等待中"
+	default:
+		return fmt.Sprintf("新增条目 %d · 下载头像 %d · 失败 %d", result.Registered, result.Downloaded, result.Failed)
+	}
+}
+
+func (s *trackerController) bestCFControls(c *ui.Context) {
+	network, host := s.p.cloud, s.bestCFHost
+	enabled := network.enabled.Load()
+	ui.Checkbox(c.Key("tracker-bestcf"), &enabled, "Cloudflare 优选 IP").OnChange(func() {
+		if err := network.setEnabled(enabled); err != nil {
+			s.status = "保存网络设置失败：" + err.Error()
+		}
+	})
+	if !enabled {
+		return
+	}
+	if host == "" {
+		ui.Text(c, "当前资源地址未启用优选 IP").FontSize(12)
+		return
+	}
+	status := network.selector.Status(host)
+	label := "同步时自动测速"
+	if status.ActiveIP != "" {
+		label = fmt.Sprintf("%s · %d ms", status.ActiveIP, status.LatencyMS)
+	}
+	trackerRow(c, func() {
+		ui.Text(c, label).FontSize(12)
+		ui.Button(c, "切换节点").Disabled(s.probingBestCF || len(status.Candidates) < 2).OnClick(func() {
+			network.selector.Rotate(host)
+		})
+		title := "重新测速"
+		if s.probingBestCF {
+			title = "测速中…"
+		}
+		ui.Button(c, title).Disabled(s.probingBestCF || s.session == nil).OnClick(func() {
+			session := s.session
+			if session == nil {
+				return
+			}
+			s.probingBestCF = true
+			ctx := session.Context
+			go func() {
+				_, err := network.selector.Select(ctx, host, true)
+				s.p.render(ctx, func() {
+					if s.session != session {
+						return
+					}
+					s.probingBestCF = false
+					if err != nil {
+						s.status = "优选 IP 测速失败，将使用可用节点或系统网络"
+					}
+				})
+			}()
 		})
 	})
 }
 
 func (s *trackerController) accountDialogs(c *ui.Context) {
 	if s.modal == "" {
+		return
+	}
+	if s.modal == trackerNoticesTitle {
+		s.p.messageModal(c.Key("tracker-notices"), trackerNoticesTitle, tracker.ThirdPartyNotices, "", func(bool) {
+			s.modal = ""
+		})
 		return
 	}
 	action, key, client := s.modal, s.account, s.client

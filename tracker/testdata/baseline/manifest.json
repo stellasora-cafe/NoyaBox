@@ -1,0 +1,324 @@
+{
+  "engine": {
+    "baseCommit": "fc6caa95f9ada85d1eeabef3a92f8de9ef3ff101",
+    "vendorTree": "08a5d6a5ed586d6fcd8551a389e86414aedb61b4"
+  },
+  "calendarCovers": {
+    "legacy": {
+      "file": "calendar/images/12e6164edcdf010bd6b0d694bb9ddf64c3882e8dc82c0a4633f743ae1f92edd5.webp",
+      "mtimeNs": 1767225600000000000,
+      "contentBase64": "UklGRj4AAABXRUJQVlA4IDIAAADQAQCdASoCAAIAAQAaJaACdLoB+AADsAD+4cN/+zu/Tu/Tu/wMf/iQvwpr4U1/w/gAAA=="
+    },
+    "lossless": {
+      "file": "calendar/images/3547d87469a0f4ce9b7c390c79ab70c1fa2c912876fb1e1fd8e893acfc9e4208.webp",
+      "mtimeNs": 1767225600000000000,
+      "contentBase64": "UklGRh4AAABXRUJQVlA4TBEAAAAvAUAAAAfQqn4XpP+BiOh/AAA="
+    }
+  },
+  "requests": [
+    {
+      "request": {
+        "id": "primary.state",
+        "method": "app.state",
+        "params": {}
+      },
+      "awaitTask": false
+    },
+    {
+      "request": {
+        "id": "primary.home",
+        "method": "home.summary",
+        "params": {}
+      },
+      "awaitTask": false
+    },
+    {
+      "request": {
+        "id": "primary.roster",
+        "method": "roster.load",
+        "params": {}
+      },
+      "awaitTask": false
+    },
+    {
+      "request": {
+        "id": "primary.affinity",
+        "method": "affinity.load",
+        "params": {}
+      },
+      "awaitTask": false
+    },
+    {
+      "request": {
+        "id": "calendar",
+        "method": "calendar.get",
+        "params": {}
+      },
+      "awaitTask": false
+    },
+    {
+      "request": {
+        "id": "five.default",
+        "method": "records.query",
+        "params": {
+          "mode": "five",
+          "category": "all"
+        }
+      },
+      "awaitTask": false
+    },
+    {
+      "request": {
+        "id": "five.ascending",
+        "method": "records.query",
+        "params": {
+          "mode": "five",
+          "category": "all",
+          "ascending": true
+        }
+      },
+      "awaitTask": false
+    },
+    {
+      "request": {
+        "id": "five.activity",
+        "method": "records.query",
+        "params": {
+          "mode": "five",
+          "category": "activity"
+        }
+      },
+      "awaitTask": false
+    },
+    {
+      "request": {
+        "id": "five.poolName",
+        "method": "records.query",
+        "params": {
+          "mode": "five",
+          "query": " 二百四十池 "
+        }
+      },
+      "awaitTask": false
+    },
+    {
+      "request": {
+        "id": "five.itemName",
+        "method": "records.query",
+        "params": {
+          "mode": "five",
+          "query": "菈露（圣夜）"
+        }
+      },
+      "awaitTask": false
+    },
+    {
+      "request": {
+        "id": "five.truncated",
+        "method": "records.query",
+        "params": {
+          "mode": "five",
+          "gid": 10902
+        }
+      },
+      "awaitTask": false
+    },
+    {
+      "request": {
+        "id": "all.clamped",
+        "method": "records.query",
+        "params": {
+          "mode": "all",
+          "category": "all",
+          "fiveOnly": true,
+          "pageSize": 10,
+          "page": 999
+        }
+      },
+      "awaitTask": false
+    },
+    {
+      "request": {
+        "id": "all.sameSecond",
+        "method": "records.query",
+        "params": {
+          "mode": "all",
+          "gid": 10901,
+          "pageSize": 200
+        }
+      },
+      "awaitTask": false
+    },
+    {
+      "request": {
+        "id": "all.discs",
+        "method": "records.query",
+        "params": {
+          "mode": "all",
+          "category": "disc_limited"
+        }
+      },
+      "awaitTask": false
+    },
+    {
+      "request": {
+        "id": "export",
+        "method": "records.export",
+        "params": {
+          "directory": "<OUTPUT_DIR>/export"
+        }
+      },
+      "awaitTask": true
+    },
+    {
+      "request": {
+        "id": "share",
+        "method": "records.share",
+        "params": {
+          "uid": "10000001"
+        }
+      },
+      "awaitTask": true
+    },
+    {
+      "request": {
+        "id": "switch.second",
+        "method": "accounts.switch",
+        "params": {
+          "key": "10000002"
+        }
+      },
+      "awaitTask": true
+    },
+    {
+      "request": {
+        "id": "second.state",
+        "method": "app.state",
+        "params": {}
+      },
+      "awaitTask": false
+    },
+    {
+      "request": {
+        "id": "second.home",
+        "method": "home.summary",
+        "params": {}
+      },
+      "awaitTask": false
+    },
+    {
+      "request": {
+        "id": "second.roster",
+        "method": "roster.load",
+        "params": {}
+      },
+      "awaitTask": false
+    },
+    {
+      "request": {
+        "id": "second.affinity",
+        "method": "affinity.load",
+        "params": {}
+      },
+      "awaitTask": false
+    },
+    {
+      "request": {
+        "id": "switch.anonymous",
+        "method": "accounts.switch",
+        "params": {
+          "key": "default"
+        }
+      },
+      "awaitTask": true
+    },
+    {
+      "request": {
+        "id": "anonymous.state",
+        "method": "app.state",
+        "params": {}
+      },
+      "awaitTask": false
+    },
+    {
+      "request": {
+        "id": "anonymous.five",
+        "method": "records.query",
+        "params": {
+          "mode": "five"
+        }
+      },
+      "awaitTask": false
+    },
+    {
+      "request": {
+        "id": "shutdown",
+        "method": "app.shutdown",
+        "params": {}
+      },
+      "awaitTask": false
+    }
+  ],
+  "outputTree": {
+    "before": [
+      "10000001.json",
+      "10000001_affinity.json",
+      "10000001_roster.json",
+      "10000002.json",
+      "accounts.json",
+      "accounts/",
+      "accounts/default/",
+      "accounts/default/stellasora_gacha_archive.json",
+      "calendar/",
+      "calendar/images/",
+      "calendar/images/12e6164edcdf010bd6b0d694bb9ddf64c3882e8dc82c0a4633f743ae1f92edd5.webp",
+      "calendar/images/3547d87469a0f4ce9b7c390c79ab70c1fa2c912876fb1e1fd8e893acfc9e4208.webp",
+      "calendar/index.json",
+      "export/",
+      "official_banners_cn.json",
+      "server.json"
+    ],
+    "after": [
+      ".storage.lock",
+      "10000001.json",
+      "10000001_affinity.json",
+      "10000001_roster.json",
+      "10000002.json",
+      "accounts.json",
+      "accounts/",
+      "accounts/10000001/",
+      "accounts/10000001/archive_layout.json",
+      "accounts/10000002/",
+      "accounts/10000002/archive_layout.json",
+      "accounts/default/",
+      "accounts/default/stellasora_gacha_archive.json",
+      "calendar/",
+      "calendar/images/",
+      "calendar/images/12e6164edcdf010bd6b0d694bb9ddf64c3882e8dc82c0a4633f743ae1f92edd5.webp",
+      "calendar/images/3547d87469a0f4ce9b7c390c79ab70c1fa2c912876fb1e1fd8e893acfc9e4208.webp",
+      "calendar/index.json",
+      "export/",
+      "export/stellasora_gacha_<EXPORT_STAMP>.csv",
+      "export/stellasora_gacha_<EXPORT_STAMP>.json",
+      "logs/",
+      "logs/desktop.jsonl",
+      "official_banners_cn.json",
+      "server.json"
+    ],
+    "archiveLayoutReceipts": {
+      "accounts/10000001/archive_layout.json": {
+        "version": 1,
+        "uid": "10000001"
+      },
+      "accounts/10000002/archive_layout.json": {
+        "version": 1,
+        "uid": "10000002"
+      }
+    }
+  },
+  "csv": {
+    "rows": 500,
+    "crlf": 501,
+    "sha256": "9e81157970a43082174cde10ee6c92773aefe07927b602959ae1f242d9fd4ab4"
+  }
+}

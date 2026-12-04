@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "updatedAt": 1767196800,
+  "items": [
+    {
+      "id": 900001,
+      "name": "已过期活动",
+      "title": "合成公告：已过期活动",
+      "kind": "event",
+      "startAt": 1672502400,
+      "endAt": 1672588800,
+      "startApproximate": false,
+      "description": "合成日历缓存",
+      "cover": "",
+      "thumbnail": "",
+      "url": "https://example.invalid/stale"
+    },
+    {
+      "id": 900002,
+      "name": "旧封面活动",
+      "title": "合成公告：旧封面活动",
+      "kind": "event",
+      "startAt": 1767196800,
+      "endAt": 4070880000,
+      "startApproximate": false,
+      "description": "合成日历缓存",
+      "cover": "12e6164edcdf010bd6b0d694bb9ddf64c3882e8dc82c0a4633f743ae1f92edd5.webp",
+      "thumbnail": "",
+      "url": "https://example.invalid/stale"
+    },
+    {
+      "id": 900003,
+      "name": "无损封面招募",
+      "title": "合成公告：无损封面招募",
+      "kind": "recruit",
+      "startAt": 1767283200,
+      "endAt": 4070880000,
+      "startApproximate": true,
+      "description": "合成日历缓存",
+      "cover": "3547d87469a0f4ce9b7c390c79ab70c1fa2c912876fb1e1fd8e893acfc9e4208.webp",
+      "thumbnail": "",
+      "url": "https://example.invalid/stale"
+    },
+    {
+      "id": 900004,
+      "name": "无封面常驻",
+      "title": "合成公告：无封面常驻",
+      "kind": "permanent",
+      "startAt": 1767369600,
+      "endAt": 4070880000,
+      "startApproximate": false,
+      "description": "合成日历缓存",
+      "cover": "bad.webp",
+      "thumbnail": "",
+      "url": "https://example.invalid/stale"
+    }
+  ]
+}

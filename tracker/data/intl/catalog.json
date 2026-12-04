@@ -1,0 +1,1044 @@
+{
+  "version": 1,
+  "server": "intl",
+  "lang": "en",
+  "fallback_lang": "cn",
+  "items": [
+    {
+      "id": 103,
+      "kind": "traveler",
+      "name": "琥珀",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 107,
+      "kind": "traveler",
+      "name": "缇莉娅",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 108,
+      "kind": "traveler",
+      "name": "卡西米拉",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 110,
+      "kind": "traveler",
+      "name": "翡冷翠",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 111,
+      "kind": "traveler",
+      "name": "鸢尾",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 112,
+      "kind": "traveler",
+      "name": "尘沙",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 113,
+      "kind": "traveler",
+      "name": "师渺",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 114,
+      "kind": "traveler",
+      "name": "猫眼",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 115,
+      "kind": "traveler",
+      "name": "火垂",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 116,
+      "kind": "traveler",
+      "name": "岭川",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 117,
+      "kind": "traveler",
+      "name": "璟麟",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 118,
+      "kind": "traveler",
+      "name": "科洛妮丝",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 119,
+      "kind": "traveler",
+      "name": "花原",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 120,
+      "kind": "traveler",
+      "name": "卡娜丝",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 123,
+      "kind": "traveler",
+      "name": "杏子",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 125,
+      "kind": "traveler",
+      "name": "苍兰",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 126,
+      "kind": "traveler",
+      "name": "紫槿",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 127,
+      "kind": "traveler",
+      "name": "特丽莎",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 130,
+      "kind": "traveler",
+      "name": "多娜",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 132,
+      "kind": "traveler",
+      "name": "密涅瓦",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 133,
+      "kind": "traveler",
+      "name": "夏花",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 134,
+      "kind": "traveler",
+      "name": "冬香",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 135,
+      "kind": "traveler",
+      "name": "雾语",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 137,
+      "kind": "traveler",
+      "name": "埃莉诺",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 139,
+      "kind": "traveler",
+      "name": "艾蕾",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 140,
+      "kind": "traveler",
+      "name": "斯帕克拉",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 141,
+      "kind": "traveler",
+      "name": "赤霞",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 142,
+      "kind": "traveler",
+      "name": "珂赛特",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 143,
+      "kind": "traveler",
+      "name": "风影",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 144,
+      "kind": "traveler",
+      "name": "千都世",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 145,
+      "kind": "traveler",
+      "name": "乙叶",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 147,
+      "kind": "traveler",
+      "name": "焦糖",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 149,
+      "kind": "traveler",
+      "name": "格芮",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 150,
+      "kind": "traveler",
+      "name": "菈露",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 155,
+      "kind": "traveler",
+      "name": "希娅",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 156,
+      "kind": "traveler",
+      "name": "小禾",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 157,
+      "kind": "traveler",
+      "name": "花铃",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 158,
+      "kind": "traveler",
+      "name": "菈露（圣夜）",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 159,
+      "kind": "traveler",
+      "name": "科洛妮丝（新春）",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 160,
+      "kind": "traveler",
+      "name": "薇洛（盛夏）",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 161,
+      "kind": "traveler",
+      "name": "优叶",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 162,
+      "kind": "traveler",
+      "name": "尘沙（源初）",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 211001,
+      "kind": "disc",
+      "name": "朝霭",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 211002,
+      "kind": "disc",
+      "name": "和煦",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 211003,
+      "kind": "disc",
+      "name": "晚霞",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 211004,
+      "kind": "disc",
+      "name": "粉梦",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 211005,
+      "kind": "disc",
+      "name": "孤烟",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 211006,
+      "kind": "disc",
+      "name": "甘露",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 211007,
+      "kind": "disc",
+      "name": "希冀",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 211008,
+      "kind": "disc",
+      "name": "归途",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 212001,
+      "kind": "disc",
+      "name": "盛宴",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 212002,
+      "kind": "disc",
+      "name": "喧哗",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 212003,
+      "kind": "disc",
+      "name": "极乐",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 212005,
+      "kind": "disc",
+      "name": "情热",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 212006,
+      "kind": "disc",
+      "name": "吉光",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 212007,
+      "kind": "disc",
+      "name": "乘风",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 212008,
+      "kind": "disc",
+      "name": "泡沫",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 212009,
+      "kind": "disc",
+      "name": "黯灭",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 212010,
+      "kind": "disc",
+      "name": "坚韧",
+      "rarity": 3,
+      "five_star": false
+    },
+    {
+      "id": 213001,
+      "kind": "disc",
+      "name": "柠柚好奇",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213002,
+      "kind": "disc",
+      "name": "季节波形",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213003,
+      "kind": "disc",
+      "name": "热夜的结束",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213004,
+      "kind": "disc",
+      "name": "双月怪盗",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213005,
+      "kind": "disc",
+      "name": "★~嘭嘭少女~★",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213006,
+      "kind": "disc",
+      "name": "晚安",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213007,
+      "kind": "disc",
+      "name": "翡翠隙境",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213008,
+      "kind": "disc",
+      "name": "小憩片刻",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213009,
+      "kind": "disc",
+      "name": "“雨中”曲",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213010,
+      "kind": "disc",
+      "name": "水蒸汽症候群",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213011,
+      "kind": "disc",
+      "name": "喵律动",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213012,
+      "kind": "disc",
+      "name": "问候星空",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213013,
+      "kind": "disc",
+      "name": "秋日絮语",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213014,
+      "kind": "disc",
+      "name": "骑士的铁匠",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213015,
+      "kind": "disc",
+      "name": "未闻芳名",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213016,
+      "kind": "disc",
+      "name": "樊笼蔷薇",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213017,
+      "kind": "disc",
+      "name": "★~转转人生~★",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213018,
+      "kind": "disc",
+      "name": "饮料采购日",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213019,
+      "kind": "disc",
+      "name": "妄语",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213020,
+      "kind": "disc",
+      "name": "闪灵",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213021,
+      "kind": "disc",
+      "name": "灵验颂歌",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213022,
+      "kind": "disc",
+      "name": "诅咒爱河",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213023,
+      "kind": "disc",
+      "name": "纯白",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213024,
+      "kind": "disc",
+      "name": "假日泡影",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213025,
+      "kind": "disc",
+      "name": "甜蜜邀约",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 213026,
+      "kind": "disc",
+      "name": "清扫时间DA♥YO",
+      "rarity": 4,
+      "five_star": false
+    },
+    {
+      "id": 214001,
+      "kind": "disc",
+      "name": "猫神降歌",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214002,
+      "kind": "disc",
+      "name": "空与花与诗",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214003,
+      "kind": "disc",
+      "name": "你与我相似",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214004,
+      "kind": "disc",
+      "name": "仙踪良梦",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214005,
+      "kind": "disc",
+      "name": "晴之花",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214006,
+      "kind": "disc",
+      "name": "魔女的秋千",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214007,
+      "kind": "disc",
+      "name": "午夜，堕天使",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214008,
+      "kind": "disc",
+      "name": "飞越青空",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214009,
+      "kind": "disc",
+      "name": "“空白”的序章",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214010,
+      "kind": "disc",
+      "name": "沐光祷告",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214011,
+      "kind": "disc",
+      "name": "夏日午后的雨",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214012,
+      "kind": "disc",
+      "name": "狼贪虎视",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214013,
+      "kind": "disc",
+      "name": "远航蓝图",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214014,
+      "kind": "disc",
+      "name": "甜言蜜果",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214015,
+      "kind": "disc",
+      "name": "鹿鸣",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214016,
+      "kind": "disc",
+      "name": "春日纪事",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214017,
+      "kind": "disc",
+      "name": "花火",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214018,
+      "kind": "disc",
+      "name": "冰柠与红茶",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214019,
+      "kind": "disc",
+      "name": "一发破的",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214020,
+      "kind": "disc",
+      "name": "闪光之时",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214021,
+      "kind": "disc",
+      "name": "因缘而聚",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214022,
+      "kind": "disc",
+      "name": "午夜喵铃",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214023,
+      "kind": "disc",
+      "name": "涂鸦彩虹",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214024,
+      "kind": "disc",
+      "name": "一二三，跳！",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214026,
+      "kind": "disc",
+      "name": "潋滟故池水",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214027,
+      "kind": "disc",
+      "name": "龙飞凤舞",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214028,
+      "kind": "disc",
+      "name": "白日花园",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214029,
+      "kind": "disc",
+      "name": "猫之珍藏",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214030,
+      "kind": "disc",
+      "name": "午后间隙",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214031,
+      "kind": "disc",
+      "name": "刀与斧的铮鸣",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214032,
+      "kind": "disc",
+      "name": "真相☆梦工厂",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214033,
+      "kind": "disc",
+      "name": "与骨共舞",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214036,
+      "kind": "disc",
+      "name": "迷途的朝圣者",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214037,
+      "kind": "disc",
+      "name": "抓住传说",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214038,
+      "kind": "disc",
+      "name": "波光漫游",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214039,
+      "kind": "disc",
+      "name": "夏日栖息地",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214040,
+      "kind": "disc",
+      "name": "勇气之拳",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214041,
+      "kind": "disc",
+      "name": "启程的礼物",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214042,
+      "kind": "disc",
+      "name": "酒暖灯明时",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214043,
+      "kind": "disc",
+      "name": "革新的萌芽",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214044,
+      "kind": "disc",
+      "name": "罗帷春染岁朝新",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214045,
+      "kind": "disc",
+      "name": "繁花幻梦",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214046,
+      "kind": "disc",
+      "name": "冬夜后的黎明",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214047,
+      "kind": "disc",
+      "name": "信笺乘风而去",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214048,
+      "kind": "disc",
+      "name": "雪夜惊喜",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214049,
+      "kind": "disc",
+      "name": "星光的印记",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214050,
+      "kind": "disc",
+      "name": "夜宴谜影",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214051,
+      "kind": "disc",
+      "name": "星之所向",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214052,
+      "kind": "disc",
+      "name": "奇迹一触",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214053,
+      "kind": "disc",
+      "name": "欢聚时刻",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214054,
+      "kind": "disc",
+      "name": "微小的乐园",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214055,
+      "kind": "disc",
+      "name": "浮光掠影",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214056,
+      "kind": "disc",
+      "name": "斑驳夏影",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214057,
+      "kind": "disc",
+      "name": "伴我航行",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214058,
+      "kind": "disc",
+      "name": "夏日进行曲",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214059,
+      "kind": "disc",
+      "name": "飞吧，笼中鸟",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214060,
+      "kind": "disc",
+      "name": "荣誉时刻",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214061,
+      "kind": "disc",
+      "name": "睡前童话",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214062,
+      "kind": "disc",
+      "name": "美好，尽在昨日",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214066,
+      "kind": "disc",
+      "name": "指引前路的启明星",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214067,
+      "kind": "disc",
+      "name": "永恒的闪耀",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214068,
+      "kind": "disc",
+      "name": "帐幕下的酣梦",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214069,
+      "kind": "disc",
+      "name": "紧急救援",
+      "rarity": 5,
+      "five_star": true
+    }
+  ]
+}

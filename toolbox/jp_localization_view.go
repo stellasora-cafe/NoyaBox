@@ -84,7 +84,7 @@ func (p *panel) refreshBestCF(force bool) {
 	}
 	ctx, cancel := context.WithCancel(regionCtx)
 	p.cancelBestCFRefresh = cancel
-	m := newPatchManager(p.dataDirectory, region, settings)
+	m := newPatchManager(p.dataDirectory, region, settings, p.cloud.selector)
 	p.locBestCFLoading = true
 	p.locBestCFErr = ""
 	if p.window != nil {
@@ -121,7 +121,7 @@ func (p *panel) rotateBestCF() {
 	if !settings.bestCFEnabled() {
 		return
 	}
-	m := newPatchManager(p.dataDirectory, region, settings)
+	m := newPatchManager(p.dataDirectory, region, settings, p.cloud.selector)
 	status := m.RotateBestCF()
 	if status.ActiveIP != "" {
 		p.locBestCF = status
@@ -147,7 +147,7 @@ func (p *panel) refreshLoc() {
 	ctx, cancel := context.WithCancel(regionCtx)
 	p.cancelLocRefresh = cancel
 	settings := p.patchSettingsFor(region)
-	m := newPatchManager(p.dataDirectory, region, settings)
+	m := newPatchManager(p.dataDirectory, region, settings, p.cloud.selector)
 	p.locBestCF = m.BestCFStatus(ctx)
 	p.locBestCFErr = ""
 	if settings.bestCFEnabled() && settings.JPLocBaseURL != "" && p.locBestCF.ActiveIP == "" {
@@ -191,7 +191,7 @@ func (p *panel) refreshLoc() {
 	}()
 }
 
-func patchStatusBadge(region launcherRegion, s jploc.InstallStatus, pal trackerPalette, muted ui.Color) (string, ui.Color) {
+func patchStatusBadge(region launcherRegion, s jploc.InstallStatus, latestResVer string, pal trackerPalette, muted ui.Color) (string, ui.Color) {
 	meta := patchMetaFor(region)
 	for _, state := range s.Files {
 		if state == "modified_unknown" || state == "missing" {
@@ -200,6 +200,9 @@ func patchStatusBadge(region launcherRegion, s jploc.InstallStatus, pal trackerP
 	}
 	if !s.HasPatchedFiles {
 		if !s.HasKnownManifests && s.State.GameDir == "" && region == regionJP {
+			if latestResVer != "" && s.Local.ResVer != "" && latestResVer != s.Local.ResVer {
+				return "待适配当前版本", muted
+			}
 			return "等待核对清单", muted
 		}
 		return meta.originalName, muted
@@ -340,6 +343,7 @@ func (p *panel) locView(c *ui.Context) {
 	backupRoot := launcherPatchBackupDir(p.dataDirectory, region)
 	hasPatched := known && s.localErr == nil && (s.local.HasPatchedFiles || len(s.local.State.Files) > 0)
 	hasUpdate := known && s.probe.Status == jploc.ProbeUpdate
+	hasMaintenance := known && s.probe.Status == jploc.ProbeMaintenance
 	cloudReadyForUpdate := hasUpdate && s.latest.ResVer != "" && s.latest.ResVer == s.probe.Remote.ResVer
 	cloudUnavailable := s.remoteErr != nil && s.latest.ReleaseID == ""
 	selectionDirty := known && s.localErr == nil && hasPatched && !selectionMatchesInstalled(region, settings.JPLocEnabledModules, s.local)
@@ -349,7 +353,7 @@ func (p *panel) locView(c *ui.Context) {
 			Background(pal.card).Border(1, pal.line).Shadow(0, 2, 8, 0, pal.shadow).Children(body)
 	}
 
-	ui.Scroll(c.Key("loc-scroll-"+string(region))).FillWidth().Grow(1).MinHeight(0).Children(func() {
+	ui.Scroll(c.Key("loc-scroll-" + string(region))).FillWidth().Grow(1).MinHeight(0).Children(func() {
 		ui.Column(c).FillWidth().Gap(10).Padding(2, 4, 14, 2).Children(func() {
 			// Card 1: Unified Status Overview + Smart Primary Actions (immediately actionable in one viewport)
 			compactCard(func() {
@@ -357,7 +361,7 @@ func (p *panel) locView(c *ui.Context) {
 					sectionTitle(c, "当前"+meta.regionName+"客户端")
 					ui.Spacer(c)
 					if known && s.localErr == nil {
-						label, color := patchStatusBadge(region, s.local, pal, t.TextMuted)
+						label, color := patchStatusBadge(region, s.local, s.latest.ResVer, pal, t.TextMuted)
 						pill(c, label, color)
 					} else if p.locLoading {
 						pill(c, "正在检测", pal.accent)
@@ -372,6 +376,8 @@ func (p *panel) locView(c *ui.Context) {
 							} else {
 								pill(c, meta.regionName+"有新热更", pal.amber)
 							}
+						case jploc.ProbeMaintenance:
+							pill(c, "服务器维护中", pal.amber)
 						case jploc.ProbeUnknown:
 							pill(c, "暂未核对线上", t.TextMuted)
 						}
@@ -415,6 +421,11 @@ func (p *panel) locView(c *ui.Context) {
 				ui.Text(c, directory+"  ·  "+backupHint).FillWidth().SingleLine().Ellipsis("…").FontSize(12).TextColor(t.TextMuted)
 
 				// Contextual Guidance Callout (only rendered when user action is helpful)
+				if hasMaintenance && s.probe.Detail != "" {
+					ui.Column(c).FillWidth().Padding(9, 12, 9, 12).Radius(10).Background(pal.amber.Alpha(.14)).Children(func() {
+						ui.Text(c, s.probe.Detail).FillWidth().FontSize(12).TextColor(pal.amber)
+					})
+				}
 				if known && s.localErr != nil {
 					ui.Column(c).FillWidth().Padding(9, 12, 9, 12).Radius(10).Background(pal.coral.Alpha(.12)).Children(func() {
 						ui.Text(c, "本地状态读取失败："+s.localErr.Error()).FillWidth().FontSize(12).TextColor(pal.coral)
@@ -684,7 +695,7 @@ func (p *panel) locView(c *ui.Context) {
 			if p.locDiagnosticRegion == region && p.locDiagnosticDir == p.directory && p.locDiagnostic != "" {
 				trackerCard(c, "最近一次操作记录", func() {
 					ui.Column(c).FillWidth().Padding(10, 12, 10, 12).Radius(10).Background(pal.sunken).Children(func() {
-						ui.Scroll(c.Key("loc-details-"+string(region))).Height(112).FillWidth().Children(func() {
+						ui.Scroll(c.Key("loc-details-" + string(region))).Height(112).FillWidth().Children(func() {
 							ui.Text(c, p.locDiagnostic).FillWidth().FontSize(12).Selectable()
 						})
 					})

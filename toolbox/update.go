@@ -5,7 +5,11 @@ package toolbox
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"io"
 	"io/fs"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -13,9 +17,12 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const toolboxModule = "github.com/stellasora-cafe/ss-cafe-tool"
+const toolboxUpdateMirrorURL = "https://assets-nova-cn.stellasora.cafe/toolbox/latest.json"
+const toolboxGitHubReleaseURL = "https://api.github.com/repos/stellasora-cafe/ss-cafe-tool/releases/latest"
 
 // Release builds can set this with -ldflags "-X github.com/stellasora-cafe/ss-cafe-tool/toolbox.buildVersion=v1.2.3".
 var buildVersion string
@@ -32,15 +39,83 @@ func currentToolboxVersion() string {
 	return ""
 }
 
-func checkToolboxUpdate(ctx context.Context, local string) (string, string) {
+func checkToolboxUpdate(ctx context.Context, local string, client *http.Client, mirrorURL, githubURL string) (string, string) {
+	for _, source := range []struct {
+		url     string
+		timeout time.Duration
+	}{{mirrorURL, 5 * time.Second}, {githubURL, 30 * time.Second}} {
+		if source.url == "" || ctx.Err() != nil {
+			continue
+		}
+		requestCtx, cancel := context.WithTimeout(ctx, source.timeout)
+		tag, ok := fetchToolboxTag(requestCtx, client, source.url)
+		cancel()
+		if ok && (stableTag.MatchString(tag) || source.url == githubURL) {
+			return toolboxReleaseStatus(local, tag)
+		}
+	}
+	return "工具箱：无法获取发布信息。", ""
+}
+
+func allowedToolboxUpdateURL(u *url.URL) bool {
+	if u == nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
+		return false
+	}
+	host := strings.TrimRight(strings.ToLower(u.Hostname()), ".")
+	for _, blocked := range []string{"stella.ennead.cc", "share.fnnas.net", "hhmx.cn", "beichen24a1.github.io", "beichen_24.github.io"} {
+		if host == blocked || strings.HasSuffix(host, "."+blocked) {
+			return false
+		}
+	}
+	for _, part := range strings.Split(strings.ToLower(u.Path), "/") {
+		owner, _, _ := strings.Cut(strings.TrimPrefix(part, "@"), "@")
+		if owner == "beichen24a1" || owner == "beichen_24" {
+			return false
+		}
+	}
+	return true
+}
+
+func toolboxUpdateHTTPClient(base *http.Client) *http.Client {
+	if base == nil {
+		base = httpClient
+	}
+	copied := *base
+	prev := copied.CheckRedirect
+	copied.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if !allowedToolboxUpdateURL(req.URL) || len(via) > 5 {
+			return errors.New("更新地址重定向无效")
+		}
+		if prev != nil {
+			return prev(req, via)
+		}
+		return nil
+	}
+	return &copied
+}
+
+func fetchToolboxTag(ctx context.Context, client *http.Client, address string) (string, bool) {
+	u, err := url.Parse(address)
+	if err != nil || !allowedToolboxUpdateURL(u) {
+		return "", false
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return "", false
+	}
+	res, err := toolboxUpdateHTTPClient(client).Do(req)
+	if err != nil {
+		return "", false
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return "", false
+	}
 	var release struct {
 		Tag string `json:"tag_name"`
 	}
-	err := getJSON(ctx, "https://api.github.com/repos/stellasora-cafe/ss-cafe-tool/releases/latest", "", &release)
-	if err != nil {
-		return "工具箱：无法获取 GitHub 发布信息。", ""
-	}
-	return toolboxReleaseStatus(local, release.Tag)
+	err = json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&release)
+	return release.Tag, err == nil
 }
 
 func toolboxReleaseStatus(local, tag string) (string, string) {

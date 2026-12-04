@@ -43,24 +43,30 @@ func val(id uint64, b []byte) []byte {
 }
 func join(bs ...[]byte) []byte { return bytes.Join(bs, nil) }
 func encrypted(b []byte) []byte {
+	return encryptedWithKey(b, JPProfile().MetaAESKey)
+}
+func encryptedWithKey(b []byte, key string) []byte {
 	iv := bytes.Repeat([]byte{3}, 16)
 	n := 16 - len(b)%16
 	b = join(b, bytes.Repeat([]byte{byte(n)}, n))
-	c, _ := aes.NewCipher([]byte("ZnUFA@S9%4KyoryM"))
+	c, _ := aes.NewCipher([]byte(key))
 	cipher.NewCBCEncrypter(c, iv).CryptBlocks(b, b)
 	return join(iv, b)
 }
 
 type upstream struct {
-	rev                          uint64
-	badHash, activeRule, offline bool
-	manifest                     string
+	rev, serverStatus                        uint64
+	badHash, activeRule, offline, noManifest bool
+	manifest, metaKey, serverMessage         string
 }
 
 func (u *upstream) server(t *testing.T) string {
 	t.Helper()
 	if u.rev == 0 {
 		u.rev = 152
+	}
+	if u.metaKey == "" {
+		u.metaKey = JPProfile().MetaAESKey
 	}
 	u.manifest = "$RES_VER:1000\r\n$BIN_DIFF_PATCH_VER:9\n$BIN_DIFF_PATCH_INFO:9|1234|0|0\n$CLIENT_VER:2.0.0\n$GAME_VER:2.1.0\n$CLIENT_VER_COMP_MODE:TARGET"
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -74,13 +80,22 @@ func (u *upstream) server(t *testing.T) string {
 			if u.offline {
 				online = 0
 			}
-			w.Write(encrypted(join(num(1, u.rev), val(2, num(3, online)), val(7, rule))))
+			metadata := join(num(1, u.rev), val(2, num(3, online)), val(7, rule))
+			if u.serverStatus != 0 {
+				metadata = join(num(3, u.serverStatus), val(4, []byte(u.serverMessage)), metadata)
+			}
+			w.Write(encryptedWithKey(metadata, u.metaKey))
 		case "/meta/win.html":
+			if u.noManifest {
+				http.NotFound(w, r)
+				return
+			}
 			h := fmt.Sprintf("%x", md5.Sum([]byte(u.manifest)))
 			if u.badHash {
 				h = strings.Repeat("0", 32)
 			}
-			w.Write(encrypted(join(val(1, val(1, []byte("other"))), val(1, join(val(1, []byte("ss_win.mani")), val(2, []byte(h)), num(3, 152), val(4, []byte(strings.Repeat("a", 32))))))))
+			metadata := join(val(1, val(1, []byte("other"))), val(1, join(val(1, []byte("ss_win.mani")), val(2, []byte(h)), num(3, 152), val(4, []byte(strings.Repeat("a", 32))))))
+			w.Write(encryptedWithKey(metadata, u.metaKey))
 		case "/res/win/152/" + strings.Repeat("a", 32) + "/ss_win.mani":
 			fmt.Fprint(w, u.manifest)
 		case "/v1/upstream-status":
@@ -135,6 +150,122 @@ func TestCloudStatusFields(t *testing.T) {
 		}
 	}
 }
+
+func TestProbeDirectMaintenance(t *testing.T) {
+	for _, region := range []struct {
+		name, notice string
+		profile      Profile
+		gameDir      func(*testing.T) string
+	}{
+		{"CN", "服务器维护中，预计结束时间： 2026-12-04 17:00:00", CNUncensorProfile(), cnGame},
+		{"JP", "メンテナンス中です。終了予定は17:00です。", JPProfile(), game},
+	} {
+		t.Run(region.name, func(t *testing.T) {
+			dir := region.gameDir(t)
+			for _, tc := range []struct {
+				name           string
+				status         uint64
+				notice         string
+				stagedManifest bool
+				want           ProbeStatus
+				wantDetail     string
+			}{
+				{"staged manifest", 1, region.notice, true, ProbeMaintenance, "官方服务器维护中：" + region.notice},
+				{"no manifest", 1, region.notice, false, ProbeMaintenance, "官方服务器维护中：" + region.notice},
+				{"no notice", 1, "", false, ProbeMaintenance, "官方服务器维护中"},
+				{"other status with notice", 2, region.notice, false, ProbeMaintenance, "官方服务器维护中：" + region.notice},
+				{"unknown status", 2, "", false, ProbeUnknown, "服务器状态异常 (2)；云端缓存资源版本 1234"},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					u := upstream{metaKey: region.profile.MetaAESKey, rev: 153, serverStatus: tc.status, serverMessage: " \t" + tc.notice + "\n ", offline: true, noManifest: !tc.stagedManifest}
+					url := u.server(t)
+					p := ProbeClient{UpstreamURL: url, CloudURL: url, ExpectedTag: region.profile.GameTag, MetaAESKey: region.profile.MetaAESKey}
+					r := p.Probe(t.Context(), dir)
+					if r.Status != tc.want || r.Detail != tc.wantDetail {
+						t.Fatalf("probe: %+v", r)
+					}
+					if tc.want == ProbeUnknown {
+						if r.Source != "cloud" {
+							t.Fatalf("expected cloud fallback: %+v", r)
+						}
+						return
+					}
+					if r.Source != "direct" || r.Remote.ServerStatus != int(tc.status) || r.Remote.ServerMessage != tc.notice || r.Remote.ServerRevision != 153 {
+						t.Fatalf("maintenance metadata: %+v", r)
+					}
+					if tc.stagedManifest {
+						if r.Remote.ResVer != "1234" || r.Remote.DiffNo != "9" || r.Remote.ManifestMD5 != fmt.Sprintf("%x", md5.Sum([]byte(u.manifest))) {
+							t.Fatalf("staged manifest: %+v", r.Remote)
+						}
+					} else if r.Remote.ResVer != "" || r.Remote.DiffNo != "" || r.Remote.ManifestMD5 != "" {
+						t.Fatalf("unavailable manifest: %+v", r.Remote)
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestProbeCloudMaintenanceFallback(t *testing.T) {
+	cases := []struct {
+		name, response, resVer, notice, detail string
+		serverStatus                           int
+	}{
+		{"null version", `{"status":"maintenance","server_status":1,"server_message":" 公式メンテナンス中 ","detail":"维护期间资源不可用","res_ver":null,"server_revision":null,"diff_no":null,"manifest_md5":null,"compatible_with_latest":false}`, "", "公式メンテナンス中", "官方服务器维护中：公式メンテナンス中", 1},
+		{"staged version", `{"status":"maintenance","server_status":1,"server_message":null,"detail":"官方服务器维护中：预计 17:00 结束","res_ver":1234,"server_revision":153,"diff_no":9,"manifest_md5":"abc","compatible_with_latest":false}`, "1234", "", "官方服务器维护中：预计 17:00 结束", 1},
+		{"missing version", `{"status":"maintenance","server_status":null,"detail":null}`, "", "", "官方服务器维护中", 0},
+		{"empty version", `{"status":"maintenance","res_ver":""}`, "", "", "官方服务器维护中", 0},
+	}
+	for _, profile := range []Profile{CNUncensorProfile(), JPProfile()} {
+		dirForRegion := game
+		if profile.ID == CNUncensorProfile().ID {
+			dirForRegion = cnGame
+		}
+		dir := dirForRegion(t)
+		for _, tc := range cases {
+			t.Run(profile.ID+"/"+tc.name, func(t *testing.T) {
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path != "/v1/upstream-status" {
+						http.NotFound(w, r)
+						return
+					}
+					fmt.Fprint(w, tc.response)
+				}))
+				defer srv.Close()
+				p := ProbeClient{UpstreamURL: srv.URL, CloudURL: srv.URL, ExpectedTag: profile.GameTag, MetaAESKey: profile.MetaAESKey}
+				r := p.Probe(t.Context(), dir)
+				if r.Status != ProbeMaintenance || r.Source != "cloud" || r.Detail != tc.detail || r.Remote.Status != "maintenance" || r.Remote.ResVer != tc.resVer || r.Remote.ServerMessage != tc.notice || r.Remote.ServerStatus != tc.serverStatus {
+					t.Fatalf("maintenance fallback: %+v", r)
+				}
+				if tc.resVer != "" && (r.Remote.ServerRevision != 153 || r.Remote.DiffNo != "9" || r.Remote.ManifestMD5 != "abc" || r.Remote.CompatibleWithLatest == nil || *r.Remote.CompatibleWithLatest) {
+					t.Fatalf("staged cloud manifest: %+v", r.Remote)
+				}
+			})
+		}
+	}
+}
+
+func TestProbeCloudUnknownDetail(t *testing.T) {
+	const detail = "上游资源清单暂不可用"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/upstream-status" {
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprintf(w, `{"status":"unknown","res_ver":null,"detail":%q}`, detail)
+	}))
+	defer srv.Close()
+	p := ProbeClient{UpstreamURL: srv.URL, CloudURL: srv.URL}
+	remote, err := p.FetchCloudUpstreamStatus(t.Context(), srv.URL)
+	if remote.Detail != detail || err == nil || err.Error() != detail {
+		t.Fatalf("cloud status: %+v, error: %v", remote, err)
+	}
+	r := p.Probe(t.Context(), game(t))
+	if r.Status != ProbeUnknown || !strings.HasSuffix(r.Detail, "；云端查询失败 "+detail) {
+		t.Fatalf("unknown fallback: %+v", r)
+	}
+}
+
 func TestLiveCloudStatus(t *testing.T) {
 	if os.Getenv("JPLOC_CHECK_LIVE") == "" {
 		t.Skip("set JPLOC_CHECK_LIVE for live comparison")

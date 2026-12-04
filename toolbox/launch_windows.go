@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -24,7 +25,30 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-var kernel32FreeConsole = windows.NewLazySystemDLL("kernel32.dll").NewProc("FreeConsole")
+var (
+	kernel32FreeConsole   = windows.NewLazySystemDLL("kernel32.dll").NewProc("FreeConsole")
+	shell32ShellExecuteEx = windows.NewLazySystemDLL("shell32.dll").NewProc("ShellExecuteExW")
+)
+
+const seeMaskNoCloseProcess = 0x00000040
+
+type shellExecuteInfo struct {
+	cbSize         uint32
+	fMask          uint32
+	hwnd           windows.HWND
+	lpVerb         *uint16
+	lpFile         *uint16
+	lpParameters   *uint16
+	lpDirectory    *uint16
+	nShow          int32
+	hInstApp       windows.Handle
+	lpIDList       uintptr
+	lpClass        *uint16
+	hkeyClass      windows.Handle
+	dwHotKey       uint32
+	hIconOrMonitor windows.Handle
+	hProcess       windows.Handle
+}
 
 // DetachConsole detaches any Windows console attached to a CUI build (e.g. when
 // launched from Steam via a `go run` binary without -H=windowsgui). It is a
@@ -174,6 +198,74 @@ func (profile regionProfile) launchGame(ctx context.Context, directory string, p
 	}
 	_ = cmd.Process.Release()
 	return nil
+}
+
+// launchGameAndWait spawns the game as a direct child process and blocks until
+// the game exits so Steam tracks playtime, Steam Input, and Shift+Tab overlay
+// across the full session without opening a toolbox window.
+func (profile regionProfile) launchGameAndWait(ctx context.Context, directory string, params []string) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	exePath := filepath.Join(directory, profile.executable)
+	cmd := exec.Command(exePath, params...)
+	cmd.Dir = directory
+	if err := cmd.Start(); err != nil {
+		var errno syscall.Errno
+		if errors.As(err, &errno) && errno == 740 {
+			return shellExecuteGameAndWait(ctx, exePath, directory, params)
+		}
+		return false, err
+	}
+	_ = cmd.Wait()
+	return true, nil
+}
+
+// shellExecuteGameAndWait handles UAC-elevated game executables directly on the
+// calling OS thread without touching mygo's GUI event loop.
+func shellExecuteGameAndWait(ctx context.Context, exePath, directory string, params []string) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	file, err := windows.UTF16PtrFromString(exePath)
+	if err != nil {
+		return false, err
+	}
+	cwd, err := windows.UTF16PtrFromString(directory)
+	if err != nil {
+		return false, err
+	}
+	escaped := make([]string, len(params))
+	for i, arg := range params {
+		escaped[i] = windows.EscapeArg(arg)
+	}
+	args, err := windows.UTF16PtrFromString(strings.Join(escaped, " "))
+	if err != nil {
+		return false, err
+	}
+	info := shellExecuteInfo{
+		cbSize:       uint32(unsafe.Sizeof(shellExecuteInfo{})),
+		fMask:        seeMaskNoCloseProcess,
+		lpFile:       file,
+		lpParameters: args,
+		lpDirectory:  cwd,
+		nShow:        windows.SW_SHOWNORMAL,
+	}
+	r1, _, callErr := shell32ShellExecuteEx.Call(uintptr(unsafe.Pointer(&info)))
+	runtime.KeepAlive(file)
+	runtime.KeepAlive(args)
+	runtime.KeepAlive(cwd)
+	if r1 == 0 {
+		if errors.Is(callErr, windows.ERROR_CANCELLED) {
+			return true, nil
+		}
+		return false, callErr
+	}
+	if info.hProcess != 0 {
+		defer windows.CloseHandle(info.hProcess)
+		_, _ = windows.WaitForSingleObject(info.hProcess, windows.INFINITE)
+	}
+	return true, nil
 }
 
 func shellExecuteGame(ctx context.Context, exePath, directory string, params []string) error {

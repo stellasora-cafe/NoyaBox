@@ -1,28 +1,109 @@
 package tracker
 
 import (
+	"bytes"
+	"context"
+	"embed"
+	"errors"
+	"image/png"
+	"io/fs"
+	"net/http"
 	"net/url"
+	"os"
 	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
 )
 
-// ResolvePortraitPath finds a cached or bundled portrait for a tracker item.
-func ResolvePortraitPath(outputDir, assetsDir, kind string, itemID int) (string, bool) {
-	if itemID <= 0 {
-		return "", false
+//go:embed assets/*/*.png
+var portraitAssets embed.FS
+
+func validPortraitPNG(data []byte) bool {
+	if !bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) {
+		return false
 	}
-	var folder string
+	cfg, err := png.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > 4096*4096 {
+		return false
+	}
+	_, err = png.Decode(bytes.NewReader(data))
+	return err == nil
+}
+
+func (s *store) syncMissingPortraits(ctx context.Context, client *http.Client, base *url.URL, catalog *catalogView, result *ResourcesSyncResult) {
+	for _, item := range catalog.items {
+		if ctx.Err() != nil {
+			return
+		}
+		if item.Kind == "disc" && item.Rarity < 5 {
+			continue
+		}
+		key, existing, err := ReadPortrait(s.root, item.Kind, item.ID)
+		if err == nil {
+			if !strings.HasPrefix(key, "assets/") && !validPortraitPNG(existing) {
+				// Allow repairing a corrupted cached portrait on disk.
+			} else {
+				continue
+			}
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			result.Failed++
+			continue
+		}
+		name := path.Join("assets", portraitFolder(item.Kind), strconv.Itoa(item.ID)+".png")
+		data, err := fetchCatalogFile(ctx, client, base.JoinPath(name).String(), 2<<20)
+		if err != nil || !validPortraitPNG(data) {
+			result.Failed++
+			continue
+		}
+		if err := writeDiskFile(filepath.Join(s.root, filepath.FromSlash(name)), data); err != nil {
+			result.Failed++
+			continue
+		}
+		result.Downloaded++
+	}
+}
+
+// ReadPortrait returns an override or embedded PNG and its cache key.
+func ReadPortrait(outputDir, kind string, itemID int) (key string, data []byte, err error) {
+	folder := portraitFolder(kind)
+	if itemID <= 0 || folder == "" {
+		return "", nil, fs.ErrNotExist
+	}
+	name := path.Join("assets", folder, strconv.Itoa(itemID)+".png")
+	if outputDir != "" {
+		file := filepath.Join(outputDir, filepath.FromSlash(name))
+		data, err = os.ReadFile(file)
+		if err == nil {
+			return file, data, nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", nil, err
+		}
+	}
+	data, err = portraitAssets.ReadFile(name)
+	if err != nil {
+		return "", nil, err
+	}
+	return name, data, nil
+}
+
+func portraitFolder(kind string) string {
 	switch strings.ToLower(strings.TrimSpace(kind)) {
 	case "traveler", "traveller", "character", "旅人", "角色", "unknown":
-		// Upstream also uses traveler portraits for unclassified pulls.
-		folder = "travelers"
+		return "travelers"
 	case "disc", "秘纹", "秘紋", "唱片":
-		folder = "discs"
+		return "discs"
 	case "emblem", "纹章", "紋章":
-		folder = "emblems"
-	default:
+		return "emblems"
+	}
+	return ""
+}
+
+// ResolvePortraitPath finds a cached or bundled portrait for a tracker item.
+func ResolvePortraitPath(outputDir, assetsDir, kind string, itemID int) (string, bool) {
+	folder := portraitFolder(kind)
+	if itemID <= 0 || folder == "" {
 		return "", false
 	}
 	name := strconv.Itoa(itemID) + ".png"
@@ -91,4 +172,9 @@ func ResolveAssetPath(outputDir, raw string) (string, bool) {
 		}
 	}
 	return filepath.Join(outputDir, "assets", local), true
+}
+
+func regularFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular()
 }

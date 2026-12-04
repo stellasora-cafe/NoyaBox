@@ -5,6 +5,7 @@ package toolbox
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -13,10 +14,14 @@ import (
 )
 
 func TestTrackerWorkbenchNavigation(t *testing.T) {
+	t.Setenv("SS_CAFE_TRACKER_DATA_URL", "")
 	p := &panel{tools: true, theme: func(bool) *ui.Theme { return ui.LightTheme() }}
-	s := newTracker(p, t.TempDir())
+	dir := t.TempDir()
+	p.cloud = newCloudNetwork(dir)
+	s := newTracker(p, dir)
 	p.tracker = s
 	s.ready = true
+	s.source = "Go 原生"
 	s.status = "引擎已连接"
 	s.app = tracker.AppState{ActiveAccount: "one", ArchivePath: "tracker/records.json", Accounts: []tracker.Account{{Key: "one", Name: "旅行者", UID: "12345"}}, Summary: tracker.Summary{UID: "12345", Categories: []tracker.Category{{Name: "常驻", Limit: 80, Pity: 40}}}}
 	s.home.RecentFive = []tracker.RecentFive{{Name: "测试五星"}}
@@ -35,6 +40,30 @@ func TestTrackerWorkbenchNavigation(t *testing.T) {
 		want := []string{"卡池保底", "测试卡池", "测试旅人", "⚠ 缓存 UID 98765 与当前账号 UID 12345 不一致", "测试活动", "档案文件", "账号管理"}[i]
 		if !view.HasText(want) {
 			t.Fatalf("%s 缺少 %s: %v", label, want, view.Texts())
+		}
+		if i == 6 && !view.HasText("Go 原生") {
+			t.Fatalf("native engine source missing: %v", view.Texts())
+		}
+		if i == 6 {
+			if !view.HasText("切换节点") || !view.HasText("重新测速") || p.cloud.transportFor(tracker.DefaultDataURL) == http.DefaultTransport {
+				t.Fatal("preferred node controls or transport missing")
+			}
+			if err := view.Click("Cloudflare 优选 IP"); err != nil {
+				t.Fatal(err)
+			}
+			if p.cloud.transportFor(tracker.DefaultDataURL) != http.DefaultTransport || newCloudNetwork(dir).enabled.Load() {
+				t.Fatal("tracker toggle did not change live routing and persist")
+			}
+			if err := view.Click("Cloudflare 优选 IP"); err != nil {
+				t.Fatal(err)
+			}
+			shared := newPatchManager(dir, regionCN, defaultPatchSettings(regionCN), p.cloud.selector)
+			expected := p.cloud.transportFor(tracker.DefaultDataURL)
+			if expected == http.DefaultTransport || p.cloud.transportFor(toolboxUpdateMirrorURL) != expected ||
+				shared.RemoteClient.BestCF != p.cloud.selector || shared.ProbeClient.BestCF != p.cloud.selector ||
+				p.cloud.transportFor(toolboxGitHubReleaseURL) != http.DefaultTransport || !newCloudNetwork(dir).enabled.Load() {
+				t.Fatal("preferred routing or shared localization selector incorrect")
+			}
 		}
 		if i == 1 {
 			if err := view.Click("详细记录"); err != nil {
@@ -62,6 +91,18 @@ func TestTrackerWorkbenchNavigation(t *testing.T) {
 	}
 	if item, ok := view.Access("删除"); !ok || !item.Disabled {
 		t.Fatal("最后一个账号仍可删除")
+	}
+	if err := view.Click("第三方许可"); err != nil {
+		t.Fatal(err)
+	}
+	if !view.HasText(tracker.ThirdPartyNotices) {
+		t.Fatal("第三方许可弹窗未显示内嵌文本")
+	}
+	if err := view.Click("知道了"); err != nil {
+		t.Fatal(err)
+	}
+	if s.modal != "" {
+		t.Fatal("第三方许可弹窗未关闭")
 	}
 	if err := view.Click("创建账号"); err != nil {
 		t.Fatal(err)

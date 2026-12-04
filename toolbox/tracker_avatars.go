@@ -5,7 +5,6 @@ package toolbox
 
 import (
 	"hash/fnv"
-	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -28,19 +27,19 @@ type portraitPath struct {
 // decoded once however many items share it, and keys without a file are
 // remembered so frames never touch the disk.
 type portraitCache struct {
-	outputDir, assetsDir string
-	notify               func()
+	outputDir string
+	notify    func()
 
 	mu      sync.Mutex
 	paths   map[portraitKey]portraitPath
-	images  map[string]ui.ImageSource // nil while decoding or after a failed decode.
+	images  map[string]ui.ImageSource // nil while decoding.
 	decoder chan struct{}
 	pending atomic.Bool
 }
 
-func newPortraitCache(outputDir, assetsDir string, notify func()) *portraitCache {
+func newPortraitCache(outputDir string, notify func()) *portraitCache {
 	return &portraitCache{
-		outputDir: outputDir, assetsDir: assetsDir, notify: notify,
+		outputDir: outputDir, notify: notify,
 		paths:   make(map[portraitKey]portraitPath),
 		images:  make(map[string]ui.ImageSource),
 		decoder: make(chan struct{}, 4),
@@ -72,33 +71,38 @@ func (pc *portraitCache) get(kind string, id int) (image ui.ImageSource, missing
 }
 
 func (pc *portraitCache) load(key portraitKey) {
-	path, ok := tracker.ResolvePortraitPath(pc.outputDir, pc.assetsDir, key.kind, key.id)
+	pc.decoder <- struct{}{}
+	defer func() { <-pc.decoder }()
+	path, data, err := tracker.ReadPortrait(pc.outputDir, key.kind, key.id)
 	pc.mu.Lock()
 	pc.paths[key] = portraitPath{path: path, resolved: true}
-	_, started := pc.images[path]
-	if ok && !started {
+	existing, started := pc.images[path]
+	if err == nil && !started {
 		pc.images[path] = nil
 	}
 	pc.mu.Unlock()
-	if !ok {
+	if err != nil {
 		pc.changed()
 		return
 	}
 	if started {
-		return // Another key already decodes this file and will announce it.
-	}
-	pc.decoder <- struct{}{}
-	data, err := os.ReadFile(path)
-	var image ui.ImageSource
-	if err == nil {
-		image, err = ui.DecodeImage(data)
-	}
-	<-pc.decoder
-	if err != nil {
+		if existing != nil {
+			pc.changed()
+		}
 		return
 	}
+	image, err := ui.DecodeImage(data)
 	pc.mu.Lock()
-	pc.images[path] = image
+	if err != nil {
+		delete(pc.images, path)
+		for alias, entry := range pc.paths {
+			if entry.path == path {
+				pc.paths[alias] = portraitPath{resolved: true}
+			}
+		}
+	} else {
+		pc.images[path] = image
+	}
 	pc.mu.Unlock()
 	pc.changed()
 }
