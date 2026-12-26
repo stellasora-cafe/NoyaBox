@@ -21,7 +21,7 @@ const discardDownload = "清除未完成的下载"
 
 func (profile regionProfile) checkUninstallTarget(ctx context.Context, root *os.Root, running func() bool) (string, error) {
 	if profile.api == "" {
-		return "", errors.New("请使用对应的官方启动器卸载游戏")
+		return "", errors.New("无效的游戏区服")
 	}
 	path := root.Name()
 	if !filepath.IsAbs(path) {
@@ -173,7 +173,28 @@ func (profile regionProfile) uninstall(ctx context.Context, root *os.Root, runni
 	}
 	m, err := profile.localManifest(root)
 	cleanupOnly := false
-	if resume {
+	if profile.id == regionBili {
+		if _, e := profile.matchingInstallMetadata(root); e != nil {
+			return "", e
+		}
+		if resume {
+			m, err = profile.savedManifest(root)
+			if errors.Is(err, fs.ErrNotExist) {
+				return "已卸载游戏。", root.Remove(pendingName)
+			}
+		} else if err == nil && len(m.Files) == 0 {
+			m, _, err = profile.biliManifest(ctx, m.Version, "")
+			if err == nil {
+				if running() {
+					return "", errors.New("请先关闭游戏")
+				}
+				if current, e := profile.localManifest(root); e != nil || current.Version != m.Version {
+					return "", errors.New("B服游戏目录已变化，请重新检查")
+				}
+				err = m.save(root, manifestName)
+			}
+		}
+	} else if resume {
 		if _, configErr := root.Lstat(configName); errors.Is(configErr, fs.ErrNotExist) {
 			// The config is removed only after all listed files are gone.
 			// A partially cleaned install can finish without removing game files.
@@ -227,7 +248,11 @@ func (profile regionProfile) uninstall(ctx context.Context, root *os.Root, runni
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	for _, name := range []string{configName, manifestName, pendingName} {
+	names := []string{configName, manifestName, pendingName}
+	if profile.id == regionBili {
+		names = names[1:]
+	}
+	for _, name := range names {
 		if err := root.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return "", err
 		}

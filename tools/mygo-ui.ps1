@@ -127,7 +127,9 @@ try {
         Save-MyGoScreen bili-patch
         Invoke-MyGoButton key=back
         Invoke-MyGoButton key=settings
-        Invoke-MyGoUI wait key=bili-launcher --settle | Out-Null
+        Invoke-MyGoUI wait key=repair --settle | Out-Null
+        Invoke-MyGoUI wait key=uninstall --settle | Out-Null
+        Invoke-MyGoUI wait --gone key=bili-launcher --timeout 2s --settle | Out-Null
         Save-MyGoScreen bili-settings
         Invoke-MyGoButton key=settings-home
         Save-MyGoScreen six-preferences

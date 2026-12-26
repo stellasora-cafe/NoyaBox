@@ -59,29 +59,32 @@ func checkLiveInstallation(t *testing.T, profile regionProfile, directory string
 	}
 	t.Logf("detected %s version %s, validated %d manifest records", directory, m.Version, len(m.Files))
 	if profile.id == regionBili {
-		for _, exe := range []string{filepath.Join(directory, profile.executable), filepath.Join(filepath.Dir(directory), "StellaSora.exe")} {
-			if err := verifyBiliProgram(exe); err != nil {
-				t.Fatal(exe, err)
+		if err := verifyBiliProgram(filepath.Join(directory, profile.executable)); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		if err := profile.verifyLaunchManifest(t.Context(), root, m, executableCheck, directory, false, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range []string{"base/config", "operations/resource"} {
+			var d map[string]any
+			if err := profile.catalogRequest(t.Context(), "/api/launcher/"+path, &d); err != nil || len(d) == 0 {
+				t.Fatal(path, err)
 			}
+			t.Log(path, "200")
 		}
-		t.Log("verified game and launcher signatures")
-		return
-	}
-	if err := profile.verifyLaunchManifest(t.Context(), root, m, executableCheck, directory, false, nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	for _, path := range []string{"base/config", "operations/resource"} {
-		var d map[string]any
-		if err := profile.catalogRequest(t.Context(), "/api/launcher/"+path, &d); err != nil || len(d) == 0 {
-			t.Fatal(path, err)
-		}
-		t.Log(path, "200")
 	}
 	r, err := profile.latestRelease(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("game/config, cdn, game/config/json and manifest succeeded, %s (%d files)", r.Version, len(r.Files))
+	t.Logf("version service and manifest succeeded, %s (%d files)", r.Version, len(r.Files))
+	if profile.id == regionBili && r.Version == m.Version {
+		if err := profile.verifyLaunchManifest(t.Context(), root, r.manifest, remoteCheck, directory, false, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		t.Log("verified Bilibili channel, signature, executable MD5 and package file sizes")
+	}
 	served := false
 	for _, cdn := range r.cdns {
 		u, err := url.Parse(cdn)

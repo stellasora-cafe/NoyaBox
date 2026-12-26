@@ -185,11 +185,6 @@ func TestBiliOnlyImportsItsOwnChannel(t *testing.T) {
 	if err := p.importDirectory(filepath.Dir(dir)); err != nil || p.directory != dir || p.region != regionBili || p.version != "2.0.0.0" {
 		t.Fatalf("Bilibili launcher parent import: %s %s %v", p.region, p.directory, err)
 	}
-	for _, action := range []string{installGame, updateGame, repairGame, uninstallGame, discardDownload} {
-		if _, err := biliProfile.runGameAction(t.Context(), nil, dir, action, "", "", p.dataDirectory, nil, nil, locSettings{}, "", nil); err == nil {
-			t.Errorf("allowed %s on a Bilibili package", action)
-		}
-	}
 	if err := os.WriteFile(filepath.Join(dir, "xtlr_Data", "app.info"), []byte("RoamingStar\nxtlr"), 0600); err != nil {
 		t.Fatal(err)
 	}

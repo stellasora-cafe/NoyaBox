@@ -324,8 +324,8 @@ func shellExecuteGame(ctx context.Context, exePath, directory string, params []s
 	return launchErr
 }
 
-// The Bilibili package has no per-file launcher manifest. Use the embedded
-// Windows signature for the executable, including offline Steam launches.
+// Check the embedded Windows signature even for an offline Steam launch
+// or an imported copy without a saved manifest.
 func verifyBiliProgram(path string) error {
 	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {
@@ -341,7 +341,7 @@ func verifyBiliProgram(path string) error {
 	data.StateAction = windows.WTD_STATEACTION_CLOSE
 	_ = windows.WinVerifyTrustEx(windows.InvalidHWND, &windows.WINTRUST_ACTION_GENERIC_VERIFY_V2, &data)
 	if err != nil {
-		return errors.New("B服程序数字签名校验失败，请通过哔哩哔哩启动器修复游戏")
+		return errors.New("B服程序数字签名校验失败，请在游戏与下载中修复游戏")
 	}
 	return nil
 }

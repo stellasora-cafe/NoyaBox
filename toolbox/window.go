@@ -408,14 +408,6 @@ func (entry *regionCacheEntry) applyNews(news []announcementGroup) {
 func (p *panel) checkRegionVersion(interactive bool, publish func(func())) {
 	profile, ctx := p.profile(), p.parent
 	entry := p.regionCache[profile.id]
-	if profile.api == "" {
-		if interactive {
-			p.refresh()
-			entry.gameUpdate = "B服游戏请通过哔哩哔哩启动器检查更新。"
-			p.gameUpdate = entry.gameUpdate
-		}
-		return
-	}
 	if entry.versionLoading {
 		return
 	}
@@ -611,12 +603,6 @@ func (profile regionProfile) inspectLocal(directory string) (local regionLocalSt
 	}
 	defer root.Close()
 	local.folderExists = true
-	if profile.id == regionBili {
-		if m, err := profile.localManifest(root); err == nil {
-			local.version, local.installed = m.Version, true
-		}
-		return
-	}
 	if m, err := profile.localManifest(root); err == nil {
 		local.version, local.installed = m.Version, true
 	} else {
@@ -633,6 +619,9 @@ func (profile regionProfile) inspectLocal(directory string) (local regionLocalSt
 		case installGame, repairGame, updateGame, uninstallGame:
 		default:
 			local.pending = repairGame
+		}
+		if profile.id == regionBili && local.pending == installGame {
+			local.installed, local.version = false, ""
 		}
 		local.status = "上次" + local.pending + "尚未完成。"
 	}
@@ -675,11 +664,15 @@ func (profile regionProfile) selectedDirectory(path string) (string, error) {
 	}
 	if profile.id == regionBili {
 		for _, dir := range []string{path, filepath.Join(path, profile.tag), filepath.Join(path, "StellaSora", profile.tag)} {
-			if profile.inspectLocal(dir).version != "" {
+			if local := profile.inspectLocal(dir); local.version != "" || local.pending != "" || local.installed {
 				return dir, nil
 			}
 		}
-		return "", errors.New("请选择含 xtlr.exe 的 B服游戏目录，或它的启动器目录。")
+		for _, name := range []string{profile.executable, "xtlr_Data/app.info"} {
+			if _, err := os.Stat(filepath.Join(path, name)); !errors.Is(err, fs.ErrNotExist) {
+				return "", errors.New("所选目录不是有效的 B服游戏目录")
+			}
+		}
 	}
 	if _, err := os.Stat(filepath.Join(path, "xtlr_Data", "app.info")); err == nil {
 		if root, err := os.OpenRoot(path); err == nil {
@@ -883,8 +876,8 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 		return "", errors.New("游戏目录名称与所选区服不匹配")
 	}
 	writeGame := action == installGame || action == repairGame || action == updateGame
-	if !profile.id.valid() || (profile.api == "" && (writeGame || action == uninstallGame || action == discardDownload)) {
-		return "", errors.New("请使用对应的官方启动器管理游戏")
+	if !profile.id.valid() || profile.api == "" {
+		return "", errors.New("无效的游戏区服")
 	}
 	if isLocAction(action) && !profile.id.supportsPatch() {
 		return "", errors.New("当前区服不支持补丁")
@@ -957,6 +950,11 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 		release, err := profile.latestRelease(ctx)
 		if err != nil {
 			return "", fmt.Errorf("读取%s版本失败：%w", profile.label, err)
+		}
+		if profile.id == regionBili {
+			if current, e := jploc.BiliVersion(root); e == nil && newerVersion(current, release.Version) {
+				return "", errors.New("B服本地版本高于远端版本，已停止维护")
+			}
 		}
 		files := release.Files
 		if targetErr != nil {
@@ -1069,19 +1067,13 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 			}
 		}()
 	}
-	if action != verifyGame && checkMode == remoteCheck && profile.api != "" {
+	if (action != verifyGame && checkMode == remoteCheck) || (action == verifyGame && profile.id == regionBili && len(m.Files) == 0) {
 		m, _, err = profile.officialManifest(ctx, m.Version, m.Basis)
 		if err != nil {
 			return "", fmt.Errorf("无法加载当前版本的官方清单，可在设置中切换为本地清单：%w", err)
 		}
 	}
 	if action == verifyGame {
-		if profile.id == regionBili {
-			if err := verifyBiliProgram(filepath.Join(directory, profile.executable)); err != nil {
-				return "", err
-			}
-			return "B服渠道、版本和启动程序数字签名已通过检查。完整文件校验请使用哔哩哔哩启动器。", nil
-		}
 		damaged, err := findDamaged(ctx, root, m.Files, true, func(done, total int) {
 			progress("正在校验游戏", done, total)
 		})
@@ -1132,7 +1124,6 @@ func (profile regionProfile) verifyLaunchManifest(
 		if err != nil || version != m.Version || m.Name != profile.tag {
 			return errors.New("B服游戏目录或版本已变化，请重新选择游戏目录")
 		}
-		return ctx.Err()
 	}
 	if progress == nil {
 		progress = func(int, int) {}
@@ -1215,6 +1206,24 @@ func (profile regionProfile) checkModifiedAssets(root *os.Root, damaged []gameFi
 }
 
 func (profile regionProfile) matchingInstallMetadata(root *os.Root) (bool, error) {
+	if profile.id == regionBili {
+		if _, err := root.Lstat(configName); !errors.Is(err, fs.ErrNotExist) {
+			return false, errors.New("B服目录中存在其他区服配置")
+		}
+		if _, err := profile.readManifest(root, downloadManifest); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return false, err
+		}
+		if _, err := profile.savedManifest(root); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return false, err
+		}
+		if jploc.IsBiliApp(root) {
+			return true, nil
+		}
+		if _, err := root.Lstat("xtlr_Data/app.info"); !errors.Is(err, fs.ErrNotExist) {
+			return false, errors.New("游戏渠道与 B服不符")
+		}
+		return false, nil
+	}
 	if jploc.IsBiliApp(root) {
 		return false, errors.New("所选目录属于 B服，请切换区服")
 	}

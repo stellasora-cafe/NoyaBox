@@ -285,9 +285,6 @@ func (p *panel) packageButton(t *ui.Theme, draft *ui.Signal[downloadDraft], slot
 			}
 			ui.Text(func() string {
 				info := v.games.Get().client(slot.client)
-				if slot.client == regionBili && !info.local() {
-					return "通过哔哩哔哩安装"
-				}
 				return packageStatus(info)
 			}).Style(s.TextColor(t.TextMuted), s.FontSize(13), s.SingleLine(true), s.Ellipsis("…"))
 		})

@@ -56,7 +56,7 @@ var jpProfile = regionProfile{
 
 var biliProfile = regionProfile{
 	id: regionBili, label: "B服", tag: "StellaSora Game", gameName: "xtlr", executable: "xtlr.exe", dataPrefix: "xtlr_data",
-	site: "https://www.biligame.com/detail/?id=111603", pathFile: "stella-install-path-bili",
+	api: "https://wpg-api.biligame.com", site: "https://www.biligame.com/detail/?id=111603", pathFile: "stella-install-path-bili",
 	images: cnProfile.images, pages: cnProfile.pages, zone: cnProfile.zone,
 }
 

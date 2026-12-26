@@ -43,10 +43,6 @@ func (p *panel) moreItems(menu *actionMenu) {
 	menu.item(iconAdd, steamRegister, unavailable, func() { p.confirmWrite(steamRegister) })
 	menu.separator()
 	menu.item(iconVerify, verifyGame, unavailable, func() { p.run(verifyGame) })
-	if p.region == regionBili {
-		menu.item(iconRepair, biliLauncher, unavailable, p.openBiliLauncher)
-		return
-	}
 	menu.item(iconRepair, repairGame, !p.installed || p.pending != "", func() { p.confirmWrite(repairGame) })
 	menu.item(iconTrash, uninstallGame, ui.Untrack(p.signals.uninstallDisabled), func() { p.confirmWrite(uninstallGame) }).Key("more-uninstall")
 }

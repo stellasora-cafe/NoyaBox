@@ -304,11 +304,7 @@ func protectLocLaunch(ctx context.Context, m locGuard, region launcherRegion, en
 		}
 		var body strings.Builder
 		fmt.Fprintf(&body, "%s已发布新的热更新%s，但当前目录有 %d 个%s文件缺少本工具箱备份，暂时无法一键自动还原。\n\n", meta.regionName, verNote, missing, meta.noun)
-		if region == regionBili {
-			fmt.Fprintf(&body, "您可以前往「%s」导入旧版备份，也可以通过哔哩哔哩启动器修复游戏。", meta.pageTitle)
-		} else {
-			fmt.Fprintf(&body, "您可以前往「%s」导入旧版备份还原或使用修复功能，也可以直接启动游戏在游戏内完成资源更新。", meta.pageTitle)
-		}
+		fmt.Fprintf(&body, "您可以前往「%s」导入旧版备份还原或使用修复功能，也可以直接启动游戏在游戏内完成资源更新。", meta.pageTitle)
 		return "", &launchDecision{
 			kind:         decisionHotfixMissingBackup,
 			title:        "检测到" + meta.regionName + "热更新",
@@ -458,6 +454,9 @@ func reportVerification(region launcherRegion, files, damaged []gameFile, s jplo
 	if region.isCN() && !s.HasKnownManifests && count["patched"] == 0 {
 		if bad > 0 {
 			return "", fmt.Errorf("有 %d 个游戏文件与官方清单不符", bad)
+		}
+		if region == regionBili {
+			return "所有游戏文件已通过 MD5 校验。", nil
 		}
 		return "所有游戏文件已通过 CRC64 校验。", nil
 	}

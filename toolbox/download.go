@@ -25,8 +25,8 @@ import (
 
 // The launcher catalog uses a public, per-request checksum for its GET protocol.
 func (profile regionProfile) catalogRequest(ctx context.Context, resource string, data any) error {
-	if profile.api == "" {
-		return errors.New("请使用对应的官方启动器管理游戏")
+	if profile.api == "" || profile.id == regionBili {
+		return errors.New("该区服不使用悠星版本服务")
 	}
 	head := struct {
 		Tag     string `json:"game_tag"`
@@ -76,6 +76,9 @@ func getFrom(ctx context.Context, raw, auth string, offset int64) (*http.Respons
 	if err != nil {
 		return nil, err
 	}
+	if u.Host == "pkg.biligame.com" || u.Host == "pkgdl.biligame.net" {
+		req.Header.Set("User-Agent", "NoyaBox")
+	}
 	if u.Query().Has("nocache") {
 		req.Header.Set("Cache-Control", "no-cache")
 	}
@@ -123,6 +126,9 @@ type gameVersion struct {
 }
 
 func (profile regionProfile) latestGame(ctx context.Context) (gameVersion, error) {
+	if profile.id == regionBili {
+		return profile.biliGame(ctx)
+	}
 	var game gameVersion
 	if err := profile.catalogRequest(ctx, "/api/launcher/game/config", &game); err != nil {
 		return gameVersion{}, err
@@ -137,6 +143,10 @@ func (profile regionProfile) latestRelease(ctx context.Context) (release, error)
 	game, err := profile.latestGame(ctx)
 	if err != nil {
 		return release{}, err
+	}
+	if profile.id == regionBili {
+		m, source, err := profile.biliManifest(ctx, game.Version, game.Basis)
+		return release{profile, m, source, biliCDNs}, err
 	}
 	var links struct {
 		Primary string `json:"primary_cdn"`
@@ -156,6 +166,9 @@ func (profile regionProfile) latestRelease(ctx context.Context) (release, error)
 }
 
 func (profile regionProfile) officialManifest(ctx context.Context, version, basis string) (manifest, string, error) {
+	if profile.id == regionBili {
+		return profile.biliManifest(ctx, version, basis)
+	}
 	var lookup struct{ URL string }
 	query := url.Values{"version": {version}, "file_path": {basis}}
 	if err := profile.catalogRequest(ctx, "/api/launcher/game/config/json?"+query.Encode(), &lookup); err != nil {
@@ -292,7 +305,7 @@ func (w *downloadWorker) downloadFile(ctx context.Context, raw string, f gameFil
 	}
 	if !ok {
 		_ = root.Remove(name)
-		return transferred, errors.New("下载文件大小或 CRC64 不匹配")
+		return transferred, fmt.Errorf("下载文件大小或 %s 不匹配", f.checksumName())
 	}
 	if err := ctx.Err(); err != nil {
 		return transferred, err
@@ -409,6 +422,16 @@ send:
 	stats.DownloadedBytes = rate.bytes.Load() - start
 	if err := context.Cause(ctx); err != nil {
 		return stats, err
+	}
+	if r.profile.id == regionBili {
+		local, err := r.profile.localManifest(root)
+		if err != nil {
+			return stats, err
+		}
+		if local.Version != r.Version {
+			return stats, errors.New("B服安装版本与清单不符")
+		}
+		return stats, r.manifest.save(root, manifestName)
 	}
 	config := gameConfig{Tag: r.profile.tag, Name: r.profile.gameName, Version: r.Version}
 	if r.profile.id == regionTW {

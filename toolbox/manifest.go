@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/md5"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -76,12 +77,20 @@ func (m manifest) validate(profile regionProfile) error {
 		key := strings.ToLower(name)
 		_, pathErr := filepath.Localize(name)
 		_, hashErr := strconv.ParseUint(f.Hash, 10, 64)
-		if name == "." || pathErr != nil || hashErr != nil || f.Size < 0 || seen[key] ||
+		validHash := hashErr == nil && len(f.Hash) <= 20
+		if profile.id == regionBili {
+			_, err := hex.DecodeString(f.Hash)
+			validHash = err == nil && len(f.Hash) == md5.Size*2
+		}
+		if name == "." || pathErr != nil || !validHash || f.Size < 0 || seen[key] ||
 			strings.ContainsAny(name, `\:`) || key == configName || key == manifestName ||
 			key == pendingName || key == downloadsDir || strings.HasPrefix(key, downloadsDir+"/") {
 			return fmt.Errorf("游戏清单包含无效文件 %q", f.Path)
 		}
 		seen[key] = true
+	}
+	if profile.id == regionBili && (!seen["xtlr_data/app.info"] || !seen["pc_package_info.txt"] || !validBiliBasis(m.Version, m.Basis)) {
+		return errors.New("B服清单缺少渠道或版本信息")
 	}
 	if !seen[strings.ToLower(profile.executable)] {
 		return errors.New("游戏清单缺少 " + profile.executable)
@@ -92,7 +101,13 @@ func (m manifest) validate(profile regionProfile) error {
 func (profile regionProfile) localManifest(root *os.Root) (manifest, error) {
 	if profile.id == regionBili {
 		version, err := jploc.BiliVersion(root)
-		return manifest{Name: profile.tag, Version: version}, err
+		if err != nil {
+			return manifest{}, err
+		}
+		if m, e := profile.savedManifest(root); e == nil && m.Version == version {
+			return m, nil
+		}
+		return manifest{Name: profile.tag, Version: version}, nil
 	}
 	if jploc.IsBiliApp(root) {
 		return manifest{}, errors.New("所选目录属于 B服，请切换区服")
@@ -173,7 +188,21 @@ func (v *fileVerifier) buffer() []byte {
 	return v.buf
 }
 
+// Only validated Bilibili entries have a 32-digit hex digest. Decimal
+// CRC64 values on the other channels have at most 20 digits.
+func (f gameFile) checksumName() string {
+	if len(f.Hash) == 2*md5.Size {
+		return "MD5"
+	}
+	return "CRC64"
+}
+
 func (v *fileVerifier) matches(ctx context.Context, file *os.File, f gameFile) (bool, error) {
+	if f.checksumName() == "MD5" {
+		h := md5.New()
+		n, err := io.CopyBuffer(h, cancellableReader{ctx, file}, v.buffer())
+		return err == nil && n == f.Size && strings.EqualFold(hex.EncodeToString(h.Sum(nil)), f.Hash), err
+	}
 	if v.hash == nil {
 		v.hash = crc64.New(checksumTable)
 	}

@@ -144,7 +144,7 @@ func TestLocProtectedLaunch(t *testing.T) {
 		{"cn-update-ask-restore-synced", regionCN, true, true, false, jploc.ProtectedLaunchDecision{HasCompleteBackup: true, PatchedCount: 135, CloudMatchedRemote: true, CloudLatestResVer: "2611262000", Probe: jploc.ProbeResult{Status: jploc.ProbeUpdate, Remote: jploc.RemoteInfo{ResVer: "2611262000"}}}, "最新版反和谐也已同步上线", decisionHotfixAskRestore},
 		{"cn-disabled", regionCN, false, false, true, jploc.ProtectedLaunchDecision{}, "", 0},
 		{"bili-update", regionBili, true, true, false, jploc.ProtectedLaunchDecision{HasCompleteBackup: true, PatchedCount: 6, Probe: jploc.ProbeResult{Status: jploc.ProbeUpdate}}, "是否先一键还原为B服原版", decisionHotfixAskRestore},
-		{"bili-missing-backup", regionBili, true, true, false, jploc.ProtectedLaunchDecision{PatchedCount: 1, MissingBackupCount: 1, Probe: jploc.ProbeResult{Status: jploc.ProbeUpdate}}, "哔哩哔哩启动器修复", decisionHotfixMissingBackup},
+		{"bili-missing-backup", regionBili, true, true, false, jploc.ProtectedLaunchDecision{PatchedCount: 1, MissingBackupCount: 1, Probe: jploc.ProbeResult{Status: jploc.ProbeUpdate}}, "使用修复功能", decisionHotfixMissingBackup},
 		{"disabled", regionJP, false, false, true, jploc.ProtectedLaunchDecision{}, "", 0},
 		{"match", regionJP, true, true, true, jploc.ProtectedLaunchDecision{AllowLaunch: true, Warning: "备份缺失", Probe: jploc.ProbeResult{Status: jploc.ProbeMatch}}, "备份缺失", 0},
 		{"update-without-known-patched-files", regionJP, true, true, false, jploc.ProtectedLaunchDecision{Probe: jploc.ProbeResult{Status: jploc.ProbeUpdate, Remote: jploc.RemoteInfo{ResVer: "2612041400"}}}, "您可以启动游戏，在游戏内完成资源更新", decisionHotfix},

@@ -458,8 +458,6 @@ func (p *panel) locContent(importOpen, maintenanceOpen *ui.Signal[bool]) {
 			if known && s.localErr == nil && hasPatched {
 				if s.local.BackupComplete {
 					backupHint = "原版备份完整，随时可一键无损还原"
-				} else if region == regionBili {
-					backupHint = "部分文件缺少备份，可在「更多维护」导入旧备份或通过哔哩哔哩启动器修复"
 				} else {
 					backupHint = "部分外部" + meta.noun + "文件缺少备份，可在「更多维护」导入旧备份或通过修复恢复"
 				}

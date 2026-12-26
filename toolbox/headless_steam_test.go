@@ -338,6 +338,9 @@ func TestHeadlessSteamLaunchAdditionalRegions(t *testing.T) {
 			var local manifest
 			if r == regionBili {
 				dir = writeTestBiliInstall(t)
+				local = manifest{Name: profile.tag, Version: "2.0.0.0", Files: []gameFile{
+					{Path: profile.executable, Hash: "d41d8cd98f00b204e9800998ecf8427e"},
+				}}
 			} else {
 				dir, local = writeTestGameInstall(t, profile, "2.0.0", map[string][]byte{
 					profile.executable: []byte("valid"),

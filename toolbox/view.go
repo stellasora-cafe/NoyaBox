@@ -5,7 +5,6 @@ package toolbox
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 
 	"github.com/egoist/mygo"
@@ -67,38 +66,7 @@ func (v *viewSignals) uninstallDisabled() bool {
 	c := g.current
 	installed := c.pending == "" && c.version != ""
 	paused := c.pending == installGame && c.version == ""
-	return v.region.Get() == regionBili || v.locked.Get() || g.waiting || c.running || !(installed || paused)
-}
-
-const biliLauncher = "打开B服启动器"
-
-func (p *panel) openBiliLauncher() {
-	if p.region != regionBili || !p.canSwitchRegion() || p.launchRequested || p.directory == "" {
-		return
-	}
-	ctx, dir := p.regionCtx, p.directory
-	go func() {
-		launcher := filepath.Join(filepath.Dir(dir), "StellaSora.exe")
-		info, err := os.Lstat(launcher)
-		uninstaller, uninstallErr := os.Lstat(filepath.Join(filepath.Dir(dir), "StellaSoraUninst.exe"))
-		if err == nil && info.Mode().IsRegular() && uninstallErr == nil && uninstaller.Mode().IsRegular() &&
-			biliProfile.inspectLocal(dir).version != "" {
-			err = verifyBiliProgram(launcher)
-		} else {
-			err = fmt.Errorf("未在游戏目录上一级找到哔哩哔哩启动器，请手动打开启动器进行更新或修复。")
-		}
-		p.render(ctx, func() {
-			if p.directory != dir || !p.canSwitchRegion() || p.launchRequested {
-				return
-			}
-			if err == nil {
-				err = mygo.Shell.OpenPath(launcher)
-			}
-			if err != nil {
-				p.alertTitle, p.alertMessage = "无法打开B服启动器", err.Error()
-			}
-		})
-	}()
+	return v.locked.Get() || g.waiting || c.running || !(installed || paused)
 }
 
 func (p *panel) promptGameWrite(action string, run func(string)) {
@@ -128,6 +96,9 @@ func (p *panel) promptGameWrite(action string, run func(string)) {
 				} else {
 					detail += "同时清理当前 Windows 用户的游戏设置。"
 				}
+			}
+			if region == regionBili {
+				detail = "将删除 B服游戏清单内的文件，保留 Windows 设置和清单外的文件。"
 			}
 			if pending == installGame {
 				title = "清除" + p.regionLabel() + "未完成的下载吗？"

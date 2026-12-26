@@ -115,16 +115,9 @@ func (p *panel) regionSettings(t *ui.Theme) {
 		trackerRow(func() {
 			primaryButton("检查更新").Key("update").Disabled(busy || p.checking || p.toolboxChecking).OnClick(func() { defer p.publish(); p.checkUpdates(true) })
 			actionButton(verifyGame).Key("verify").Disabled(unavailable).OnClick(func() { defer p.publish(); p.run(verifyGame) })
-			if p.region == regionBili {
-				actionButton(biliLauncher).Key("bili-launcher").Disabled(unavailable).OnClick(p.openBiliLauncher)
-				return
-			}
 			actionButton(repairGame).Key("repair").Disabled(busy || !p.installed || p.pending != "").OnClick(func() { p.confirmWrite(repairGame) })
 			actionButton(uninstallGame).Key("uninstall").Disabled(p.signals.uninstallDisabled).OnClick(func() { p.confirmWrite(uninstallGame) })
 		})
-		if p.region == regionBili {
-			ui.Text("B服启动前检查渠道、版本和程序数字签名。更新和完整修复请使用哔哩哔哩启动器。").Style(s.Width(s.Fill), s.FontSize(13), s.TextColor(t.TextMuted))
-		}
 		for _, line := range []string{p.gameUpdate, p.toolboxUpdate} {
 			if line != "" {
 				ui.Text(line).Style(s.Width(s.Fill), s.FontSize(13))
