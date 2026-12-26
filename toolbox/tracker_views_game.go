@@ -23,10 +23,10 @@ import (
 func (s *trackerController) readBar(label string, search *string, read func(), extra func()) {
 	card().Style(style.Width(style.Fill), style.Padding(10, 12, 10, 12)).Children(func() {
 		trackerRow(func() {
-			ui.PrimaryButton("读取" + label).Disabled(s.busy || s.pid == 0).OnClick(read)
-			ui.Button("重新加载缓存").Disabled(s.busy).OnClick(s.reload)
+			primaryButton("读取" + label).Disabled(s.busy || s.pid == 0).OnClick(read)
+			actionButton("重新加载缓存").Disabled(s.busy).OnClick(s.reload)
 			searchValue := ui.NewSignal(*search)
-			ui.TextInput(searchValue).Placeholder("搜索旅人").Style(style.Width(200)).OnChange(func() { defer s.p.publish(); *search = searchValue.Peek() })
+			textInput(searchValue).Placeholder("搜索旅人").Label("搜索旅人").Style(style.Width(200)).OnChange(func() { defer s.p.publish(); *search = searchValue.Peek() })
 			ui.Spacer()
 			extra()
 		})
@@ -82,14 +82,11 @@ func (s *trackerController) rosterView() {
 
 				ui.List(matches, func(v tracker.Character) int { return v.ID }, func(v tracker.Character, _ ui.ListRow) {
 					active := v.ID == chosen.ID
-					row := ui.ButtonBase().Key(v.ID).Label(v.Name).Style(style.Width(style.Fill), style.Height(52), style.Padding(0, 10, 0, 7), style.Radius(10), style.Justify(style.Start), style.Align(style.Center), style.Gap(10)).AccessSelected(active).OnClick(func() { defer s.p.publish(); s.character = v.ID })
-
-					switch {
-					case active:
-
-						row.Style(style.Background(pal.accentSoft))
-					default:
-						row.Style(style.Hover(style.Background(style.Palette.SurfaceHover.Alpha(.7))))
+					row := ui.ButtonBase().Key(v.ID).Label(v.Name).Style(style.Width(style.Fill), style.Height(52), style.Padding(0, 10, 0, 7), style.Radius(rowRadius), style.Justify(style.Start), style.Align(style.Center), style.Gap(10)).AccessSelected(active).OnClick(func() { defer s.p.publish(); s.character = v.ID })
+					if active {
+						row.Material(smoothFill(pal.accentSoft))
+					} else {
+						smoothHover(row, t.SurfaceHover.Alpha(.7), t.SurfacePressed)
 					}
 					row.Children(func() {
 						ring := style.Transparent
@@ -143,7 +140,7 @@ func (s *trackerController) travelerDetail(v tracker.Character) {
 					ui.Row().Style(style.Gap(6)).Children(func() {
 						for _, level := range v.Skills {
 
-							ui.Box().Style(style.Width(38), style.Height(32), style.Radius(9), style.Align(style.Center), style.Justify(style.Center), style.Background(pal.sunken)).Children(func() {
+							ui.Box().Style(style.Width(38), style.Height(32), style.Radius(rowRadius), style.Align(style.Center), style.Justify(style.Center)).Material(smoothFill(pal.sunken)).Children(func() {
 								ui.Text(strconv.Itoa(level)).Style(style.FontSize(15), style.FontWeight(style.Bold), style.FontFeatures("tnum"))
 							})
 						}
@@ -223,7 +220,7 @@ func (s *trackerController) emblemTile(e tracker.Emblem) {
 	t := ui.Untrack(c.Theme)
 	pal := paletteOf(t)
 
-	ui.Column().Style(style.MinWidth(0), style.Padding(12), style.Gap(8), style.Radius(12), style.Background(pal.sunken.Alpha(.7))).Children(func() {
+	ui.Column().Style(style.MinWidth(0), style.Padding(12), style.Gap(8), style.Radius(cardRadius)).Material(smoothFill(pal.sunken.Alpha(.7))).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10)).Children(func() {
 			ui.Dynamic(func() {
 				s.p.signals.portraits.Get()
@@ -276,7 +273,7 @@ func (s *trackerController) affinityView() {
 	}, func() {
 
 		favoritesValue := ui.NewSignal(s.favorites)
-		ui.Checkbox(favoritesValue, "仅看收藏").OnChange(func() { defer s.p.publish(); s.favorites = favoritesValue.Peek() })
+		checkBox(favoritesValue, "仅看收藏").OnChange(func() { defer s.p.publish(); s.favorites = favoritesValue.Peek() })
 	})
 
 	ui.Dynamic(func() {
@@ -284,7 +281,7 @@ func (s *trackerController) affinityView() {
 		s.p.signals.filters.Get()
 		if uid := activeUID(s.app); uid != "" && s.affinity.UID != "" && uid != s.affinity.UID {
 
-			ui.Row().Style(style.Width(style.Fill), style.Padding(10, 14, 10, 14), style.Radius(10), style.Background(pal.coral.Alpha(.12))).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Padding(10, 14, 10, 14), style.Radius(rowRadius)).Material(smoothFill(pal.coral.Alpha(.12))).Children(func() {
 
 				ui.Textf("⚠ 缓存 UID %s 与当前账号 UID %s 不一致", s.affinity.UID, uid).Style(style.FontWeight(style.Bold), style.TextColor(pal.coral))
 			})
@@ -366,7 +363,7 @@ func (s *trackerController) calendarView() {
 	pal := paletteOf(t)
 	card().Style(style.Width(style.Fill), style.Padding(10, 12, 10, 12)).Children(func() {
 		trackerRow(func() {
-			ui.Button("刷新活动日历").Disabled(s.busy || s.calendar.Loading).OnClick(func() {
+			actionButton("刷新活动日历").Disabled(s.busy || s.calendar.Loading).OnClick(func() {
 				defer s.p.publish()
 				client := s.client
 				runTracker(s, "刷新日历", func(ctx context.Context) (tracker.CalendarRefreshResult, error) {
@@ -392,7 +389,7 @@ func (s *trackerController) calendarView() {
 
 	if s.calendar.Error != "" {
 
-		ui.Row().Style(style.Width(style.Fill), style.Padding(10, 14, 10, 14), style.Radius(10), style.Background(pal.coral.Alpha(.12))).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Padding(10, 14, 10, 14), style.Radius(rowRadius)).Material(smoothFill(pal.coral.Alpha(.12))).Children(func() {
 
 			ui.Text(s.calendar.Error).Style(style.TextColor(pal.coral), style.Width(style.Fill))
 		})
@@ -415,19 +412,16 @@ func (s *trackerController) calendarView() {
 				color := statusColor(status)
 				card().Style(style.MinWidth(0), style.Padding(12), style.Gap(0)).Children(func() {
 					ui.Row().Style(style.Width(style.Fill), style.Align(style.Start), style.Gap(14)).Children(func() {
-						cover := ui.Box().Style(style.Width(168), style.Height(94), style.NoShrink(true), style.Radius(10), style.Overflow(style.Clip))
+						cover := ui.Box().Style(style.Width(168), style.Height(94), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center))
+						var art ui.ImageSource
 						if img := s.images[v.Cover]; img != nil {
-
-							cover.Style(style.Background(pal.sunken)).Children(func() {
-								ui.Image(func() ui.ImageSource { return img }).Fit(ui.Cover).Style(style.Width(168), style.Height(94))
-							})
+							art = img
 						} else {
-
-							cover.Style(ui.GradientFill(ui.LinearGradient{Angle: 135, Oklab: true, From: color.Alpha(.32), To: pal.well.Alpha(.22)}), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-
+							cover.Children(func() {
 								ui.Text(monogram(v.Name)).Style(style.FontSize(30), style.FontWeight(style.Bold), style.TextColor(style.Hex("#ffffff").Alpha(.9)))
 							})
 						}
+						smoothCover(cover, rowRadius, art, pal.sunken, ui.LinearGradient{Angle: 135, Oklab: true, From: color.Alpha(.32), To: pal.well.Alpha(.22)}, style.Transparent, 0)
 						ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(6)).Children(func() {
 							ui.Text(v.Name).Style(style.FontSize(15), style.FontWeight(style.Bold), style.MaxLines(2), style.Ellipsis("…"))
 							ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {

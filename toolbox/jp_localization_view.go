@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -341,10 +342,28 @@ func selectionMatchesInstalled(region launcherRegion, selected []string, s jploc
 func (p *panel) locView() {
 	region := p.region
 	ui.ScrollView().Key("loc-scroll-"+string(region)).Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
-		ui.Dynamic(func() { p.signals.patch.Get(); p.locContent() })
+		importOpen, maintenanceOpen := ui.NewSignal(false), ui.NewSignal(false)
+		// Background probes replace this card. Keep the active trigger mounted
+		// until dismissal, but never retain commands across a game or task change.
+		var visible *ui.Signal[patchState]
+		ui.WatchFunc(func() patchState {
+			next := p.signals.patch.Get()
+			if (importOpen.Get() || maintenanceOpen.Get()) && visible != nil {
+				prev := visible.Peek()
+				if prev.region == next.region && prev.directory == next.directory && prev.locked == next.locked && prev.pending == next.pending {
+					return prev
+				}
+			}
+			return next
+		}, func(next, _ patchState) {
+			importOpen.Set(false)
+			maintenanceOpen.Set(false)
+			bindSnapshot(&visible, next)
+		}, func(a, b patchState) bool { return reflect.DeepEqual(a, b) })
+		ui.Dynamic(func() { visible.Get(); p.locContent(importOpen, maintenanceOpen) })
 	})
 }
-func (p *panel) locContent() {
+func (p *panel) locContent(importOpen, maintenanceOpen *ui.Signal[bool]) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	pal := paletteOf(t)
@@ -365,7 +384,7 @@ func (p *panel) locContent() {
 
 	compactCard := func(body func()) {
 
-		ui.Column().Style(style.Width(style.Fill), style.Padding(13, 16, 13, 16), style.Gap(8), style.Radius(14), style.Background(pal.card), style.BorderWidth(1), style.BorderColor(pal.line), style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 8, Spread: 0, Color: pal.shadow})).Children(body)
+		card().Style(style.Width(style.Fill), style.Padding(13, 16), style.Gap(8)).Children(body)
 	}
 
 	ui.Column().Style(style.Width(style.Fill), style.Gap(10), style.Padding(2, 4, 14, 2)).Children(func() {
@@ -438,7 +457,7 @@ func (p *panel) locContent() {
 
 			if hasMaintenance && s.probe.Detail != "" {
 
-				ui.Column().Style(style.Width(style.Fill), style.Padding(9, 12, 9, 12), style.Radius(10), style.Background(pal.amber.Alpha(.14))).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.Padding(9, 12, 9, 12), style.Radius(rowRadius)).Material(smoothFill(pal.amber.Alpha(.14))).Children(func() {
 
 					ui.Text(s.probe.Detail).Style(style.Width(style.Fill), style.FontSize(12), style.TextColor(pal.amber))
 				})
@@ -446,7 +465,7 @@ func (p *panel) locContent() {
 
 			if known && s.localErr != nil {
 
-				ui.Column().Style(style.Width(style.Fill), style.Padding(9, 12, 9, 12), style.Radius(10), style.Background(pal.coral.Alpha(.12))).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.Padding(9, 12, 9, 12), style.Radius(rowRadius)).Material(smoothFill(pal.coral.Alpha(.12))).Children(func() {
 
 					ui.Text("本地状态读取失败："+s.localErr.Error()).Style(style.Width(style.Fill), style.FontSize(12), style.TextColor(pal.coral))
 				})
@@ -456,13 +475,13 @@ func (p *panel) locContent() {
 					hint = fmt.Sprintf("检测到%s已推送新热更新（资源 %s），且最新版%s已同步上线。先还原原版并完成游戏热更后，即可一键更新。", meta.regionName, displayVersion(s.probe.Remote.ResVer), meta.noun)
 				}
 
-				ui.Column().Style(style.Width(style.Fill), style.Padding(9, 12, 9, 12), style.Radius(10), style.Background(pal.amber.Alpha(.14))).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.Padding(9, 12, 9, 12), style.Radius(rowRadius)).Material(smoothFill(pal.amber.Alpha(.14))).Children(func() {
 
 					ui.Text(hint).Style(style.Width(style.Fill), style.FontSize(12), style.TextColor(pal.amber))
 				})
 			} else if selectionDirty {
 
-				ui.Column().Style(style.Width(style.Fill), style.Padding(9, 12, 9, 12), style.Radius(10), style.Background(pal.accentSoft)).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.Padding(9, 12, 9, 12), style.Radius(rowRadius)).Material(smoothFill(pal.accentSoft)).Children(func() {
 
 					ui.Text("模块勾选已调整，点击下方「同步所选模块」后才会生效；取消勾选的模块会自动还原为官方原版。").Style(style.Width(style.Fill), style.FontSize(12), style.TextColor(pal.accent))
 				})
@@ -506,64 +525,40 @@ func (p *panel) locContent() {
 			}
 
 			trackerRow(func() {
-				btn := ui.PrimaryButton(primaryLabel).Disabled(primaryDisabled).OnClick(func() {
+				btn := primaryButton(primaryLabel).Disabled(primaryDisabled).OnClick(func() {
 					defer p.publish()
 					p.run(primaryAction)
 				})
 				if primaryTooltip != "" {
 					btn.Tooltip(primaryTooltip)
 				}
-				ui.MenuButton(locImport, func(menu *ui.Menu) {
-					menu.Item("从 ZIP 压缩包导入").OnClick(func() {
-						defer p.publish()
-						p.pickLoc(false, locImport)
-					})
-					menu.Item("从已解压目录导入").OnClick(func() {
-						defer p.publish()
-						p.pickLoc(true, locImport)
-					})
-				}).Disabled(disabled || noModules)
+				p.menuButton(locImport, importOpen, style.Start, func(menu *actionMenu) {
+					menu.item(iconDownload, "从 ZIP 压缩包导入", false, func() { p.pickLoc(false, locImport) })
+					menu.item(iconFolder, "从已解压目录导入", false, func() { p.pickLoc(true, locImport) })
+				}).Key("import-package").Disabled(disabled || noModules)
 				restoreDisabled := disabled || (known && s.localErr == nil && !hasPatched)
-				ui.Button("还原" + meta.originalName).Disabled(restoreDisabled).OnClick(func() { defer p.publish(); p.confirmWrite(locRestore) })
+				actionButton("还原" + meta.originalName).Disabled(restoreDisabled).OnClick(func() { defer p.publish(); p.confirmWrite(locRestore) })
 				ui.Spacer()
-				ui.MenuButton("更多维护", func(menu *ui.Menu) {
+				p.menuButton("更多维护", maintenanceOpen, style.End, func(menu *actionMenu) {
 					refreshLabel := "刷新状态"
 					if p.locLoading {
 						refreshLabel = "检测中…"
 					}
-					menu.Item(refreshLabel).Disabled(p.locLoading || busy).OnClick(func() {
-						defer p.publish()
-						p.refreshLoc()
-					})
-					menu.Item(locReapply).Disabled(disabled || noModules || cloudUnavailable).OnClick(func() {
-						defer p.publish()
-						p.run(locReapply)
-					})
-					menu.Item(locExternal).Disabled(disabled).OnClick(func() {
-						defer p.publish()
-						p.pickLoc(true, locExternal)
-					})
-					menu.Separator()
-					menu.Item("更改" + meta.regionName + "游戏目录").Disabled(busy).OnClick(func() {
-						defer p.publish()
-						p.choose()
-					})
-					menu.Item("打开备份目录").OnClick(func() {
-						defer p.publish()
-						p.openBackupFolder()
-					})
+					menu.item(iconRefresh, refreshLabel, p.locLoading || busy, p.refreshLoc)
+					menu.item(iconPatch, locReapply, disabled || noModules || cloudUnavailable, func() { p.run(locReapply) })
+					menu.item(iconRestore, locExternal, disabled, func() { p.pickLoc(true, locExternal) })
+					menu.separator()
+					menu.item(iconFolder, "更改"+meta.regionName+"游戏目录", busy, p.choose)
+					menu.item(iconBrowse, "打开备份目录", false, p.openBackupFolder)
 					if meta.noticeURL != "" {
-						menu.Separator()
-						menu.Item("打开" + meta.noticeLabel).OnClick(func() {
-							defer p.publish()
-							_ = mygo.Shell.OpenExternal(meta.noticeURL)
-						})
+						menu.separator()
+						menu.item(iconGlobe, "打开"+meta.noticeLabel, false, func() { _ = mygo.Shell.OpenExternal(meta.noticeURL) })
 					}
-				}).Tooltip("备份目录：" + backupRoot)
+				}).Key("maintenance").Tooltip("备份目录：" + backupRoot)
 			})
 
 			if busy {
-				ui.ProgressBar(p.signals.fraction).Label(p.signals.phase).Style(style.Width(style.Fill))
+				progressMeter(p.signals)
 				ui.Show(func() bool { return p.signals.status.Get() != "" }, func() { ui.Text(p.signals.status).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted)) })
 			}
 		})
@@ -573,7 +568,7 @@ func (p *panel) locContent() {
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
 				sectionTitle(meta.noun + "内容模块")
 				ui.Spacer()
-				ui.Button("全选").Key("select-all-" + string(region)).Disabled(busy).OnClick(func() {
+				actionButton("全选").Key("select-all-" + string(region)).Disabled(busy).OnClick(func() {
 					defer p.publish()
 					next := settings
 					next.JPLocEnabledModules = nil
@@ -582,7 +577,7 @@ func (p *panel) locContent() {
 					}
 					p.savePatchSettings(region, next)
 				})
-				ui.Button("清空").Key("clear-all-" + string(region)).Disabled(busy).OnClick(func() {
+				actionButton("清空").Key("clear-all-" + string(region)).Disabled(busy).OnClick(func() {
 					defer p.publish()
 					next := settings
 					next.JPLocEnabledModules = []string{}
@@ -599,7 +594,7 @@ func (p *panel) locContent() {
 					sizeText = fmt.Sprintf("%d 个文件 · %s", size.Count, formatBytes(size.Bytes))
 				}
 
-				box := ui.Column().Style(style.Padding(7, 11, 7, 11), style.Radius(10), style.Background(pal.sunken), style.Gap(2))
+				box := ui.Column().Style(style.Padding(7, 11, 7, 11), style.Radius(rowRadius), style.Gap(2)).Material(smoothFill(pal.sunken))
 				if compact {
 
 					box = box.Style(style.Grow(1), style.Basis(0), style.MinWidth(0))
@@ -611,7 +606,7 @@ func (p *panel) locContent() {
 					ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
 
 						checkedValue := ui.NewSignal(checked)
-						ui.Checkbox(checkedValue, label).Key(string(region) + "-" + mod.ID).Disabled(busy).OnChange(func() {
+						checkBox(checkedValue, label).Key(string(region) + "-" + mod.ID).Disabled(busy).OnChange(func() {
 							checked = checkedValue.Peek()
 							next := settings
 							ids := slices.Clone(next.JPLocEnabledModules)
@@ -683,18 +678,18 @@ func (p *panel) locContent() {
 				protected := settings.JPLocProtectedLaunch
 
 				protectedValue := ui.NewSignal(protected)
-				ui.Checkbox(protectedValue, "启动"+meta.regionName+"前自动检测热更新（推荐）").Key("protected-" + string(region)).Disabled(busy).OnChange(func() {
+				toggle(protectedValue, "启动"+meta.regionName+"前自动检测热更新（推荐）").Key("protected-" + string(region)).Disabled(busy).OnChange(func() {
 					protected = protectedValue.Peek()
 					next := settings
 					next.JPLocProtectedLaunch = protected
 					p.savePatchSettings(region, next)
 				})
-				ui.Textf("检测到%s有新热更时，会先弹窗引导您一键还原原版并进入游戏更新；原版备份存放在启动器同目录 %s。", meta.regionName, meta.backupFolderName).Style(style.Width(style.Fill), style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.Padding(0, 0, 0, 26))
+				ui.Textf("检测到%s有新热更时，会先弹窗引导您一键还原原版并进入游戏更新。原版备份存放在启动器同目录 %s。", meta.regionName, meta.backupFolderName).Style(style.Width(style.Fill), style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 
 				bestCF := settings.bestCFEnabled()
 
 				bestCFValue := ui.NewSignal(bestCF)
-				ui.Checkbox(bestCFValue, "启用 Cloudflare 多源优选 IP 加速（国内下载推荐）").Key("bestcf-" + string(region)).Disabled(busy).OnChange(func() {
+				toggle(bestCFValue, "启用 Cloudflare 多源优选 IP 加速（国内下载推荐）").Key("bestcf-" + string(region)).Disabled(busy).OnChange(func() {
 					bestCF = bestCFValue.Peek()
 					next := settings
 					next.JPLocBestCF = boolPtr(bestCF)
@@ -725,13 +720,13 @@ func (p *panel) locContent() {
 
 					if bestCF {
 						if len(p.locBestCF.Candidates) > 1 {
-							ui.Button("切换节点").Key("rotate-cf-" + string(region)).Disabled(p.locBestCFLoading || busy).OnClick(p.rotateBestCF)
+							actionButton("切换节点").Key("rotate-cf-" + string(region)).Disabled(p.locBestCFLoading || busy).OnClick(p.rotateBestCF)
 						}
 						retestLabel := "重新测速"
 						if p.locBestCFLoading {
 							retestLabel = "测速中…"
 						}
-						ui.Button(retestLabel).Key("retest-cf-" + string(region)).Disabled(p.locBestCFLoading || busy).OnClick(func() { defer p.publish(); p.refreshBestCF(true) })
+						actionButton(retestLabel).Key("retest-cf-" + string(region)).Disabled(p.locBestCFLoading || busy).OnClick(func() { defer p.publish(); p.refreshBestCF(true) })
 					}
 				})
 			})
@@ -742,7 +737,7 @@ func (p *panel) locContent() {
 		if p.locDiagnosticRegion == region && p.locDiagnosticDir == p.directory && p.locDiagnostic != "" {
 			trackerCard("最近一次操作记录", func() {
 
-				ui.Column().Style(style.Width(style.Fill), style.Padding(10, 12, 10, 12), style.Radius(10), style.Background(pal.sunken)).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.Padding(10, 12, 10, 12), style.Radius(rowRadius)).Material(smoothFill(pal.sunken)).Children(func() {
 					ui.ScrollView().Key("loc-details-"+string(region)).Style(style.Height(112), style.Width(style.Fill)).Children(func() {
 						ui.Text(p.locDiagnostic).Style(style.Width(style.Fill), style.FontSize(12)).Selectable()
 					})

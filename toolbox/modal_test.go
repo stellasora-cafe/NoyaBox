@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func TestFeatureModalInteraction(t *testing.T) {
+func TestFeatureNavigationAndModalInteraction(t *testing.T) {
 	p := &panel{theme: func(bool) *ui.Theme { return ui.DarkTheme() }, region: regionJP, version: "1"}
 	v := ui.NewTester(p.view, launcherWidth, launcherHeight)
 	click := func(label string) {
@@ -52,9 +52,19 @@ func TestFeatureModalInteraction(t *testing.T) {
 	if !v.HasText("尘沙工具箱 · 本地诊断 · 日服") {
 		t.Error("diagnostics missing product name or region")
 	}
-	click("关闭诊断")
+	if _, found := v.Find("关闭诊断"); found {
+		t.Fatal("diagnostics still has a second close button")
+	}
+	click("返回设置")
+	if _, found := v.Find("返回游戏"); found {
+		t.Fatal("settings still has a second close button")
+	}
+	click("关闭设置")
 	click("游戏工具")
-	click("关闭游戏工具")
+	if _, found := v.Find("关闭游戏工具"); found {
+		t.Fatal("game tools still has a second close button")
+	}
+	click("返回启动器")
 	if p.tools || p.diagnostics || p.settingsOpen {
 		t.Fatal("feature still open")
 	}
@@ -72,8 +82,12 @@ func TestFeatureModalInteraction(t *testing.T) {
 	}
 	click("设置")
 	v.ClickAt(ui.Point{X: 2, Y: 2})
+	if !p.settingsOpen {
+		t.Fatal("title bar click dismissed a full-window page")
+	}
+	v.Key(0, ui.KeyEscape)
 	if p.settingsOpen {
-		t.Fatal("backdrop did not dismiss settings")
+		t.Fatal("escape did not return to the launcher")
 	}
 	checkBindings(t, v)
 }
@@ -144,15 +158,15 @@ func TestReactiveLauncherTask(t *testing.T) {
 		p.action = updateGame
 		p.publish()
 		view.Frame()
-		if item, ok := view.AccessNamed("国服"); !ok || !item.Disabled {
+		if item, ok := view.AccessNamed("下载游戏"); !ok || !item.Disabled {
 			t.Fatal("region enabled during transfer")
 		}
 		p.fraction = .5
 		p.status = "已下载一半"
 		p.publish()
 		view.Frame()
-		if !view.HasText(p.status) {
-			t.Fatal("progress not updated")
+		if !view.HasText("正在更新   50%") || view.HasText(p.status) {
+			t.Fatal("expected a compact percentage without a diagnostic line")
 		}
 		if err := view.Click("暂停"); err != nil || !canceled {
 			t.Fatal("pause failed", err)
@@ -161,7 +175,7 @@ func TestReactiveLauncherTask(t *testing.T) {
 		p.action = ""
 		p.publish()
 		view.Frame()
-		if item, ok := view.AccessNamed("国服"); !ok || item.Disabled {
+		if item, ok := view.AccessNamed("下载游戏"); !ok || item.Disabled {
 			t.Fatal("region still locked")
 		}
 		checkBindings(t, view)

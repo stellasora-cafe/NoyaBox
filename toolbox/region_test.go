@@ -300,6 +300,9 @@ func TestRegionCacheLoadsRestoresAndRefreshes(t *testing.T) {
 		t.Fatal("unchanged wallpaper was fetched or decoded again during refresh")
 	}
 
+	// Two simulated responses can arrive in the same Windows clock tick.
+	// Keep the cached entry fresh but give the manual refresh a distinct time.
+	cn.versionCheckedAt = cn.versionCheckedAt.Add(-time.Second)
 	previousCheck := cn.versionCheckedAt
 	marker := filepath.Join(p.directory, pendingName)
 	if err := os.WriteFile(marker, []byte(verifyGame), 0600); err != nil {
@@ -311,7 +314,7 @@ func TestRegionCacheLoadsRestoresAndRefreshes(t *testing.T) {
 	if p.latest != "6" || p.gameUpdate != "国服游戏：可更新至 6" ||
 		!cn.versionCheckedAt.After(previousCheck) || requests(regionCN, "/api/launcher/game/config") != 4 ||
 		p.pending != repairGame || cn.local.pending != repairGame {
-		t.Fatalf("manual check did not refresh version or local status: latest=%s update=%s pending=%s", p.latest, p.gameUpdate, p.pending)
+		t.Fatalf("manual check: latest=%s update=%s pending=%s cached=%s elapsed=%s requests=%d", p.latest, p.gameUpdate, p.pending, cn.local.pending, cn.versionCheckedAt.Sub(previousCheck), requests(regionCN, "/api/launcher/game/config"))
 	}
 	switchTo(regionJP)
 	switchTo(regionCN)

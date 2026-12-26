@@ -10,16 +10,48 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-func accentPixel(c color.RGBA) bool {
-	return c.R < 90 && c.G > 140 && c.B > 140
+func TestInstalledGameRowSharedHover(t *testing.T) {
+	p := dashboardPanel(t)
+	setupInstalledPair(t, p)
+	v := ui.NewTester(p.view, launcherWidth, launcherHeight)
+	clickDashboard(t, v, "切换游戏")
+	left := controlCenter(t, v, "日服")
+	right := controlCenter(t, v, "启动日服")
+	// Sample blank pixels in each target clear of the label and play glyph.
+	sample := func() [2]color.RGBA {
+		frame := v.Image()
+		x, y := int(right.X), int(right.Y)
+		return [2]color.RGBA{frame.RGBAAt(x-36, y), frame.RGBAAt(x-16, y)}
+	}
+	// Blurred glass can differ by a rounding step between repaints.
+	same := func(a, b color.RGBA) bool {
+		return abs(float32(a.R)-float32(b.R)) <= 2 && abs(float32(a.G)-float32(b.G)) <= 2 && abs(float32(a.B)-float32(b.B)) <= 2
+	}
+	before := sample()
+	v.MoveTo(left)
+	v.Advance(180 * time.Millisecond)
+	row := sample()
+	v.MoveTo(right)
+	v.Advance(180 * time.Millisecond)
+	quick := sample()
+	if same(before[0], row[0]) || same(before[1], row[1]) || !same(row[0], quick[0]) || !same(row[1], quick[1]) {
+		t.Fatalf("row and quick-launch must share one hover surface: idle %v, row %v, quick %v", before, row, quick)
+	}
+	v.MoveTo(ui.Point{X: 500, Y: 20})
+	v.Advance(180 * time.Millisecond)
+	if after := sample(); !same(after[0], before[0]) || !same(after[1], before[1]) {
+		t.Fatalf("hover persisted: %v -> %v", before, after)
+	}
+	checkBindings(t, v)
 }
 
-func TestRegionSwitcherSlidesUnderChosenRegion(t *testing.T) {
+func TestSingleGameKeepsDockClear(t *testing.T) {
 	rows := []announcement{
 		{Title: "公告 1", URL: "https://stellasora.jp/news/1"},
 		{Title: "公告 2", URL: "https://stellasora.jp/news/2"},
@@ -39,82 +71,73 @@ func TestRegionSwitcherSlidesUnderChosenRegion(t *testing.T) {
 		},
 	}
 	view := ui.NewTester(p.view, launcherWidth, launcherHeight)
-	track, hasTrack := view.Find("区服")
-	cn, hasCN := view.Find("国服")
-	jp, hasJP := view.Find("日服")
-	tools, hasTools := view.Find("游戏工具")
-	title, hasTitle := view.Find("星塔旅人 · 日服")
-	lastNews, hasNews := view.Find("公告 3")
-	if !hasTrack || !hasCN || !hasJP || !hasTools || !hasTitle || !hasNews {
-		t.Fatalf("expected launcher elements missing: track=%v cn=%v jp=%v tools=%v title=%v news=%v",
-			hasTrack, hasCN, hasJP, hasTools, hasTitle, hasNews)
-	}
-	wantTrackWidth := float32(len(launcherRegions)*regionSegmentWidth + 2*regionTrackInset)
-	if track.W != wantTrackWidth || track.H != regionTrackHeight {
-		t.Fatalf("switcher track should stay a compact pill (%gx%g): track=%+v", wantTrackWidth, float32(regionTrackHeight), track)
-	}
-	if cn.Y != jp.Y || cn.X+cn.W != jp.X {
-		t.Fatalf("switcher segments should sit side by side: cn=%+v jp=%+v", cn, jp)
-	}
-	if track.Y <= tools.Y+tools.H {
-		t.Fatalf("switcher should sit below the top bar, leaving the top-left unobstructed: track=%+v tools=%+v", track, tools)
-	}
-	if track.Y <= lastNews.Y+lastNews.H {
-		t.Fatalf("switcher should sit below newsView without overlap: track=%+v lastNews=%+v", track, lastNews)
-	}
-	if track.Y+track.H >= title.Y || title.Y-(track.Y+track.H) > 40 {
-		t.Fatalf("switcher should sit directly above the launch bar title: track=%+v title=%+v", track, title)
-	}
-	if track.X < 0 || track.X > title.X || title.X-track.X > 24 {
-		t.Fatalf("switcher should align with the left side of the launch bar above the title: track=%+v title=%+v", track, title)
-	}
-	if title.Y+title.H > launcherHeight {
-		t.Fatalf("launch bar title clips outside window: title=%+v", title)
-	}
-	image := view.Image()
-	if !accentPixel(image.RGBAAt(int(jp.X+jp.W/2)-14, int(jp.Y+jp.H/2))) {
-		t.Fatalf("thumb should lie under 日服: %v", image.RGBAAt(int(jp.X+jp.W/2)-14, int(jp.Y+jp.H/2)))
-	}
-	if accentPixel(image.RGBAAt(int(cn.X+cn.W/2)-14, int(cn.Y+cn.H/2))) {
-		t.Fatal("thumb should have left 国服")
-	}
-	if info, _ := view.AccessNamed("国服"); info.Disabled {
-		t.Fatal("switcher locked while idle")
-	}
-
-	// Verify layout still has zero overlap and stays within 1280x720 when a
-	// progress bar and status line are also visible.
-	p.cancel, p.action, p.phase, p.fraction, p.status = func() {}, updateGame, "正在下载游戏资源", 0.5, "正在下载… 12.3 MB/s"
-	busyView := ui.NewTester(p.view, launcherWidth, launcherHeight)
-	bTrack, ok1 := busyView.Find("区服")
-	bTitle, ok2 := busyView.Find("星塔旅人 · 日服")
-	bNews, ok3 := busyView.Find("公告 3")
-	bStatus, ok4 := busyView.Find(p.status)
-	if !ok1 || !ok2 || !ok3 || !ok4 {
-		t.Fatalf("busy launcher elements missing: track=%v title=%v news=%v status=%v", ok1, ok2, ok3, ok4)
-	}
-	if bTrack.Y <= bNews.Y+bNews.H || bTrack.Y+bTrack.H >= bTitle.Y || bStatus.Y+bStatus.H > launcherHeight {
-		t.Fatalf("busy layout overlaps or clips at %dx%d: news=%+v track=%+v title=%+v status=%+v",
-			launcherWidth, launcherHeight, bNews, bTrack, bTitle, bStatus)
-	}
-}
-
-func TestRegionSwitcherLocksDuringOperations(t *testing.T) {
-	p := &panel{theme: func(bool) *ui.Theme { return ui.DarkTheme() }, region: regionCN, version: "2.0.0"}
-	p.cancel, p.action, p.status = func() {}, updateGame, updateGame+"…"
-	view := ui.NewTester(p.view, launcherWidth, launcherHeight)
-	for _, label := range []string{"国服", "日服"} {
-		if info, ok := view.AccessNamed(label); !ok || !info.Disabled {
-			t.Fatalf("%s should be disabled while busy: %+v", label, info)
+	for _, busy := range []bool{false, true} {
+		if busy {
+			p.cancel, p.action, p.phase, p.fraction, p.status = func() {}, updateGame, "正在下载游戏资源", .5, "正在下载… 12.3 MB/s"
+			p.publish()
+			view.Frame()
+		}
+		for _, label := range []string{"切换游戏", "国服", "日服", "启动国服", "导入已有游戏"} {
+			if _, ok := view.Find(label); ok {
+				t.Errorf("single game contains %s", label)
+			}
+		}
+		title, hasTitle := view.Find("星塔旅人 · 日服")
+		tools, hasTools := view.Find("游戏工具")
+		download, hasDownloads := view.Find("下载游戏")
+		lastNews, hasNews := view.Find("公告 3")
+		if !hasDownloads || !hasTitle || !hasTools || !hasNews || download.X+dockWidth >= lastNews.X || tools.Y+tools.H >= title.Y || title.Y+title.H > launcherHeight {
+			t.Fatalf("busy=%v: invalid layout: tools=%v title=%v download=%v news=%v", busy, tools, title, download, lastNews)
+		}
+		if busy {
+			status, ok := view.Find("正在更新   50%")
+			if !ok || status.Y+status.H > launcherHeight {
+				t.Fatal("progress clipped")
+			}
 		}
 	}
-	cn, _ := view.Find("国服")
-	if accentPixel(view.Image().RGBAAt(int(cn.X+cn.W/2)-14, int(cn.Y+cn.H/2))) {
-		t.Fatal("locked thumb should drop the accent")
+	checkBindings(t, view)
+}
+
+// Use two independent packages without launching an executable.
+func setupInstalledPair(t *testing.T, p *panel) map[launcherRegion]string {
+	t.Helper()
+	if p.regionCache == nil {
+		p.regionCache = map[launcherRegion]*regionCacheEntry{}
 	}
-	_ = view.Click("日服")
-	if p.region != regionCN {
-		t.Fatal("switched region during an operation")
+	dirs := map[launcherRegion]string{regionCN: t.TempDir(), regionJP: t.TempDir()}
+	for r, dir := range dirs {
+		profile := r.profile()
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeRegionFixture(t, root, profile)
+		root.Close()
+		if err := os.WriteFile(filepath.Join(p.dataDirectory, profile.pathFile), []byte(dir), 0600); err != nil {
+			t.Fatal(err)
+		}
+		e := p.regionCache[r]
+		if e == nil {
+			e = &regionCacheEntry{}
+			p.regionCache[r] = e
+		}
+		e.local = profile.inspectLocal(dir)
+		if r == p.region {
+			p.directory = dir
+			p.refresh()
+		}
+	}
+	return dirs
+}
+
+func pickLocalGame(t *testing.T, v *ui.Tester, label string) {
+	t.Helper()
+	if err := v.Click("切换游戏"); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Click(label); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -128,21 +151,14 @@ func TestRegionSwitcherClicksWithoutWindow(t *testing.T) {
 			p.cancelRegion()
 		}
 	})
-	directories := map[launcherRegion]string{regionCN: t.TempDir(), regionJP: t.TempDir()}
-	for region, directory := range directories {
-		if err := os.WriteFile(filepath.Join(p.dataDirectory, region.profile().pathFile), []byte(directory), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
+	directories := setupInstalledPair(t, p)
 	view := ui.NewTester(p.view, launcherWidth, launcherHeight)
 	if _, ok := view.Find("查看官方活动"); !ok {
 		t.Fatal("expected a visible CN banner before switching")
 	}
 	var first context.Context
 	for _, region := range []launcherRegion{regionJP, regionCN} {
-		if err := view.Click(region.profile().label); err != nil {
-			t.Fatal(err)
-		}
+		pickLocalGame(t, view, region.profile().label)
 		if p.region != region || p.directory != directories[region] || p.checking || p.startupChecking {
 			t.Fatalf("unexpected headless selection: %s, %q, checking=%v, startup=%v", p.region, p.directory, p.checking, p.startupChecking)
 		}
@@ -166,10 +182,12 @@ func TestRegionSwitcherKeepsDrawingOutgoingBanner(t *testing.T) {
 		}
 	})
 	theme := ui.DarkTheme()
+	setupInstalledPair(t, p)
 	view := ui.NewTester(func() {
+		p.bindView()
 
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(theme.Background)).Children(func() {
-			p.regionSwitcher(theme)
+			p.gameTitle(theme)
 
 			ui.Dynamic(func() {
 				p.signals.news.Get()
@@ -179,7 +197,7 @@ func TestRegionSwitcherKeepsDrawingOutgoingBanner(t *testing.T) {
 				}
 			})
 		})
-	}, bannerWidth, regionTrackHeight+bannerHeight)
+	}, bannerWidth, 240+bannerHeight)
 	banner, ok := view.Find("查看官方活动")
 	if !ok {
 		t.Fatal("expected a visible CN banner")
@@ -189,9 +207,7 @@ func TestRegionSwitcherKeepsDrawingOutgoingBanner(t *testing.T) {
 	if initial < 240 {
 		t.Fatalf("expected the active second banner before switching, red=%d", initial)
 	}
-	if err := view.Click("日服"); err != nil {
-		t.Fatal(err)
-	}
+	pickLocalGame(t, view, "日服")
 	if p.region != regionJP || len(p.banners) != 0 {
 		t.Fatal("switching did not clear the old region's live banners")
 	}
@@ -220,20 +236,20 @@ func TestRegionSwitcherDrawsBothCachedCarouselsDuringRapidSwitches(t *testing.T)
 		regionJP: {banners: []eventBanner{{Image: ui.NewBitmap(blue)}}},
 	}
 	theme := ui.DarkTheme()
+	setupInstalledPair(t, p)
 	view := ui.NewTester(func() {
+		p.bindView()
 
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(theme.Background)).Children(func() {
-			p.regionSwitcher(theme)
+			p.gameTitle(theme)
 			ui.Dynamic(func() {
 				p.signals.news.Get()
 				ui.Column().Key(p.region).Style(s.Width(s.Fill)).Style(ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: viewMotion}}), s.Exit(s.Opacity(0))).Children(func() { p.bannerView(theme) })
 			})
 		})
-	}, bannerWidth, regionTrackHeight+bannerHeight)
+	}, bannerWidth, 240+bannerHeight)
 	for _, region := range []launcherRegion{regionJP, regionCN, regionJP, regionCN, regionJP} {
-		if err := view.Click(region.profile().label); err != nil {
-			t.Fatal(err)
-		}
+		pickLocalGame(t, view, region.profile().label)
 		want := 0
 		if region == regionCN {
 			want = 2
@@ -298,7 +314,7 @@ func TestGameWriteConfirmationChecksOriginalTarget(t *testing.T) {
 func TestRegionCopyInSettingsAndNews(t *testing.T) {
 	p := &panel{theme: func(bool) *ui.Theme { return ui.DarkTheme() }, region: regionJP, settingsOpen: true}
 	page := ui.NewTester(p.view, launcherWidth, launcherHeight)
-	for _, label := range []string{"日服 · 游戏目录", "尚未选择日服游戏目录", "日服 · 更新与维护", "通用设置 · 国服与日服共用"} {
+	for _, label := range []string{"日服 · 游戏目录", "尚未选择日服游戏目录", "日服 · 更新与维护", "通用设置 · 所有区服共用"} {
 		if r, ok := page.Find(label); !ok || r.Y < 0 || r.Y+r.H > launcherHeight {
 			t.Errorf("settings copy %q missing or outside window: %+v", label, r)
 		}

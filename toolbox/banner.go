@@ -59,7 +59,7 @@ func (p *panel) rotateBanners(ctx context.Context) {
 					return
 				}
 				b := &p.carousel
-				if len(p.banners) < 2 || b.hovered || b.drag != (ui.Point{}) || p.tools || p.diagnostics || p.window.IsMinimized() || !p.window.IsVisible() {
+				if len(p.banners) < 2 || b.hovered || b.drag != (ui.Point{}) || p.appearance.HideNews || p.tools || p.diagnostics || p.settingsOpen || p.regionsOpen || p.window.IsMinimized() || !p.window.IsVisible() {
 					b.due = now.Add(b.interval)
 					return
 				}
@@ -74,7 +74,7 @@ func (p *panel) rotateBanners(ctx context.Context) {
 
 func (p *panel) bannerView(t *ui.Theme) {
 	b := &p.carousel
-	stage := ui.ButtonBase().Key("event").Label("查看官方活动").Style(s.Width(s.Fill), s.Height(bannerHeight), s.Radius(12))
+	stage := ui.ButtonBase().Key("event").Label("查看官方活动").Style(s.Width(s.Fill), s.Height(bannerHeight), s.Radius(paneRadius-10))
 
 	if p.signals == nil {
 		p.bindView()
@@ -138,7 +138,7 @@ func (p *panel) bannerView(t *ui.Theme) {
 		}
 	})
 	stage.Draw(func(canvas *ui.Painter, bounds ui.Rect) {
-		canvas.Clip(bounds, 12, func() {
+		canvas.ClipPath(continuousRect(bounds, paneRadius-10), func() {
 			canvas.Fill(bounds, t.Background, 0)
 			draw := func(index int, offset float32) {
 				if index < 0 || index >= len(banners) {

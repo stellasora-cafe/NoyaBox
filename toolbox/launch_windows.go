@@ -148,6 +148,12 @@ func (profile regionProfile) clearGameSettings() error {
 }
 
 func (profile regionProfile) gameRunning(directory string) bool {
+	return profile.matchGameProcess(directory, true)
+}
+
+// A launch or file operation must be conservative on access errors. The
+// dashboard, however, only reports a running client for a confirmed match.
+func (profile regionProfile) matchGameProcess(directory string, assumeOnError bool) bool {
 	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if err != nil {
 		return false
@@ -159,18 +165,30 @@ func (profile regionProfile) gameRunning(directory string) bool {
 		if strings.EqualFold(windows.UTF16ToString(entry.ExeFile[:]), profile.executable) {
 			process, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, entry.ProcessID)
 			if err != nil {
-				return true
+				if assumeOnError {
+					return true
+				}
+				continue
 			}
 			buffer := make([]uint16, 32768)
 			size := uint32(len(buffer))
 			err = windows.QueryFullProcessImageName(process, 0, &buffer[0], &size)
 			windows.CloseHandle(process)
 			if err != nil {
-				return true
+				if assumeOnError {
+					return true
+				}
+				continue
 			}
 			running, err := os.Stat(windows.UTF16ToString(buffer[:size]))
 			selected, selectedErr := os.Stat(filepath.Join(directory, profile.executable))
-			if err != nil || selectedErr != nil || os.SameFile(running, selected) {
+			if err != nil || selectedErr != nil {
+				if assumeOnError {
+					return true
+				}
+				continue
+			}
+			if os.SameFile(running, selected) {
 				return true
 			}
 		}
@@ -292,6 +310,9 @@ func shellExecuteGame(ctx context.Context, exePath, directory string, params []s
 			launchErr = windows.ShellExecute(0, nil, file, args, cwd, windows.SW_SHOWNORMAL)
 		}
 	})
+	if errors.Is(launchErr, windows.ERROR_CANCELLED) {
+		return context.Canceled
+	}
 	return launchErr
 }
 

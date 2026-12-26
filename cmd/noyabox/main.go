@@ -189,21 +189,20 @@ acquired:
 }
 
 func toolboxTheme(dark bool) *ui.Theme {
-	if noyabox.DevBuild && os.Getenv("MYGO_AUTOMATION") != "" && os.Getenv("SS_CAFE_UI_THEME") == "light" {
-		dark = false
-	}
 	t := ui.LightTheme()
 	if dark {
 		t = ui.DarkTheme()
-		t.Background, t.Text, t.TextMuted = s.Hex("#252733"), s.Hex("#e5e7f0"), s.Hex("#a2abc7")
-		t.Surface, t.SurfaceHover, t.SurfacePressed = s.Hex("#363b4d"), s.Hex("#41475c"), s.Hex("#303548")
+		t.Background, t.Text, t.TextMuted = s.Hex("#191919"), s.Hex("#F5F5F5"), s.Hex("#CACACA")
+		t.Surface, t.SurfaceHover, t.SurfacePressed = s.Hex("#303030"), s.Hex("#404040"), s.Hex("#505050")
+		t.AccentHover, t.AccentPressed = s.Hex("#E2E2E2"), s.Hex("#CCCCCC")
 	} else {
-		t.Background, t.Text, t.TextMuted = s.Hex("#ffffff"), s.Hex("#4b578c"), s.Hex("#8991b3")
-		t.Surface, t.SurfaceHover, t.SurfacePressed = s.Hex("#edf0f7"), s.Hex("#e2e7f2"), s.Hex("#d8e0ef")
+		t.Background, t.Text, t.TextMuted = s.Hex("#F8F8F8"), s.Hex("#1C1C1C"), s.Hex("#545454")
+		t.Surface, t.SurfaceHover, t.SurfacePressed = s.Hex("#FFFFFF"), s.Hex("#EEEEEE"), s.Hex("#DEDEDE")
+		t.AccentHover, t.AccentPressed = s.Hex("#343434"), s.Hex("#494949")
 	}
-	t.Accent, t.AccentHover, t.AccentPressed = s.Hex("#00a9b5"), s.Hex("#08bac5"), s.Hex("#0096a1")
-	t.AccentText, t.InactiveAccent, t.Focus = s.Hex("#ffffff"), t.Accent, t.Accent.Alpha(.65)
-	t.Border, t.Radius, t.FontSize = s.Transparent, 22, 14
+	t.Accent, t.AccentText = t.Text, t.Background
+	t.InactiveAccent, t.Focus, t.Selection = t.Accent, t.Accent.Alpha(.55), t.Accent.Alpha(.20)
+	t.Border, t.Radius, t.FontSize = t.Text.Alpha(.12), 8, 14
 	t.Font = "MiSans, Microsoft YaHei, sans-serif"
 	return t
 }

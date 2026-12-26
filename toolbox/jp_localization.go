@@ -217,6 +217,9 @@ type launchDecision struct {
 func (d *launchDecision) Error() string { return d.detail }
 
 func protectLocLaunch(ctx context.Context, m locGuard, region launcherRegion, enabled bool, dir string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	if !enabled || (region != regionJP && region != regionCN) {
 		return "", nil
 	}
@@ -227,6 +230,11 @@ func protectLocLaunch(ctx context.Context, m locGuard, region launcherRegion, en
 		AutoRestoreOnUpdate: &noAutoRestore,
 		CheckCloudLatest:    true,
 	})
+	// A cancelled server-list request can arrive as ProbeUnknown with the
+	// transport error in Message. It isn't a decision for the player.
+	if canceled := ctx.Err(); canceled != nil {
+		return "", canceled
+	}
 	if err != nil {
 		return "", fmt.Errorf("启动保护检测未完成：%w", err)
 	}

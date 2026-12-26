@@ -30,6 +30,8 @@ const updateGame = "更新游戏"
 const shortcutGame = "创建桌面快捷方式"
 const launcherWidth = 1280
 const launcherHeight = launcherWidth * 9 / 16
+const launcherMinWidth = 840
+const launcherMinHeight = 540
 
 // Open creates a native local toolbox window. The host supplies its theme.
 func Open(parent context.Context, dataDirectory string, theme func(bool) *ui.Theme) *mygo.Window {
@@ -63,7 +65,8 @@ func OpenLauncher(parent context.Context, dataDirectory string, theme func(bool)
 // OpenLauncherWithAlerts also returns a main-thread callback for host warnings.
 func OpenLauncherWithAlerts(parent context.Context, dataDirectory string, theme func(bool) *ui.Theme, launchOnOpen bool, region string, protected bool) (*mygo.Window, func(string, bool, bool), func(string, string)) {
 	ctx, cancel := context.WithCancel(parent)
-	p := &panel{parent: ctx, dataDirectory: dataDirectory, theme: theme}
+	p := &panel{parent: ctx, dataDirectory: dataDirectory, theme: theme, animateUI: true}
+	p.appearance = readAppearance(dataDirectory)
 	p.cloud = newCloudNetwork(dataDirectory)
 	p.locSettings = loadPatchSettings(dataDirectory, regionJP)
 	p.cnLocSettings = loadPatchSettings(dataDirectory, regionCN)
@@ -86,10 +89,20 @@ func OpenLauncherWithAlerts(parent context.Context, dataDirectory string, theme 
 	window := mygo.NewWindow(mygo.WindowOptions{
 		Title: noyabox.NameZH, Width: launcherWidth, Height: launcherHeight, UseContentSize: true,
 		TitleBarStyle: mygo.TitleBarHidden, HideWindowButtons: true,
-		DisableResize: true, DisableMaximize: true, DisableFullScreen: true,
-		Content: ui.View(p.view),
+		MinWidth: launcherMinWidth, MinHeight: launcherMinHeight, StateKey: "launcher",
+		DisableFullScreen: true,
+		Content: ui.View(func() {
+			p.view()
+			p.observeGames()
+		}),
 	})
 	p.window = window
+	if err := window.SetIcon(logoPNG); err != nil {
+		p.record("设置窗口图标", err.Error())
+	}
+	window.OnMaximize(func() { p.maximized = true; p.publish() })
+	window.OnUnmaximize(func() { p.maximized = false; p.publish() })
+	p.maximized = window.IsMaximized()
 	window.OnClose(func(event *mygo.CloseEvent) {
 		if p.cancel != nil {
 			event.PreventDefault()
@@ -103,8 +116,9 @@ func OpenLauncherWithAlerts(parent context.Context, dataDirectory string, theme 
 	window.OnClosed(func() {
 		cancel()
 	})
-	selected := initialRegion(dataDirectory, region)
+	selected := p.appearance.startRegion(dataDirectory, region)
 	p.switchRegion(selected)
+	p.discoverGames(region == "" && !launchOnOpen)
 	if launchOnOpen {
 		p.requestLaunch(protected)
 	}
@@ -250,6 +264,7 @@ func (p *panel) selectRegion(region launcherRegion) bool {
 		p.regionCache[region] = entry
 	}
 	p.phase, p.action, p.speed, p.fraction, p.launchRequested = "", "", "", 0, false
+	p.outcome = actionNotice{}
 	p.background, p.noticeHTML = entry.wallpaper.bitmap, entry.wallpaper.notice
 	p.banners, p.carousel, p.news, p.newsAt = entry.banners, entry.carousel, entry.news, entry.newsAt
 	p.carousel.drag, p.carousel.hovered = ui.Point{}, false
@@ -439,6 +454,13 @@ func gameVersionStatus(label, remote, local string) string {
 }
 
 type panel struct {
+	animateUI                           bool
+	receipt                             launchReceipt
+	outcome                             actionNotice
+	maximized                           bool
+	regionsOpen                         bool
+	appearance                          launcherAppearance
+	running                             gamePaths
 	signals                             *viewSignals
 	cloud                               *cloudNetwork
 	launchDecision                      *launchDecision
@@ -516,7 +538,7 @@ func (p *panel) requestLaunch(protected bool) {
 		return
 	}
 	p.closeTools()
-	p.diagnostics, p.settingsOpen = false, false
+	p.diagnostics, p.settingsOpen, p.regionsOpen = false, false, false
 	defer p.publish()
 	if p.cancel != nil {
 		return
@@ -546,69 +568,65 @@ func (p *panel) requestLaunch(protected bool) {
 }
 
 func (p *panel) refresh() {
-	defer p.saveLocalState()
-	p.version, p.installed, p.folderExists, p.pending = "", false, false, ""
-	root, err := os.OpenRoot(p.directory)
+	local := p.profile().inspectLocal(p.directory)
+	p.version, p.installed, p.folderExists, p.pending = local.version, local.installed, local.folderExists, local.pending
+	if local.pending != "" {
+		p.status = local.status
+	}
+	p.saveLocalState()
+}
+
+func (profile regionProfile) inspectLocal(directory string) (local regionLocalState) {
+	local.directory, local.loaded = directory, true
+	root, err := os.OpenRoot(directory)
 	if err != nil {
 		return
 	}
 	defer root.Close()
-	p.folderExists = true
+	local.folderExists = true
 	_, err = root.Stat(configName)
-	p.installed = err == nil
+	local.installed = err == nil
 	if errors.Is(err, fs.ErrNotExist) {
-		_, err := p.profile().savedManifest(root)
-		p.installed = err == nil
-	} else if m, err := p.profile().localManifest(root); err == nil {
-		p.version = m.Version
+		_, err := profile.savedManifest(root)
+		local.installed = err == nil
+	} else if m, err := profile.localManifest(root); err == nil {
+		local.version = m.Version
 	}
 	if marker, err := root.ReadFile(pendingName); err == nil {
-		p.pending = string(marker)
-		switch p.pending {
+		local.pending = string(marker)
+		switch local.pending {
 		case installGame, repairGame, updateGame, uninstallGame:
 		default:
-			p.pending = repairGame
+			local.pending = repairGame
 		}
-		p.status = "上次" + p.pending + "尚未完成。"
+		local.status = "上次" + local.pending + "尚未完成。"
 	}
+	return
 }
 
 func (p *panel) choose() {
-	selection := p.regionCtx
 	start := p.directory
 	if start == "" {
 		if candidates := p.profile().detectInstallations(); len(candidates) != 0 {
 			start = candidates[0]
 		}
 	}
-	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-		Title: "选择" + p.regionLabel() + "游戏目录或新安装的位置", Parent: p.window, Directory: true, DefaultPath: start,
-	})
-	if selection != p.regionCtx || !p.canSwitchRegion() || p.window.IsDestroyed() {
-		return
+	p.chooseLocation(downloadDraft{p.region, start})
+}
+
+func (p *panel) useDirectory(directory string) {
+	p.outcome = actionNotice{}
+	p.modified = false
+	p.directory = directory
+	if p.locPage {
+		p.refreshLoc()
 	}
-	if err != nil {
-		p.status = "无法打开目录选择器。"
-	} else if len(paths) > 0 {
-		directory, err := p.profile().selectedDirectory(paths[0])
-		if err != nil {
-			p.status = err.Error()
-			p.publish()
-			return
-		}
-		p.modified = false
-		p.directory = directory
-		if p.locPage {
-			p.refreshLoc()
-		}
-		p.status = ""
-		p.refresh()
-		if err := os.WriteFile(p.settings, []byte(p.directory), 0600); err != nil {
-			p.status = "无法记住安装目录，本次仍可使用。"
-		}
-		p.saveLocalState()
+	p.status = ""
+	p.refresh()
+	if err := os.WriteFile(p.settings, []byte(p.directory), 0600); err != nil {
+		p.status = "无法记住安装目录，本次仍可使用。"
 	}
-	p.publish()
+	p.saveLocalState()
 }
 
 // Validate the resolved destination, including an existing child installation
@@ -651,6 +669,10 @@ func (profile regionProfile) selectedDirectory(path string) (string, error) {
 func (p *panel) run(action string) { p.runWithSource(action, "") }
 
 func (p *panel) runWithSource(action, source string) {
+	p.runAt(action, source, p.directory)
+}
+
+func (p *panel) runAt(action, source, directory string) {
 	if !p.canSwitchRegion() {
 		return
 	}
@@ -671,11 +693,18 @@ func (p *panel) runWithSource(action, source string) {
 	}
 	ctx, cancel := context.WithCancel(p.parent)
 	p.cancel = cancel
+	p.outcome = actionNotice{}
 	p.modified = false
 	p.status, p.phase, p.action, p.fraction, p.speed = action+"…", "", action, 0, ""
 	p.publish()
-	directory := p.directory
 	profile, params := p.profile(), p.params
+	// A paused install may share its region's login data with another copy.
+	// Keep the requested cleanup distinct from a full uninstall even if the
+	// on-disk marker changes before the worker opens the directory.
+	workerAction := action
+	if action == uninstallGame && p.pending == installGame {
+		workerAction = discardDownload
+	}
 	settings := p.patchSettingsFor(p.region)
 	checkMode := p.launchCheck
 	rate := &downloadRate{limit: p.rateLimit}
@@ -709,7 +738,7 @@ func (p *panel) runWithSource(action, source string) {
 				}
 			})
 		}
-		message, err := profile.runGameAction(ctx, params, directory, action, checkMode, mode, p.dataDirectory, rate, progress, settings, source, p.cloud.selector)
+		message, err := profile.runGameAction(ctx, params, directory, workerAction, checkMode, mode, p.dataDirectory, rate, progress, settings, source, p.cloud.selector)
 		if err == nil && action == uninstallGame {
 			if err := os.Remove(p.settings); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				message += "清除已保存的安装路径失败。"
@@ -725,19 +754,26 @@ func (p *panel) runWithSource(action, source string) {
 			if err == nil && action == uninstallGame {
 				p.directory = ""
 			}
-			p.refresh()
+			if action == installGame && directory != p.directory {
+				p.finishCopy(directory)
+			} else {
+				p.refresh()
+			}
+			// A cancel can arrive after the worker has posted its result.
+			// A successful handoff, on the other hand, has already started the game.
+			if startsGame(action) && err != nil && ctx.Err() != nil {
+				err = ctx.Err()
+			}
 			errors.As(err, &p.launchDecision)
 			var modified modifiedAssetsError
 			p.modified = errors.As(err, &modified)
 			if p.modified {
 				p.regionCache[p.region].patchLaunchMode = mode
 			}
+			canceled := errors.Is(err, context.Canceled)
 			switch {
-			case errors.Is(err, context.Canceled):
-				p.status = "操作已取消。"
-				if p.pending != "" {
-					p.status = "已暂停。可以继续" + p.pending + "。"
-				}
+			case canceled:
+				p.status = ""
 			case err != nil:
 				p.status = err.Error()
 			default:
@@ -764,12 +800,19 @@ func (p *panel) runWithSource(action, source string) {
 			if (locChanged || launchBlocked) && (p.locPage || (p.locStatus.region == p.region && p.locStatus.dir != "")) {
 				p.refreshLoc()
 			}
+			p.actionOutcome(workerAction, err)
 			p.saveLocalState()
 			recordDetail := p.status
+			if canceled {
+				recordDetail = "操作已取消。"
+			}
 			if err == nil && recordDetail == "" && (action == launchGameAction || action == confirmPatchAction) {
 				recordDetail = "已启动游戏"
 			}
 			p.record(action, recordDetail)
+			if err == nil && action == uninstallGame {
+				p.preferLocalGame()
+			}
 			p.publish()
 		})
 	}()
@@ -801,6 +844,9 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 		return "", err
 	}
 	defer root.Close()
+	if action == discardDownload {
+		return profile.removeDownload(ctx, root, func() bool { return profile.gameRunning(directory) }, progress)
+	}
 	meta := patchMetaFor(profile.id)
 	manager := newPatchManager(dataDir, profile.id, settings, selector)
 	if isLocAction(action) {
@@ -885,6 +931,13 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 		if err := root.WriteFile(pendingName, []byte(action), 0600); err != nil {
 			return "", err
 		}
+		if action == installGame {
+			// Keep the exact package list for offline removal, separate from
+			// the official metadata which denotes a completed installation.
+			if err := release.manifest.save(root, downloadManifest); err != nil {
+				return "", err
+			}
+		}
 		stats, err := release.installWithStats(ctx, root, files, rate, progress)
 		if err != nil {
 			return "", err
@@ -896,6 +949,9 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 		}
 		if err := root.Remove(pendingName); err != nil {
 			return "", err
+		}
+		if action == installGame {
+			_ = root.Remove(downloadManifest)
 		}
 		summary := fmt.Sprintf("%s完成：基础包共校验 %d 个文件，下载修复 %d 个（%s）。", action, stats.CheckedFiles, stats.DownloadedFiles, formatBytes(stats.DownloadedBytes))
 		if action == repairGame {
@@ -975,6 +1031,9 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 	if err := profile.verifyLaunchManifest(ctx, root, m, checkMode, directory, action == confirmPatchAction, manager.Inspect, func(done, total int) {
 		progress("正在校验游戏", done, total)
 	}); err != nil {
+		return "", err
+	}
+	if err := ctx.Err(); err != nil {
 		return "", err
 	}
 	if mode == "steam" && !LaunchedBySteam() {

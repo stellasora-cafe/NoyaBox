@@ -101,17 +101,8 @@ func TestTrackerWorkbenchNavigation(t *testing.T) {
 	if item, ok := view.AccessNamed("删除"); !ok || !item.Disabled {
 		t.Fatal("最后一个账号仍可删除")
 	}
-	if err := view.Click("第三方许可"); err != nil {
-		t.Fatal(err)
-	}
-	if !view.HasText(tracker.ThirdPartyNotices) {
-		t.Fatal("第三方许可弹窗未显示内嵌文本")
-	}
-	if err := view.Click("知道了"); err != nil {
-		t.Fatal(err)
-	}
-	if s.modal != "" {
-		t.Fatal("第三方许可弹窗未关闭")
+	if !view.HasText("引擎运行信息") || view.HasText("第三方许可") {
+		t.Fatal("引擎运行信息应保留，第三方许可应移至启动器设置")
 	}
 	if err := view.Click("创建账号"); err != nil {
 		t.Fatal(err)
@@ -120,6 +111,13 @@ func TestTrackerWorkbenchNavigation(t *testing.T) {
 		t.Fatal(err)
 	}
 	view.Type("旅行者")
+	for _, size := range [][2]float32{{launcherMinWidth, launcherMinHeight}, {1480, 900}} {
+		view.Resize(size[0], size[1])
+		view.Frame()
+		if !view.Focused("账号名称") || s.name != "旅行者" {
+			t.Fatal("resizing reset the account form", size)
+		}
+	}
 	if !view.Focused("账号名称") || s.name != "旅行者" {
 		t.Fatal("account input lost focus or edits", s.name)
 	}

@@ -8,15 +8,18 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
 
 const uninstallGame = "卸载游戏"
+const discardDownload = "清除未完成的下载"
 
-func (profile regionProfile) uninstall(ctx context.Context, root *os.Root, running func() bool, progress func(string, int, int)) (string, error) {
+func (profile regionProfile) checkUninstallTarget(ctx context.Context, root *os.Root, running func() bool) (string, error) {
 	path := root.Name()
 	if !filepath.IsAbs(path) {
 		return "", errors.New("请选择游戏安装目录的绝对路径")
@@ -37,6 +40,128 @@ func (profile regionProfile) uninstall(ctx context.Context, root *os.Root, runni
 	if running() {
 		return "", errors.New("星塔旅人正在运行，请关闭游戏后再卸载。")
 	}
+	return directory, nil
+}
+
+// Before download snapshots were introduced, only the install marker and
+// individual .part files were kept. Ask for metadata only, never game data.
+func (profile regionProfile) pausedManifest(ctx context.Context, root *os.Root) (manifest, error) {
+	m, err := profile.readManifest(root, downloadManifest)
+	if !errors.Is(err, fs.ErrNotExist) {
+		return m, err
+	}
+	game, err := profile.latestGame(ctx)
+	if err != nil {
+		return manifest{}, err
+	}
+	m, _, err = profile.officialManifest(ctx, game.Version, game.Basis)
+	return m, err
+}
+
+func checkPausedInstall(root *os.Root) error {
+	marker, err := root.ReadFile(pendingName)
+	if err != nil || string(marker) != installGame {
+		return errors.New("下载状态已变化，请重新选择游戏")
+	}
+	// A finished copy must never be removed under the partial-download prompt.
+	for _, name := range []string{configName, manifestName} {
+		if _, err := root.Lstat(name); !errors.Is(err, fs.ErrNotExist) {
+			return errors.New("目录中已有游戏安装信息，请先完成安装")
+		}
+	}
+	return nil
+}
+
+func (profile regionProfile) removeDownload(ctx context.Context, root *os.Root, running func() bool, progress func(string, int, int)) (string, error) {
+	directory, err := profile.checkUninstallTarget(ctx, root, running)
+	if err != nil {
+		return "", err
+	}
+	if !strings.EqualFold(filepath.Base(filepath.Clean(root.Name())), profile.tag) || !strings.EqualFold(filepath.Base(directory), profile.tag) {
+		return "", errors.New("请选择对应区服的下载目录")
+	}
+	if err := checkPausedInstall(root); err != nil {
+		return "", err
+	}
+	m, err := profile.pausedManifest(ctx, root)
+	if err != nil {
+		return "", fmt.Errorf("无法核对%s下载清单，已保留下载进度：%w", profile.label, err)
+	}
+	// Recheck after the potential network round trip and during long cleanups.
+	var lastCheck time.Time
+	partDirs := map[string]bool{downloadsDir: true}
+	for i, f := range m.Files {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		if time.Since(lastCheck) >= time.Second {
+			if err := checkPausedInstall(root); err != nil {
+				return "", err
+			}
+			if running() {
+				return "", errors.New("星塔旅人正在运行，请关闭游戏后重试。")
+			}
+			lastCheck = time.Now()
+		}
+		part := f.partialName()
+		for dir := filepath.Dir(part); dir != "." && !partDirs[dir]; dir = filepath.Dir(dir) {
+			partDirs[dir] = true
+		}
+		// Match the contents of completed files and the exact part names.
+		for _, name := range []string{filepath.FromSlash(f.name()), part} {
+			info, err := root.Lstat(name)
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return "", err
+			}
+			if !info.Mode().IsRegular() || info.Size() > f.Size {
+				continue
+			}
+			if name != part {
+				match, err := checkFile(ctx, root, f, true)
+				if err != nil {
+					return "", err
+				}
+				if !match {
+					continue
+				}
+			}
+			if err := root.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return "", err
+			}
+		}
+		progress("正在清除下载", i+1, len(m.Files))
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if err := checkPausedInstall(root); err != nil {
+		return "", err
+	}
+	if err := root.Remove(downloadManifest); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	// Children first. Remove only empty staging directories, never the game
+	// folder or unlisted files that happen to be next to the downloads.
+	for _, dir := range slices.Backward(slices.Sorted(maps.Keys(partDirs))) {
+		if info, err := root.Lstat(dir); err == nil && info.IsDir() {
+			_ = root.Remove(dir)
+		}
+	}
+	if err := root.Remove(pendingName); err != nil {
+		return "", err
+	}
+	return "已清除未完成的下载。", nil
+}
+
+func (profile regionProfile) uninstall(ctx context.Context, root *os.Root, running func() bool, progress func(string, int, int)) (string, error) {
+	directory, err := profile.checkUninstallTarget(ctx, root, running)
+	if err != nil {
+		return "", err
+	}
+	path := root.Name()
 	marker, markerErr := root.ReadFile(pendingName)
 	resume := markerErr == nil && string(marker) == uninstallGame
 	if !resume && !errors.Is(markerErr, fs.ErrNotExist) {

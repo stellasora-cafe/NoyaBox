@@ -186,19 +186,31 @@ func portraitTile(image ui.ImageSource, shape avatarShape, name string, size flo
 	case avatarIcon:
 		radius = size * .24
 	}
-	tile := ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Radius(radius), style.Overflow(style.Clip), style.Align(style.Center), style.Justify(style.Center)).Role(ui.RoleImage).Label(name)
-	if ring.A > 0 {
-
-		tile.Style(style.BorderWidth(max(1.5, size/26)), style.BorderColor(ring))
-	}
+	tile := ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).Role(ui.RoleImage).Label(name)
+	width := max(1.5, size/26)
+	var placeholder ui.LinearGradient
 	if image == nil {
 		hue := monogramHue(name)
-
-		tile.Style(ui.GradientFill(ui.LinearGradient{Angle: 145, Oklab: true,
-			From: style.Oklch(.74, .09, hue), To: style.Oklch(.6, .12, hue+28)}))
+		placeholder = ui.LinearGradient{Angle: 145, Oklab: true, From: style.Oklch(.74, .09, hue), To: style.Oklch(.6, .12, hue+28)}
+	}
+	if shape == avatarSquare {
+		smoothCover(tile, radius, image, ui.Untrack(ui.Current().Theme).Surface, placeholder, ring, width)
+	} else {
+		tile.Style(style.Radius(radius), style.Overflow(style.Clip))
+		if ring.A > 0 {
+			tile.Style(style.BorderWidth(width), style.BorderColor(ring))
+		}
+		if image == nil {
+			tile.Style(ui.GradientFill(placeholder))
+		}
+	}
+	if image == nil {
 		tile.Children(func() {
 			ui.Text(monogram(name)).Style(style.FontSize(size*.4), style.FontWeight(650), style.TextColor(style.Hex("#ffffff")), style.SingleLine(true))
 		})
+		return
+	}
+	if shape == avatarSquare {
 		return
 	}
 	if shape != avatarIcon {

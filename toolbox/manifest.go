@@ -97,8 +97,12 @@ func (profile regionProfile) localManifest(root *os.Root) (manifest, error) {
 }
 
 func (profile regionProfile) savedManifest(root *os.Root) (manifest, error) {
+	return profile.readManifest(root, manifestName)
+}
+
+func (profile regionProfile) readManifest(root *os.Root, name string) (manifest, error) {
 	var m manifest
-	data, err := root.ReadFile(manifestName)
+	data, err := root.ReadFile(name)
 	if err != nil {
 		return m, err
 	}

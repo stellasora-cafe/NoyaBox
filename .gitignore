@@ -13,6 +13,7 @@
 !/.agents/skills/mygo-skills/
 /.agents/skills/mygo-skills/*
 !/.agents/skills/mygo-skills/SKILL.md
+!/.agents/skills/working-on-frontend/
 /tools/jp-loc/
 /tools/cn-uncensor/
 __pycache__/

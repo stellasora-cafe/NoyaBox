@@ -17,17 +17,16 @@ func TestDevBuildBadge(t *testing.T) {
 	if !found {
 		return
 	}
-	if r.X != 12 || r.Y != 6 || r.W <= 0 || r.H <= 0 {
+	name, ok := v.Find(noyabox.NameEN)
+	if !ok || r.X < name.X+name.W || r.Y < 0 || r.Y+r.H > toolbarHeight || r.W <= 0 || r.H <= 0 {
 		t.Fatalf("unexpected badge bounds %+v", r)
 	}
 	for _, open := range []*bool{&p.tools, &p.diagnostics, &p.settingsOpen} {
 		*open = true
 		p.publish()
 		v.Frame()
-		// Sample the opaque background inside the badge to catch modal dimming.
-		color := v.Image().RGBAAt(int(r.X+5), int(r.Y+4))
-		if color.R != 0x20 || color.G != 0x28 || color.B != 0x38 {
-			t.Fatalf("badge covered by modal: %v", color)
+		if bounds, ok := v.Find("DEV BUILD"); !ok || bounds != r {
+			t.Fatalf("development badge moved: %v", bounds)
 		}
 		*open = false
 		p.publish()

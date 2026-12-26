@@ -15,14 +15,10 @@ import (
 
 var trackerTabs = []string{"概览", "招募记录", "旅人角色", "好感度", "活动日历", "数据管理", "账号与设置"}
 
-const railWidth = 204
-const navItemHeight = 40
-const navItemGap = 4
-
 // trackerPalette holds the surfaces and semantic colors of the game tools, in
 // the light or dark appearance of the theme it was made from.
 type trackerPalette struct {
-	canvas, rail, card, line, sunken  style.Color
+	card, line, sunken                style.Color
 	shadow                            style.Color
 	accent, accentSoft                style.Color
 	up, off, well, gold, amber, coral style.Color
@@ -30,44 +26,27 @@ type trackerPalette struct {
 
 func paletteOf(t *ui.Theme) trackerPalette {
 	p := trackerPalette{
-		accent: t.Accent, accentSoft: t.Accent.Alpha(.13),
+		accent: t.Accent, accentSoft: t.Accent.Alpha(.10),
 		up: style.Hex("#12b39b"), off: style.Hex("#f08243"), well: style.Hex("#8b6cf0"),
 		gold: style.Hex("#e3a127"), amber: style.Hex("#f2a63a"), coral: style.Hex("#ee6457"),
 	}
+	p.card, p.sunken = t.Surface.Alpha(.54), t.Text.Alpha(.055)
+	p.line, p.shadow = t.Text.Alpha(.085), t.Text.Alpha(.025)
 	if t.Dark {
-		p.canvas, p.rail, p.card = style.Hex("#1c1f2a"), style.Hex("#222633"), style.Hex("#282d3b")
-		p.line, p.sunken, p.shadow = style.Hex("#353b4e"), style.Hex("#31364a"), style.RGBA(0, 0, 0, .28)
+		p.up, p.well, p.gold = style.Hex("#81d6bc"), style.Hex("#b9ade0"), style.Hex("#ffcf86")
+		p.amber, p.coral = style.Hex("#ffc06b"), style.Hex("#ff918a")
 	} else {
-		p.canvas, p.rail, p.card = style.Hex("#f2f4f9"), style.Hex("#ffffff"), style.Hex("#ffffff")
-		p.line, p.sunken, p.shadow = style.Hex("#e3e7f0"), style.Hex("#eef1f7"), style.RGBA(40, 52, 92, .07)
+		p.up, p.off, p.well = style.Hex("#146d56"), style.Hex("#934411"), style.Hex("#715790")
+		p.gold, p.amber, p.coral = style.Hex("#926014"), style.Hex("#855411"), style.Hex("#ae3949")
 	}
 	return p
 }
 
-func trackerTheme(base *ui.Theme) ui.Theme {
-	t := *base
-	t.Accent, t.AccentHover, t.AccentPressed = style.Hex("#009aa6"), style.Hex("#00abb8"), style.Hex("#008690")
-	t.AccentText = style.Hex("#ffffff")
-	t.InactiveAccent, t.Focus = t.Accent, t.Accent.Alpha(.6)
-	t.Border, t.Radius = style.Transparent, 10
-	pal := paletteOf(&t)
-	t.Background = pal.canvas
-	t.Surface = pal.sunken
-	if t.Dark {
-		t.SurfaceHover, t.SurfacePressed = style.Hex("#3a4056"), style.Hex("#2c3142")
-	} else {
-		t.TextMuted = style.Hex("#6d7696")
-		t.SurfaceHover, t.SurfacePressed = style.Hex("#e4e9f3"), style.Hex("#d9e0ee")
-	}
-	return t
-}
-
-// card is an elevated surface on the page canvas.
+// Dense, scrolling cards share the dialog's frosted backdrop. A translucent
+// surface keeps each card legible without another full blur pass per row.
 func card() ui.Element {
-	c := ui.Current()
-	pal := paletteOf(ui.Untrack(c.Theme))
-
-	return ui.Column().Style(style.Padding(16, 18, 16, 18), style.Gap(10), style.Radius(14), style.Background(pal.card), style.BorderWidth(1), style.BorderColor(pal.line), style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 8, Spread: 0, Color: pal.shadow}))
+	pal := paletteOf(ui.Untrack(ui.Current().Theme))
+	return ui.Column().Style(style.Padding(16, 18), style.Gap(10), style.Radius(cardRadius), style.BorderWidth(1), style.BorderColor(style.Transparent), style.Shadow(style.BoxShadow{Y: 1, Blur: 3, Color: pal.shadow})).Material(smoothSurface{fill: pal.card, line: pal.line})
 }
 
 func trackerCard(title string, body func()) {
@@ -86,7 +65,7 @@ func sectionTitle(title string) ui.Element {
 }
 
 func trackerRow(body func()) {
-	ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(body)
+	ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Wrap(true), style.Gap(8)).Children(body)
 }
 
 // pill is a short label tinted with color.
@@ -167,92 +146,50 @@ func accountLabel(a tracker.Account) string {
 	return fmt.Sprintf("%s (%s)", label, a.Key)
 }
 
-// trackerRail is the game tools' navigation: the way back, the pages, and the
-// engine's status, which opens the task log.
-func (p *panel) trackerRail() {
-	c := ui.Current()
-	t := ui.Untrack(c.Theme)
-	pal := paletteOf(t)
-	s := p.tracker
-
-	ui.Column().Style(style.Width(railWidth), style.Height(style.Fill), style.NoShrink(true), style.Padding(16, 14, 16, 14), style.Gap(18), style.Background(pal.rail), style.BorderColor(pal.line), style.BorderWidth(0, 1, 0, 0)).Children(func() {
-		ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
-			back := ui.ButtonBase().Key("back").Label("返回启动器").Style(style.Height(30), style.Padding(0, 10, 0, 8), style.Radius(8), style.Align(style.Center), style.Gap(6)).OnClick(p.closeTools)
-
-			back.Style(style.Hover(style.Background(style.Palette.SurfaceHover)))
-			back.Children(func() {
-				ui.Text("‹").Style(style.FontSize(17), style.TextColor(style.Palette.TextMuted))
-				ui.Text("返回启动器").Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted))
+func (p *panel) toolsView() {
+	s, v := p.tracker, p.signals
+	items := []sectionItem{{key: "patch-nav", title: patchMetaFor(p.region).pageTitle, icon: iconPatch, body: p.locView}}
+	icons := [...]*ui.SVG{iconGrid, iconRecords, iconRoster, iconHeart, iconCalendar, iconFolder, iconAccount}
+	for i, title := range trackerTabs {
+		items = append(items, sectionItem{key: "nav-" + title, title: title, icon: icons[i], body: p.trackerView,
+			disabled: func() bool { return !v.nav.Get().ready }})
+	}
+	p.showSection(section{
+		title: "游戏工具",
+		items: items,
+		current: func() int {
+			nav := v.nav.Get()
+			if nav.patch {
+				return 0
+			}
+			return nav.tab + 1
+		},
+		selectItem: func(i int) {
+			if i == 0 {
+				p.openLoc()
+				return
+			}
+			if s == nil || !s.ready {
+				return
+			}
+			p.stopLocRefresh()
+			p.locPage = false
+			if s.tab != i-1 {
+				s.tab = i - 1
+				s.reload()
+			}
+			p.publish()
+		},
+		footer: func(narrow func() bool) {
+			if s == nil {
+				return
+			}
+			ui.Show(narrow, func() {
+				iconButton(iconMore, "任务日志").Style(style.Width(style.Fill)).Key("task-log").OnClick(func() { s.logOpen = true; p.publish() })
+			}, func() {
+				ui.Dynamic(func() { v.engine.Get(); v.task.Get(); s.statusButton() })
 			})
-			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10), style.Padding(0, 6, 0, 6)).DragWindow().Children(func() {
-
-				ui.Box().Style(style.Width(4), style.Height(22), style.Radius(2), ui.GradientFill(ui.LinearGradient{Angle: 180, From: pal.accent, To: pal.well}))
-				ui.Text("游戏工具").Style(style.FontSize(21), style.FontWeight(style.Bold))
-			})
-		})
-		meta := patchMetaFor(p.region)
-		patchItem := ui.ButtonBase().Key("patch-nav").Label(meta.pageTitle).Style(style.Width(style.Fill), style.Height(navItemHeight), style.Radius(10), style.Padding(0, 16, 0, 16), style.Justify(style.Start), style.Align(style.Center)).AccessSelected(p.locPage).OnClick(p.openLoc)
-
-		switch {
-		case p.locPage:
-
-			patchItem.Style(style.Background(pal.accentSoft))
-		default:
-			patchItem.Style(style.Hover(style.Background(style.Palette.SurfaceHover.Alpha(.7))))
-		}
-		patchItem.Children(func() {
-
-			if p.locPage {
-
-				ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(11), style.Width(3), style.Height(navItemHeight-22), style.Radius(2), style.Background(pal.accent))
-			}
-			text := ui.Text(meta.pageTitle).Style(style.FontSize(14), style.SingleLine(true))
-			if p.locPage {
-
-				text.Style(style.FontWeight(style.Bold), style.TextColor(pal.accent))
-			}
-		})
-		if s == nil {
-			return
-		}
-		nav := ui.Column().Style(style.Width(style.Fill), style.Gap(navItemGap))
-		y := p.signals.indicator
-		nav.Children(func() {
-
-			if !p.locPage {
-
-				ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(y.Get), style.Height(navItemHeight), style.Radius(10), style.Background(pal.accentSoft)).Children(func() {
-
-					ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(11), style.Width(3), style.Height(navItemHeight-22), style.Radius(2), style.Background(pal.accent))
-				})
-			}
-
-			for i, label := range trackerTabs {
-				active := !p.locPage && i == s.tab
-				item := ui.ButtonBase().Key("nav-"+label).Label(label).Style(style.Width(style.Fill), style.Height(navItemHeight), style.Radius(10), style.Padding(0, 16, 0, 16), style.Justify(style.Start), style.Align(style.Center)).AccessSelected(active).Disabled(!s.ready).OnClick(func() {
-					defer p.publish()
-					p.stopLocRefresh()
-					p.locPage = false
-					if s.tab != i {
-						s.tab = i
-						s.reload()
-					}
-				})
-
-				if !active {
-					item.Style(style.Hover(style.Background(style.Palette.SurfaceHover.Alpha(.7))))
-				}
-				item.Children(func() {
-					text := ui.Text(label).Style(style.FontSize(14), style.SingleLine(true))
-					if active {
-
-						text.Style(style.FontWeight(style.Bold), style.TextColor(pal.accent))
-					}
-				})
-			}
-		})
-		ui.Spacer()
-		ui.Dynamic(func() { p.signals.engine.Get(); p.signals.task.Get(); s.statusButton() })
+		},
 	})
 }
 
@@ -273,7 +210,7 @@ func (s *trackerController) statusButton() {
 		dot = pal.coral
 	}
 
-	button := ui.ButtonBase().Key("task-log").Label("任务日志").Description(label).Style(style.Width(style.Fill), style.Padding(10, 12, 10, 12), style.Radius(10), style.Background(pal.sunken), style.Align(style.Center), style.Gap(10)).OnClick(func() { defer s.p.publish(); s.logOpen = true })
+	button := ui.ButtonBase().Key("task-log").Label("任务日志").Description(label).Style(style.Width(style.Fill), style.Padding(10, 12, 10, 12), style.Radius(rowRadius), style.Align(style.Center), style.Gap(10)).Material(smoothFill(pal.sunken)).OnClick(func() { defer s.p.publish(); s.logOpen = true })
 
 	button.Style(style.Hover(style.Background(style.Palette.SurfaceHover)))
 	button.Children(func() {
@@ -284,16 +221,6 @@ func (s *trackerController) statusButton() {
 			ui.Text("查看任务日志").Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		})
 	})
-}
-
-// trackerTitle names the open page in the header beside the window controls.
-func (p *panel) trackerTitle() {
-	title := "招募档案"
-	if s := p.tracker; s != nil && s.ready {
-		title = trackerTabs[s.tab]
-	}
-
-	ui.Text(title).Key("title-"+title).Style(style.FontSize(22), style.FontWeight(style.Bold), style.SingleLine(true)).Style(p.slideIn(pageMotion, 0, 6))
 }
 
 func (p *panel) trackerView() {
@@ -316,7 +243,7 @@ func (p *panel) trackerView() {
 					if s.busy {
 						ui.Spinner()
 					} else {
-						ui.PrimaryButton("重新连接").OnClick(s.start)
+						primaryButton("重新连接").OnClick(s.start)
 					}
 				})
 			})
@@ -334,7 +261,7 @@ func (p *panel) trackerView() {
 		}
 
 	})
-	ui.ScrollView().Key(trackerTabs[s.tab]).Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Style(p.slideIn(pageMotion, 14, 0)).Children(func() {
+	ui.ScrollView().Key(trackerTabs[s.tab]).Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
 		ui.Column().Style(style.Width(style.Fill), style.Gap(14), style.Padding(2, 4, 16, 2)).Children(func() {
 			ui.Dynamic(func() {
 				v.engine.Get()
@@ -367,9 +294,7 @@ func (p *panel) trackerView() {
 func (s *trackerController) commandBar() {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
-	pal := paletteOf(t)
-
-	ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10), style.Padding(10, 12, 10, 12), style.Radius(14), style.Background(pal.card), style.BorderWidth(1), style.BorderColor(pal.line), style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 8, Spread: 0, Color: pal.shadow})).Children(func() {
+	ui.Row().Style(style.Width(style.Fill), style.BorderColor(style.Transparent), style.BorderWidth(1), style.Align(style.Center), style.Gap(8), style.Padding(10, 12), style.Radius(cardRadius)).Material(smoothSurface{fill: t.Surface.Alpha(.44), line: t.Text.Alpha(.08)}).Children(func() {
 		var accounts []string
 		var active string
 		for _, a := range s.app.Accounts {
@@ -381,7 +306,7 @@ func (s *trackerController) commandBar() {
 		}
 
 		activeValue := ui.NewSignal(active)
-		ui.Select(activeValue, accounts).Label("当前账号").Style(style.Width(200)).Disabled(s.busy).OnChange(func() {
+		s.p.selectBox(activeValue, accounts).Label("当前账号").Style(style.Width(200), style.NoShrink(false), style.MinWidth(118), style.Shrink(1)).Disabled(s.busy).OnChange(func() {
 			defer s.p.publish()
 			active = activeValue.Peek()
 			for _, a := range s.app.Accounts {
@@ -403,7 +328,7 @@ func (s *trackerController) commandBar() {
 		}
 
 		selectedValue := ui.NewSignal(selected)
-		ui.Select(selectedValue, labels).Style(style.Width(216)).Label("游戏进程").OnChange(func() {
+		s.p.selectBox(selectedValue, labels).Style(style.Width(216), style.NoShrink(false), style.Shrink(1), style.MinWidth(142)).Label("游戏进程").OnChange(func() {
 			defer s.p.publish()
 			selected = selectedValue.Peek()
 			for i, label := range labels {
@@ -413,20 +338,16 @@ func (s *trackerController) commandBar() {
 				}
 			}
 		})
-		ui.Button("刷新进程").Disabled(s.busy).OnClick(s.refreshProcesses)
+		actionButton("刷新进程").Disabled(s.busy).OnClick(s.refreshProcesses)
 		captureDisabled := s.busy || s.pid == 0
-		capture := ui.PrimaryButton("抓取记录").Style(style.MinWidth(112)).Disabled(captureDisabled).OnClick(s.capture)
-		if captureDisabled {
-
-			capture.Style(style.Background(style.Palette.Accent.Alpha(.42))).DimDisabled(false)
-		}
+		primaryButton("抓取记录").Style(style.MinWidth(100)).Disabled(captureDisabled).OnClick(s.capture)
 	})
 }
 
 // notice is a slim colored line for a running task or a failure.
 func (s *trackerController) notice(message string, color style.Color) {
 
-	ui.Row().Key("notice").Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10), style.Padding(8, 14, 8, 14), style.Radius(10), style.Background(color.Alpha(.12))).Style(s.p.slideIn(pageMotion, 0, -6)).Children(func() {
+	ui.Row().Key("notice").Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10), style.Padding(8, 14, 8, 14), style.Radius(rowRadius)).Material(smoothFill(color.Alpha(.12))).Style(s.p.slideIn(pageMotion, 0, -6)).Children(func() {
 		ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(color))
 		ui.Text(message).Style(style.Grow(1), style.MinWidth(0), style.FontSize(13), style.SingleLine(true), style.Ellipsis("…"))
 	})
@@ -446,10 +367,10 @@ func (s *trackerController) logDialog() {
 					if s.task.Label != "" {
 						pill(s.task.Label, style.Palette.Accent)
 					}
-					ui.Button("×").Label("关闭日志").OnClick(func() { defer s.p.publish(); s.logOpen = false })
+					iconButton(iconClose, "关闭日志").OnClick(func() { defer s.p.publish(); s.logOpen = false })
 				})
 
-				ui.ScrollView().Style(style.Height(320), style.Width(style.Fill), style.Radius(12), style.Background(paletteOf(t).card), style.Padding(12, 14, 12, 14)).Children(func() {
+				ui.ScrollView().Style(style.Height(320), style.Width(style.Fill), style.Radius(cardRadius), style.Padding(12, 14, 12, 14)).Material(smoothFill(paletteOf(t).card)).Children(func() {
 					ui.Column().Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
 						ui.Text(s.status).Style(style.FontWeight(style.Bold))
 
@@ -477,7 +398,7 @@ func (s *trackerController) serverSelect() {
 	}
 
 	selectedValue := ui.NewSignal(selected)
-	ui.Select(selectedValue, labels).Label("服务器").Style(style.Width(140)).Disabled(s.busy).OnChange(func() {
+	s.p.selectBox(selectedValue, labels).Key("tracker-server").Label("服务器").Style(style.Width(140)).Disabled(s.busy).OnChange(func() {
 		defer s.p.publish()
 		selected = selectedValue.Peek()
 		for _, v := range s.app.Servers {

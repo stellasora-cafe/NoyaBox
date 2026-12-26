@@ -4,83 +4,132 @@
 package toolbox
 
 import (
-	"slices"
+	"bytes"
+	_ "embed"
+	"image"
+	"image/png"
+	"sync"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-)
-
-// The region switcher shares the caption buttons' height and pill shape,
-// floating directly above the launch bar title as a compact glass control over
-// the wallpaper.
-const (
-	regionSegmentWidth  = 62
-	regionSegmentHeight = 30
-	regionTrackInset    = 3
-	regionTrackHeight   = regionSegmentHeight + 2*regionTrackInset
+	"golang.org/x/image/draw"
 )
 
 // wallpaperMotion is slower than the views: a new region's artwork dissolves
 // over the old one instead of cutting to the plain background.
 const wallpaperMotion = 420 * time.Millisecond
 
-var launcherRegions = []launcherRegion{regionCN, regionJP}
-
-// regionSwitcher is a two-segment slider: a glass track whose accent thumb
-// glides under the chosen region. It is a radio group, so the arrow keys move
-// between regions too. While a game operation runs it stays visible but
-// locked, as the operation belongs to the region it started in.
-func (p *panel) regionSwitcher(t *ui.Theme) {
-
-	if p.signals == nil {
-		p.bindView()
-	}
+func (p *panel) gameTitle(t *ui.Theme) {
 	v := p.signals
-	choice := ui.NewSignal(max(0, slices.Index(launcherRegions, p.region)))
-	ui.Watch(v.region.Get, func(r, prev launcherRegion) { choice.Set(max(0, slices.Index(launcherRegions, r))) })
-	parts := ui.SegmentedBase(choice)
-	width := float32(len(launcherRegions)*regionSegmentWidth + 2*regionTrackInset)
-	track := parts.Group.Key("region").Label("区服").Style(s.Width(width), s.Height(regionTrackHeight), s.Padding(regionTrackInset), s.Radius(regionTrackHeight/2), s.Background(t.Surface.Alpha(.88)), s.Align(s.Center)).OnChange(func() {
-		p.switchRegion(launcherRegions[choice.Peek()])
-		choice.Set(max(0, slices.Index(launcherRegions, p.region)))
-		p.publish()
-	})
-	track.Tooltip(func() string {
-		if v.confirm.Get() {
-			return "请先关闭确认对话框"
+	title := ui.NewMemo(func() string {
+		state, g := v.launch.Get(), v.games.Get()
+		switch {
+		case g.waiting || state.busy && startsGame(state.action):
+			return "正在启动"
+		case g.current.started || g.current.running && !g.multiple():
+			return "游戏已启动"
+		case !g.current.local() && !state.busy:
+			return "星塔旅人"
 		}
-		if state := v.launch.Get(); state.busy {
-			return "正在" + state.action + "，完成后才能切换区服"
-		}
-		return ""
+		return "星塔旅人 · " + v.region.Get().profile().label
 	})
-	x := ui.AnimateTo(func() float32 { return float32(choice.Get() * regionSegmentWidth) }, ui.Animation{Duration: indicatorMotion, Ease: easeOutCubic})
-	track.Children(func() {
-		ui.Box().Style(s.Position(s.Absolute), s.Left(func() float32 { return regionTrackInset + x.Get() }), s.Top(regionTrackInset), s.Width(regionSegmentWidth), s.Height(regionSegmentHeight), s.Radius(regionSegmentHeight/2), s.Dynamic(func() s.Attr {
-			if v.locked.Get() {
-				return s.Background(t.TextMuted.Alpha(.24))
-			}
-			return s.Of(ui.GradientFill(ui.LinearGradient{Angle: 180, From: t.AccentHover, To: t.Accent}), s.Shadow(s.BoxShadow{Y: 2, Blur: 10, Color: t.Accent.Alpha(.38)}))
-		}))
-		for i, r := range launcherRegions {
-			label := r.profile().label
-			active := func() bool { return choice.Get() == i }
-			parts.Segment().Key(string(r)).Label(label).Style(s.Width(regionSegmentWidth), s.Height(regionSegmentHeight), s.Radius(regionSegmentHeight/2), s.ZIndex(1), s.Align(s.Center), s.Justify(s.Center), s.Hover(s.Background(t.Text.Alpha(.06))), s.Pressed(s.Background(t.Text.Alpha(.1)))).Disabled(v.locked).DimDisabled(false).Children(func() {
-				ui.Text(label).Style(s.FontSize(14), s.SingleLine(true), s.When(active, s.FontWeight(s.Bold)), s.Dynamic(func() s.Attr {
-					switch {
-					case v.locked.Get() && active():
-						return s.TextColor(t.Text.Alpha(.62))
-					case v.locked.Get():
-						return s.TextColor(t.TextMuted.Alpha(.42))
-					case active():
-						return s.TextColor(t.AccentText)
-					}
-					return s.TextColor(t.TextMuted)
-				}))
+	ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(32), s.Align(s.Center), s.Gap(4)).Children(func() {
+			ui.Box().Style(s.Height(30), s.Justify(s.Center), s.Overflow(s.Clip)).Children(func() {
+				ui.Dynamic(func() {
+					label := title.Get()
+					ui.Text(label).Key(label).Style(s.FontWeight(s.Bold), s.FontSize(20), s.SingleLine(true), p.titleMotion())
+				})
 			})
-		}
+			ui.Show(func() bool { return v.games.Get().multiple() }, func() { p.localPicker(t) })
+		})
+		ui.Text(func() string {
+			state, c := v.launch.Get(), v.games.Get().current
+			switch {
+			case state.busy && !startsGame(state.action):
+				return taskCaption(state.action, v.fraction.Get(), v.speed.Get())
+			case !c.local():
+				return "尚未安装游戏"
+			case c.pending != "":
+				return pausedCaption(c.pending)
+			case c.modified:
+				return "检测到本地补丁"
+			case c.version == "":
+				return "需要修复游戏文件"
+			}
+			return versionLine(c)
+		}).Style(s.Width(s.Fill), s.FontSize(13), s.SingleLine(true), s.Ellipsis("…"), s.TextColor(t.TextMuted))
 	})
+}
+
+func (p *panel) localPicker(t *ui.Theme) {
+	v := p.signals
+	open := ui.NewSignal(false)
+	locked := func() bool { return v.locked.Get() || v.games.Get().waiting }
+	b := iconButton(iconDown, "切换游戏").Key("local-games").Disabled(locked).DimDisabled(false).
+		Style(s.Width(30), s.Height(30), s.Radius(15), controlMotion()).
+		OnClick(func() { open.Set(!open.Peek()) })
+	// The trigger is about 19 DIP below the card's top edge. Leave a gap
+	// between the two glass contours even when the hovered card lifts.
+	ui.PopoverBase(b, open, func(box ui.Element) {
+		box.Style(s.Width(276))
+		p.popupContent(box, t, ui.SideTop).Style(s.Gap(4)).Children(func() {
+			ui.Text("本机游戏").Style(s.FontSize(12), s.TextColor(t.TextMuted), s.Padding(4, 10))
+			for _, r := range launcherRegions {
+				info := func() clientInfo { return v.games.Get().client(r) }
+				ui.Show(func() bool { return info().local() }, func() {
+					active := func() bool { return v.region.Get() == r }
+					label := r.profile().label
+					over := ui.NewSignal(false)
+					shade := ui.AnimateTo(func() float32 {
+						base := float32(0)
+						if active() {
+							base = .07
+						}
+						if over.Get() {
+							base += .065
+						}
+						return base
+					}, ui.Animation{Duration: 110 * time.Millisecond, Ease: easeOutCubic})
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Radius(paneRadius-7)).
+						OnHover(over.Set).MaterialFunc(func() ui.Material { return smoothFill(t.Text.Alpha(shade.Get())) }).Children(func() {
+						ui.ButtonBase().Label(label).Key("local-"+string(r)).AccessSelected(active).Disabled(locked).
+							Style(s.Grow(1), s.MinWidth(0), s.Height(52), s.Justify(s.Start), s.Align(s.Center), s.Padding(0, 10), s.Gap(10), s.Radius(rowRadius), s.Pressed(s.Scale(.98))).
+							OnClick(func() { open.Set(false); p.selectLocalGame(r, false) }).Children(func() {
+							ui.Box().Style(s.Width(16)).Children(func() { ui.Show(active, func() { symbol(iconCheck, 16, t.Accent) }) })
+							ui.Text(label).Style(s.FontWeight(s.Medium), s.FontSize(15))
+							ui.Text(func() string {
+								c := info()
+								switch {
+								case c.running:
+									return "运行中"
+								case c.pending != "":
+									return pausedCaption(c.pending)
+								case c.version == "":
+									return "待修复"
+								case c.modified:
+									return "待确认补丁"
+								case newerVersion(c.latest, c.version):
+									return "有更新"
+								}
+								return c.version
+							}).Style(s.FontSize(12), s.TextColor(t.TextMuted), s.When(func() bool { return info().running }, s.TextColor(s.Hex("#079470"))), s.SingleLine(true), s.Ellipsis("…"))
+						})
+						ui.Show(func() bool { return !v.appearance.Get().HideQuick && info().ready() }, func() {
+							quick := ui.NewSignal(false)
+							ui.ButtonBase().Label("启动"+label).Key("quick-"+string(r)).Disabled(locked).
+								Style(s.Width(46), s.Height(52), s.NoShrink(true), s.Radius(rowRadius), s.Pressed(s.Scale(.9))).
+								OnHover(quick.Set).OnClick(func() { open.Set(false); p.selectLocalGame(r, true) }).Children(func() {
+								symbol(iconPlay, 18, t.Text).Style(s.When(quick, s.TextColor(t.Accent), s.Scale(1.12)),
+									ui.Animate(&ui.Transition{Colors: true, Pose: true, Animation: ui.Animation{Duration: 110 * time.Millisecond, Ease: easeOutCubic}}))
+							})
+						})
+					})
+				})
+			}
+		})
+	}, ui.Placement{Side: ui.SideTop, Align: s.Center, Offset: 28, SwallowOutside: true})
 }
 
 // wallpaperView paints the region's artwork under the launcher. Keyed by the
@@ -95,12 +144,68 @@ func (p *panel) wallpaperView() {
 	ui.Box().Key(bitmap).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).
 		Style(p.slideIn(wallpaperMotion, 0, 0)).
 		Draw(func(canvas *ui.Painter, bounds ui.Rect) {
-			canvas.Image(bitmap, bounds, ui.Cover)
-			canvas.FillGradient(bounds, ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
-				{At: 0, Color: s.RGBA(9, 18, 38, .63)},
-				{At: .22, Color: s.RGBA(9, 18, 38, .06)},
-				{At: .62, Color: s.RGBA(9, 18, 38, .06)},
-				{At: 1, Color: s.RGBA(9, 18, 38, .80)},
-			}}, 0)
+			drawWallpaper(canvas, bitmap, bounds)
 		})
+}
+
+// Use the part normally cropped by Cover behind the glass. Keep a little
+// headroom on tall windows too, so the bar shows artwork rather than a
+// stretched row of pixels, without covering the embedded game logo.
+func drawWallpaper(canvas *ui.Painter, bitmap *ui.Bitmap, bounds ui.Rect) {
+	iw, ih := bitmap.Size()
+	w, h := float32(iw), float32(ih)
+	if w <= 0 || h <= 0 || bounds.W <= 0 || bounds.H <= toolbarHeight {
+		return
+	}
+	bar := ui.Rect{X: bounds.X, Y: bounds.Y, W: bounds.W, H: toolbarHeight}
+	bounds.Y += bar.H
+	bounds.H -= bar.H
+	margin := h * .03
+	scale := max(bounds.W/w, bounds.H/(h-margin))
+	width, height := bounds.W/scale, bounds.H/scale
+	left, top := (w-width)/2, max(margin, (h-height)/2)
+	bleed := min(top, bar.H/scale)
+	canvas.ImageRegion(bitmap, ui.Rect{X: left, Y: top - bleed, W: width, H: bleed}, bar)
+	canvas.ImageRegion(bitmap, ui.Rect{X: left, Y: top, W: width, H: height}, bounds)
+}
+
+//go:embed noyabox.png
+var logoPNG []byte
+
+// Downsample once for the small UI marks so the hair and outlines stay
+// smooth even on displays with fractional scaling.
+var launcherLogo = sync.OnceValue(func() *ui.Bitmap {
+	src, err := png.Decode(bytes.NewReader(logoPNG))
+	if err != nil {
+		return nil
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, 160, 160))
+	draw.CatmullRom.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Src, nil)
+	return ui.NewBitmap(dst)
+})
+
+func drawBadge(canvas *ui.Painter, r ui.Rect) {
+	if logo := launcherLogo(); logo != nil {
+		canvas.Image(logo, r, ui.Contain)
+	}
+}
+
+// A lightweight original illustration for startup and offline use.
+func drawSky(canvas *ui.Painter, r ui.Rect, t *ui.Theme) {
+	ink := t.Accent
+	canvas.FillGradient(r, ui.LinearGradient{Angle: 130, From: t.Background, To: t.SurfacePressed}, 0)
+	size := min(r.W, r.H)
+	x, y := r.X+r.W*.54, r.Y+r.H*.45
+	for _, radius := range []float32{.24, .29, .47, .49, .71, .91} {
+		rad := size * radius
+		canvas.Border(ui.Rect{X: x - rad, Y: y - rad, W: 2 * rad, H: 2 * rad}, ink.Alpha(.2), 1.6, rad)
+	}
+	for _, radius := range []float32{.21, .41, .65} {
+		rad := size * radius
+		canvas.Border(ui.Rect{X: x - rad, Y: y - rad, W: 2 * rad, H: 2 * rad}, ink.Alpha(.08), size*.065, rad)
+	}
+	for _, star := range [][3]float32{{.54, .45, .32}, {.25, .23, .052}, {.68, .26, .046}, {.76, .54, .038}, {.34, .56, .042}, {.16, .48, .024}, {.9, .18, .069}, {.47, .79, .056}} {
+		w := size * star[2]
+		canvas.Icon(starMark, ui.Rect{X: r.X + r.W*star[0] - w/2, Y: r.Y + r.H*star[1] - w/2, W: w, H: w}, ink.Alpha(.37))
+	}
 }

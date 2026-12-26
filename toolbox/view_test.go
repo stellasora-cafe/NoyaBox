@@ -31,6 +31,9 @@ func TestLaunchBarContainsDiagnostics(t *testing.T) {
 	for _, status := range []string{p.status, strings.Repeat("错", 2048)} {
 		p.status = status
 		view := ui.NewTester(p.view, launcherWidth, launcherHeight)
+		if view.HasText(status) {
+			t.Fatal("raw diagnostics leaked onto the launch card")
+		}
 		for _, label := range []string{"启动游戏", "更多操作"} {
 			want, found := baseline.Find(label)
 			got, ok := view.Find(label)
@@ -100,7 +103,7 @@ func TestSettingsAndGameToolsAreSeparate(t *testing.T) {
 	p.gameUpdate = "游戏：国服最新版本 2.0.0"
 	p.toolboxUpdate, p.releaseURL = toolboxReleaseStatus("v1.0.0", "v1.1.0")
 	page = ui.NewTester(p.view, launcherWidth, launcherHeight)
-	for _, label := range []string{"选择目录", "下载限速，当前不限速", "启动前校验，当前本地清单", "本地诊断", "打开工具箱发布页", "关闭设置"} {
+	for _, label := range []string{"选择目录", "下载限速，当前不限速", "启动前校验，当前本地清单", "本地诊断", "打开工具箱发布页", "返回游戏工具"} {
 		r, ok := page.Find(label)
 		if !ok || r.W <= 0 || r.H <= 0 || r.Y < 0 || r.Y+r.H > launcherHeight {
 			t.Errorf("settings control %q missing or outside window: %+v", label, r)

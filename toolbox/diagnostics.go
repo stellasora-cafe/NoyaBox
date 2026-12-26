@@ -86,27 +86,11 @@ func (p *panel) exportDiagnostics() {
 }
 
 func (p *panel) diagnosticsView() {
-	t := p.theme(true)
-
-	ui.Themed(t).Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24, 30, 24, 30), s.Gap(16), s.Background(t.Background)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12)).Children(func() {
-			ui.Button("返回设置").Key("back").OnClick(func() {
-				defer p.publish()
-				p.diagnostics = false
-				p.settingsOpen = true
-			})
-			ui.Text("本地诊断").Style(s.FontWeight(s.Bold), s.FontSize(23))
-			ui.Box().Style(s.Grow(1), s.Height(36)).DragWindow()
-			ui.Button("导出诊断").Key("export").OnClick(p.exportDiagnostics)
-			ui.Button("×").Label("关闭诊断").OnClick(func() { defer p.publish(); p.diagnostics = false })
-		})
-		ui.ScrollView().Key("history").Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
-			ui.Text(p.signals.diagnostic).Style(s.Width(s.Fill)).Selectable()
-		})
-
-		ui.Show(func() bool { return p.signals.status.Get() != "" }, func() {
-
-			ui.Text(p.signals.status).Style(s.Width(s.Fill), s.TextColor(t.TextMuted))
-		})
+	t := p.skin()
+	ui.ScrollView().Key("history").Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Radius(cardRadius), s.Padding(18)).Material(smoothFill(paletteOf(t).card)).Children(func() {
+		ui.Text(p.signals.diagnostic).Style(s.Width(s.Fill)).Selectable()
+	})
+	ui.Show(func() bool { return p.signals.status.Get() != "" }, func() {
+		ui.Text(p.signals.status).Style(s.Width(s.Fill), s.TextColor(t.TextMuted))
 	})
 }

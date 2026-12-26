@@ -84,6 +84,46 @@ func (g *guardResult) PrepareProtectedLaunch(_ context.Context, r jploc.Protecte
 func (g *guardResult) PrepareForRepair(context.Context, string) (*jploc.RepairPrepResult, error) {
 	return &g.repair, g.err
 }
+
+type canceledProbe struct {
+	guardResult
+	cancel context.CancelFunc
+}
+
+func (g *canceledProbe) PrepareProtectedLaunch(ctx context.Context, r jploc.ProtectedLaunchRequest) (*jploc.ProtectedLaunchDecision, error) {
+	g.cancel()
+	return g.guardResult.PrepareProtectedLaunch(ctx, r)
+}
+
+func TestLocProtectedLaunchCanceledProbe(t *testing.T) {
+	for _, region := range launcherRegions {
+		ctx, cancel := context.WithCancel(t.Context())
+		g := &canceledProbe{cancel: cancel}
+		g.decision = jploc.ProtectedLaunchDecision{
+			Probe:   jploc.ProbeResult{Status: jploc.ProbeUnknown},
+			Message: "Get serverlist.html: context canceled",
+		}
+		msg, err := protectLocLaunch(ctx, g, region, true, "game")
+		var decision *launchDecision
+		if g.request == nil || msg != "" || !errors.Is(err, context.Canceled) || errors.As(err, &decision) {
+			t.Fatalf("%s canceled during probe: %q %v", region, msg, err)
+		}
+		p := &panel{}
+		p.actionOutcome(launchGameAction, err)
+		if p.outcome != (actionNotice{}) {
+			t.Fatalf("unexpected cancellation notice: %+v", p.outcome)
+		}
+		g.request = nil
+		if _, err := protectLocLaunch(ctx, g, region, true, "game"); !errors.Is(err, context.Canceled) || g.request != nil {
+			t.Fatalf("%s started a canceled probe", region)
+		}
+		// Do not suppress an actual probe failure based on its message.
+		if _, err := protectLocLaunch(t.Context(), &g.guardResult, region, true, "game"); !errors.As(err, &decision) || decision.kind != decisionProbeUnknown {
+			t.Fatalf("%s missing real probe failure: %v", region, err)
+		}
+	}
+}
+
 func TestLocProtectedLaunch(t *testing.T) {
 	for _, tc := range []struct {
 		name                   string

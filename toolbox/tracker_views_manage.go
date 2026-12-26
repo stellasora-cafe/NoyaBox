@@ -15,8 +15,6 @@ import (
 	"github.com/stellasora-cafe/noyabox/tracker"
 )
 
-const trackerNoticesTitle = "第三方许可"
-
 func (s *trackerController) openPath(path string) {
 	if err := mygo.Shell.OpenPath(path); err != nil {
 		s.status = err.Error()
@@ -68,7 +66,7 @@ func pathBox(label, path string) {
 	ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
 		ui.Text(label).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 
-		ui.Text(path).Style(style.FontSize(13), style.Width(style.Fill), style.Padding(8, 12, 8, 12), style.Radius(10), style.Background(paletteOf(t).sunken)).Selectable()
+		ui.Text(path).Style(style.FontSize(13), style.Width(style.Fill), style.Padding(8, 12, 8, 12), style.Radius(rowRadius)).Material(smoothFill(paletteOf(t).sunken)).Selectable()
 	})
 }
 
@@ -87,7 +85,7 @@ func (s *trackerController) dataView() {
 				{"最近记录", recordDate(a.LastTime)},
 			} {
 
-				ui.Column().Style(style.Padding(10, 14, 10, 14), style.Gap(3), style.Radius(10), style.Background(paletteOf(t).sunken.Alpha(.75))).Children(func() {
+				ui.Column().Style(style.Padding(10, 14, 10, 14), style.Gap(3), style.Radius(rowRadius)).Material(smoothFill(paletteOf(t).sunken.Alpha(.75))).Children(func() {
 					ui.Text(v[0]).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 					ui.Text(v[1]).Style(style.FontSize(17), style.FontWeight(style.Bold), style.FontFeatures("tnum"), style.SingleLine(true))
 				})
@@ -101,19 +99,19 @@ func (s *trackerController) dataView() {
 				pathBox("当前归档", s.app.ArchivePath)
 			}
 			trackerRow(func() {
-				ui.Button("导入 JSON / CSV").Disabled(s.busy).OnClick(func() { defer s.p.publish(); s.pickRecords(false) })
-				ui.Button("导出 JSON / CSV").Disabled(s.busy).OnClick(func() { defer s.p.publish(); s.pickRecords(true) })
+				actionButton("导入 JSON / CSV").Disabled(s.busy).OnClick(func() { defer s.p.publish(); s.pickRecords(false) })
+				actionButton("导出 JSON / CSV").Disabled(s.busy).OnClick(func() { defer s.p.publish(); s.pickRecords(true) })
 			})
 		})
 		card().Style(style.MinWidth(0)).Children(func() {
 			sectionTitle("分享与备份")
 			trackerRow(func() {
-				ui.Button("生成分享文件").Disabled(s.busy).OnClick(func() {
+				actionButton("生成分享文件").Disabled(s.busy).OnClick(func() {
 					defer s.p.publish()
 					uid, client := s.app.Summary.UID, s.client
 					runTracker(s, "生成分享文件", func(ctx context.Context) (tracker.PathResult, error) { return client.RecordsShare(ctx, uid) }, s.savedPath)
 				})
-				ui.Button("备份归档").Disabled(s.busy).OnClick(func() {
+				actionButton("备份归档").Disabled(s.busy).OnClick(func() {
 					defer s.p.publish()
 					if s.client != nil {
 						runTracker(s, "备份归档", s.client.ArchiveBackup, s.savedPath)
@@ -122,10 +120,10 @@ func (s *trackerController) dataView() {
 			})
 			pathBox("输出目录", s.output)
 			trackerRow(func() {
-				ui.Button("打开输出目录").OnClick(func() { defer s.p.publish(); s.openPath(s.output) })
+				actionButton("打开输出目录").OnClick(func() { defer s.p.publish(); s.openPath(s.output) })
 
 				if s.folder != "" && s.folder != s.output {
-					ui.Button("打开文件所在目录").OnClick(func() { defer s.p.publish(); s.openPath(s.folder) })
+					actionButton("打开文件所在目录").OnClick(func() { defer s.p.publish(); s.openPath(s.folder) })
 				}
 			})
 		})
@@ -140,7 +138,7 @@ func (s *trackerController) accountsView() {
 		trackerRow(func() {
 			sectionTitle("账号管理")
 			ui.Spacer()
-			ui.PrimaryButton("创建账号").Key("new-account").Disabled(s.busy).OnClick(func() {
+			primaryButton("创建账号").Key("new-account").Disabled(s.busy).OnClick(func() {
 				defer s.p.publish()
 				s.modal = "创建账号"
 				s.name = ""
@@ -150,13 +148,11 @@ func (s *trackerController) accountsView() {
 
 		for _, a := range s.app.Accounts {
 			active := a.Key == s.app.ActiveAccount
-			row := ui.Row().Key("account-"+a.Key).Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(12), style.Padding(8, 10, 8, 10), style.Radius(12))
+			row := ui.Row().Key("account-"+a.Key).Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(12), style.Padding(9, 11), style.Radius(cardRadius))
 			if active {
-
-				row.Style(style.Background(pal.accentSoft))
+				row.Material(smoothFill(pal.accentSoft))
 			} else {
-
-				row.Style(style.BorderWidth(1), style.BorderColor(pal.line))
+				row.Material(smoothSurface{line: pal.line})
 			}
 			row.Children(func() {
 				portraitTile(nil, avatarRound, accountLabel(a), 36, style.Transparent)
@@ -173,20 +169,20 @@ func (s *trackerController) accountsView() {
 					}
 					ui.Text(uid).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"))
 				})
-				ui.Button("切换").Disabled(s.busy || active).OnClick(func() { defer s.p.publish(); s.switchAccount(a.Key) })
-				ui.Button("重命名").Disabled(s.busy).OnClick(func() {
+				actionButton("切换").Disabled(s.busy || active).OnClick(func() { defer s.p.publish(); s.switchAccount(a.Key) })
+				actionButton("重命名").Disabled(s.busy).OnClick(func() {
 					defer s.p.publish()
 					s.account = a.Key
 					s.name = a.Name
 					s.modal = "重命名"
 				})
-				ui.Button("合并").Disabled(s.busy || len(s.app.Accounts) < 2).OnClick(func() {
+				actionButton("合并").Disabled(s.busy || len(s.app.Accounts) < 2).OnClick(func() {
 					defer s.p.publish()
 					s.account = a.Key
 					s.target = ""
 					s.modal = "合并账号"
 				})
-				ui.Button("删除").Disabled(s.busy || len(s.app.Accounts) < 2).OnClick(func() {
+				actionButton("删除").Disabled(s.busy || len(s.app.Accounts) < 2).OnClick(func() {
 					defer s.p.publish()
 					s.account = a.Key
 					s.modal = "删除账号"
@@ -200,9 +196,9 @@ func (s *trackerController) accountsView() {
 			sectionTitle("账号 UID")
 
 			editUIDValue := ui.NewSignal(s.editUID)
-			ui.TextInput(editUIDValue).Placeholder("游戏 UID").Style(style.Width(style.Fill)).OnChange(func() { s.editUID = editUIDValue.Peek() })
+			textInput(editUIDValue).Placeholder("游戏 UID").Style(style.Width(style.Fill)).OnChange(func() { s.editUID = editUIDValue.Peek() })
 			trackerRow(func() {
-				ui.Button("保存 UID").Disabled(s.busy).OnClick(func() {
+				actionButton("保存 UID").Disabled(s.busy).OnClick(func() {
 					defer s.p.publish()
 					uid, client := strings.TrimSpace(s.editUID), s.client
 					runTracker(s, "保存 UID", func(ctx context.Context) (tracker.UIDResult, error) { return client.UIDSave(ctx, uid) }, func(r tracker.UIDResult) string {
@@ -210,7 +206,7 @@ func (s *trackerController) accountsView() {
 						return "已保存 UID " + r.UID
 					})
 				})
-				ui.Button("读取游戏 UID").Disabled(s.busy || s.pid == 0).OnClick(func() {
+				actionButton("读取游戏 UID").Disabled(s.busy || s.pid == 0).OnClick(func() {
 					defer s.p.publish()
 					pid, client := s.pid, s.client
 					runTracker(s, "读取 UID", func(ctx context.Context) (tracker.UIDResult, error) { return client.UIDRead(ctx, pid) }, func(r tracker.UIDResult) string {
@@ -224,7 +220,7 @@ func (s *trackerController) accountsView() {
 			sectionTitle("服务器与偏好")
 			trackerRow(func() {
 				s.serverSelect()
-				ui.Button("同步资源").Disabled(s.busy).OnClick(func() {
+				actionButton("同步资源").Disabled(s.busy).OnClick(func() {
 					defer s.p.publish()
 					client := s.client
 					runTracker(s, "同步资源", func(ctx context.Context) (tracker.ResourcesSyncResult, error) {
@@ -250,9 +246,8 @@ func (s *trackerController) accountsView() {
 				pathBox("归档路径", s.app.ArchivePath)
 			})
 			trackerRow(func() {
-				ui.Button("打开输出目录").OnClick(func() { defer s.p.publish(); s.openPath(s.output) })
-				ui.Button("重启引擎").Disabled(s.busy).OnClick(s.start)
-				ui.Button(trackerNoticesTitle).OnClick(func() { defer s.p.publish(); s.modal = trackerNoticesTitle })
+				actionButton("打开输出目录").OnClick(func() { defer s.p.publish(); s.openPath(s.output) })
+				actionButton("重启引擎").Disabled(s.busy).OnClick(s.start)
 			})
 		})
 	})
@@ -274,7 +269,7 @@ func (s *trackerController) bestCFControls() {
 	enabled := network.enabled.Load()
 
 	enabledValue := ui.NewSignal(enabled)
-	ui.Checkbox(enabledValue, "Cloudflare 优选 IP").Key("tracker-bestcf").OnChange(func() {
+	checkBox(enabledValue, "Cloudflare 优选 IP").Key("tracker-bestcf").OnChange(func() {
 		defer s.p.publish()
 		enabled = enabledValue.Peek()
 		s.p.signals.network.Update(func(n int) int { return n + 1 })
@@ -297,7 +292,7 @@ func (s *trackerController) bestCFControls() {
 	}
 	trackerRow(func() {
 		ui.Text(label).Style(style.FontSize(12))
-		ui.Button("切换节点").Disabled(s.probingBestCF || len(status.Candidates) < 2).OnClick(func() {
+		actionButton("切换节点").Disabled(s.probingBestCF || len(status.Candidates) < 2).OnClick(func() {
 			defer s.p.publish()
 			network.selector.Rotate(host)
 			s.p.signals.network.Update(func(n int) int { return n + 1 })
@@ -306,7 +301,7 @@ func (s *trackerController) bestCFControls() {
 		if s.probingBestCF {
 			title = "测速中…"
 		}
-		ui.Button(title).Disabled(s.probingBestCF || s.session == nil).OnClick(func() {
+		actionButton(title).Disabled(s.probingBestCF || s.session == nil).OnClick(func() {
 			defer s.p.publish()
 			session := s.session
 			if session == nil {
@@ -333,13 +328,6 @@ func (s *trackerController) bestCFControls() {
 func (s *trackerController) accountDialogs() {
 	c := ui.Current()
 	if s.modal == "" {
-		return
-	}
-	if s.modal == trackerNoticesTitle {
-
-		s.p.messageModal(trackerNoticesTitle, tracker.ThirdPartyNotices, "", func(bool) {
-			s.modal = ""
-		})
 		return
 	}
 	action, key, client := s.modal, s.account, s.client
@@ -374,7 +362,7 @@ func (s *trackerController) accountDialogs() {
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
 				ui.Text(action).Style(style.FontSize(20), style.FontWeight(style.Bold))
 				ui.Spacer()
-				ui.Button("×").Label("关闭账号表单").OnClick(func() { defer s.p.publish(); s.modal = "" })
+				iconButton(iconClose, "关闭账号表单").OnClick(func() { defer s.p.publish(); s.modal = "" })
 			})
 
 			if action == "合并账号" {
@@ -391,7 +379,7 @@ func (s *trackerController) accountDialogs() {
 				}
 
 				selectedValue := ui.NewSignal(selected)
-				ui.Select(selectedValue, options).OnChange(func() {
+				s.p.selectBox(selectedValue, options).OnChange(func() {
 					defer s.p.publish()
 					selected = selectedValue.Peek()
 					for _, a := range s.app.Accounts {
@@ -405,20 +393,20 @@ func (s *trackerController) accountDialogs() {
 			} else {
 
 				nameValue := ui.NewSignal(s.name)
-				ui.TextInput(nameValue).Placeholder("账号名称").Key("account-name").Label("账号名称").OnChange(func() {
+				textInput(nameValue).Placeholder("账号名称").Key("account-name").Label("账号名称").OnChange(func() {
 					s.name = nameValue.Peek()
 					canContinue.Set(strings.TrimSpace(s.name) != "")
 				})
 				if action == "创建账号" {
 
 					newUIDValue := ui.NewSignal(s.newUID)
-					ui.TextInput(newUIDValue).Placeholder("UID（可选）").OnChange(func() { s.newUID = newUIDValue.Peek() })
+					textInput(newUIDValue).Placeholder("UID（可选）").OnChange(func() { s.newUID = newUIDValue.Peek() })
 				}
 			}
 			trackerRow(func() {
 				ui.Spacer()
-				ui.Button("取消").OnClick(func() { defer s.p.publish(); s.modal = "" })
-				ui.PrimaryButton("继续").Disabled(func() bool { return !canContinue.Get() }).OnClick(func() {
+				actionButton("取消").OnClick(func() { defer s.p.publish(); s.modal = "" })
+				primaryButton("继续").Disabled(func() bool { return !canContinue.Get() }).OnClick(func() {
 					defer s.p.publish()
 					if action == "合并账号" {
 						s.confirm = true

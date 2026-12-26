@@ -1,0 +1,120 @@
+// SPDX-FileCopyrightText: trekker-camp contributors
+// SPDX-License-Identifier: MIT
+
+package toolbox
+
+import (
+	_ "embed"
+	"sync"
+
+	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/stellasora-cafe/noyabox"
+	_ "golang.org/x/image/webp"
+)
+
+var (
+	iconInfo     = glyph(`<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.2" stroke-width="2.3"/>`)
+	iconExternal = glyph(`<path d="M6 18 18 6M7 6h11v11"/>`)
+)
+
+// The same avatar used on the StellaSora Cafe documentation home page.
+//
+//go:embed cafe-avatar.webp
+var cafeAvatarData []byte
+
+var cafeAvatar = sync.OnceValue(func() *ui.Bitmap {
+	img, _ := ui.DecodeBitmap(cafeAvatarData)
+	return img
+})
+
+func aboutVersion() string {
+	version := currentToolboxVersion()
+	if !stableTag.MatchString(version) {
+		if noyabox.DevBuild {
+			return "开发版"
+		}
+		return "本地构建"
+	}
+	if noyabox.DevBuild {
+		return version + " · 开发版"
+	}
+	return version
+}
+
+func (p *panel) aboutLink(key, label, url string) {
+	actionButton(label).Key(key).Tooltip(url).OnClick(func() {
+		if err := mygo.Shell.OpenExternal(url); err != nil {
+			p.alertTitle, p.alertMessage = "无法打开"+label, "请在浏览器中访问 "+url
+			p.publish()
+		}
+	}).Children(func() { symbol(iconExternal, 14, s.Palette.TextMuted) })
+}
+
+func (p *panel) aboutPage() {
+	t := p.skin()
+	notices := ui.NewSignal(false)
+	ui.ScrollView().Key("about").Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(14), s.Padding(1, 6, 18, 1)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(18), s.Padding(8, 16, 16, 10)).Children(func() {
+				ui.Box().Style(s.Width(84), s.Height(84), s.NoShrink(true)).Draw(drawBadge)
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(6)).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+						ui.Text(noyabox.NameZH).Style(s.FontSize(24), s.FontWeight(s.Bold))
+						ui.Text(noyabox.NameEN).Style(s.FontSize(17), s.TextColor(t.TextMuted))
+					})
+					ui.Text(aboutVersion()+"  ·  MIT 许可证").Style(s.FontSize(14), s.TextColor(t.TextMuted)).Selectable()
+				})
+				p.aboutLink("about-source", "项目源码", "https://github.com/"+releaseRepo)
+			})
+			card().Style(s.Width(s.Fill), s.Padding(20)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(18)).Children(func() {
+					if avatar := cafeAvatar(); avatar != nil {
+						tile := ui.Box().Style(s.Width(90), s.Height(90), s.NoShrink(true))
+						smoothCover(tile, 16, avatar, t.Surface, ui.LinearGradient{}, s.Transparent, 0)
+					}
+					ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(8)).Children(func() {
+						ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+							ui.Text("星塔咖啡厅").Style(s.FontSize(18), s.FontWeight(s.Bold))
+							ui.Text("StellaSora Cafe").Style(s.FontSize(14), s.TextColor(t.TextMuted))
+						})
+						ui.Text("我们是一群喜欢《星塔旅人》的玩家，一起做了尘沙工具箱和旅人营地。欢迎来营地聊聊攻略，分享你的旅途。").Style(s.Width(s.Fill), s.FontSize(14))
+						ui.Row().Style(s.Gap(8), s.Padding(4, 0, 0, 0)).Children(func() {
+							p.aboutLink("about-camp", "旅人营地", "https://camp.stellasora.cafe/")
+							p.aboutLink("about-docs", "产品文档", "https://docs.stellasora.cafe/")
+						})
+					})
+				})
+			})
+			pal := paletteOf(t)
+			button := ui.ButtonBase().Key("third-party-notices").Label("第三方许可").
+				Style(s.Width(s.Fill), s.Padding(16, 20), s.Radius(cardRadius), s.Gap(14), s.Align(s.Center)).
+				OnClick(func() { notices.Set(true) })
+			smoothControl(button, func() (s.Color, s.Color) { return pal.card, pal.line }, t.SurfaceHover, t.SurfacePressed).Children(func() {
+				symbol(iconRecords, 21, t.Text)
+				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(4)).Children(func() {
+					ui.Text("第三方许可").Style(s.FontSize(15), s.FontWeight(s.Medium))
+					ui.Text("查看开源组件的许可证与游戏素材的归属声明").Style(s.FontSize(13), s.TextColor(t.TextMuted))
+				})
+				symbol(iconNext, 18, t.TextMuted)
+			})
+		})
+	})
+	ui.Show(notices, func() {
+		ctx := ui.Current()
+		closeNotices := func() { notices.Set(false) }
+		p.animatedModal(closeNotices, t, func() {
+			ui.Column().Style(s.Width(func() float32 { return min(740, ctx.Size().Get().Width-100) }), s.Gap(14)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+					ui.Text("第三方许可").Style(s.FontSize(19), s.FontWeight(s.Bold))
+					ui.Spacer()
+					iconButton(iconClose, "关闭第三方许可").Key("close-notices").OnClick(closeNotices)
+				})
+				ui.ScrollView().Key("notice-text").Style(s.Width(s.Fill), s.Height(func() float32 { return min(520, ctx.Size().Get().Height-200) }), s.Padding(0, 14, 0, 0)).Children(func() {
+					ui.Text(noyabox.ThirdPartyNotices).Style(s.Width(s.Fill), s.FontSize(14)).Selectable()
+				})
+			})
+		})
+	})
+}

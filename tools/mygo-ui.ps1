@@ -1,13 +1,13 @@
 #Requires -Version 7.0
 [CmdletBinding()]
-param([scriptblock]$Scenario, [switch]$Light)
+param([scriptblock]$Scenario, [switch]$Light, [switch]$Compact,
+    [ValidateSet('Empty','Single','Pair','PausedJP')][string]$Installed = 'Pair')
 $ErrorActionPreference = 'Stop'
 Push-Location (Split-Path $PSScriptRoot)
 $id = 'noyabox-' + [guid]::NewGuid().ToString('N').Substring(0,12)
 $run = Join-Path $PWD "build/$id"
 $socket = Join-Path ([IO.Path]::GetTempPath()) "$id.sock"
 $previousSocket = $env:MYGO_AUTOMATION
-$previousTheme = $env:SS_CAFE_UI_THEME
 $previousBackground = $env:MYGO_DEV_BACKGROUND
 $previousCGO = $env:CGO_ENABLED
 $connected = $false
@@ -19,20 +19,41 @@ function Invoke-MyGoUI {
 }
 function Save-MyGoScreen([string]$Name) {
     if ($Name -in 'launcher','jp') {
-        $wallpaper = if ($Name -eq 'jp') { 'stella-background-jp' } else { 'stella-background' }
+        $wallpaper = if ($Name -eq 'jp' -or $Installed -eq 'PausedJP') { 'stella-background-jp' } else { 'stella-background' }
         $until = [datetime]::UtcNow.AddSeconds(12)
         while (!(Test-Path -LiteralPath "$run/$wallpaper") -and !$app.HasExited -and [datetime]::UtcNow -lt $until) {
             Start-Sleep -Milliseconds 100
         }
         if (!(Test-Path -LiteralPath "$run/$wallpaper")) { Write-Warning "Wallpaper unavailable for $Name" }
-        try { Invoke-MyGoUI wait key=event --timeout 6s --settle | Out-Null }
-        catch { Write-Warning "Online banner unavailable for $Name" }
+        if (!$Compact) {
+            try { Invoke-MyGoUI wait key=event --timeout 6s --settle | Out-Null }
+            catch { Write-Warning "Online banner unavailable for $Name" }
+        }
     }
     Invoke-MyGoUI snapshot --full | Set-Content "$run/$Name.txt"
     Invoke-MyGoUI screenshot "$run/$Name.png"
 }
 function Invoke-MyGoButton([string]$Selector) {
     Invoke-MyGoUI press $Selector --settle --timeout 2s | Out-Null
+}
+function Test-MyGoPopup([string]$Selector, [string]$Name, [string]$Item) {
+    Invoke-MyGoButton $Selector
+    Invoke-MyGoUI wait --text $Item --settle --timeout 2s | Out-Null
+    Save-MyGoScreen $Name
+    Invoke-MyGoUI key Escape --settle | Out-Null
+}
+function Write-MyGoFixture([string]$Folder, [string]$Tag, [string]$Name, [string]$Version, [switch]$ManifestOnly) {
+    # Metadata only. No game executable or real installation is used.
+    function Get-FixtureCode([string]$Text) {
+        [Convert]::ToBase64String([Security.Cryptography.MD5]::HashData([Text.Encoding]::UTF8.GetBytes($Text)))
+    }
+    if (!$ManifestOnly) {
+        @{tag=$Tag; name=$Name; version=$Version; vc=(Get-FixtureCode "$Tag;$Name;$Version")} | ConvertTo-Json |
+            Set-Content -LiteralPath "$Folder/game-launcher-config.json" -Encoding utf8NoBOM
+    }
+    $file = @{path="/$Name.exe"; hash='0'; size='0'; vc=(Get-FixtureCode "/$Name.exe;0;0")}
+    @{name=$Tag; basis='test'; version=$Version; vc=(Get-FixtureCode "$Tag;$Version;test"); files=@($file)} |
+        ConvertTo-Json -Depth 4 | Set-Content -LiteralPath "$Folder/manifest.json" -Encoding utf8NoBOM
 }
 try {
     $null = New-Item -Type Directory -Path $run
@@ -42,17 +63,31 @@ try {
     # MyGo keys its single-instance lock by app name and package identifier, independently of the data directory.
     go build -tags 'devbuild,mygo_automation' -trimpath -ldflags="-s -w -H=windowsgui -linkmode=internal -X github.com/egoist/mygo.packageIdentifier=cafe.stellasora.noyabox.$id" -o $exe ./cmd/noyabox
     if ($LASTEXITCODE) { throw 'devbuild failed' }
-    foreach ($entry in @{'stella-install-path'='cn'; 'stella-install-path-jp'='jp'}.GetEnumerator()) {
+    foreach ($entry in @{'stella-install-path'='StellaSora_CN'; 'stella-install-path-jp'='StellaSora_JP'}.GetEnumerator()) {
         $folder = New-Item -ItemType Directory -Path "$run/$($entry.Value)"
         Set-Content -LiteralPath "$run/$($entry.Key)" -NoNewline -Encoding utf8NoBOM -Value $folder.FullName
     }
-    $env:SS_CAFE_UI_THEME = $(if ($Light) { 'light' } else { 'dark' })
+    if ($Installed -in 'Single','Pair') { Write-MyGoFixture "$run/StellaSora_CN" 'StellaSora_CN' 'xtlr' '2.0.0' }
+    if ($Installed -eq 'Pair') { Write-MyGoFixture "$run/StellaSora_JP" 'StellaSora_JP' 'StellaSora' '2.3.0' }
+    if ($Installed -eq 'PausedJP') {
+        $jp = "$run/StellaSora_JP"
+        $parts = New-Item -ItemType Directory -Path "$jp/.camp-stella-downloads"
+        Write-MyGoFixture $parts.FullName 'StellaSora_JP' 'StellaSora' '2.3.0' -ManifestOnly
+        Set-Content -LiteralPath "$jp/.camp-stella-install" -NoNewline -Value '安装游戏'
+        Set-Content -LiteralPath "$jp/notes.txt" -NoNewline -Value 'keep'
+        Set-Content -LiteralPath "$run/stella-launcher-region" -NoNewline -Value 'jp'
+        $part = Join-Path $parts.FullName 'StellaSora.exe.0.part'
+        $null = New-Item -ItemType File -Path $part
+    }
+    @{ dark = !$Light } | ConvertTo-Json | Set-Content -LiteralPath "$run/stella-appearance.json" -Encoding utf8NoBOM
+    if ($Compact) {
+        @{ launcher = @{ x=64; y=64; width=856; height=550 } } | ConvertTo-Json | Set-Content -LiteralPath "$run/window-state.json" -Encoding utf8NoBOM
+    }
     $env:MYGO_DEV_BACKGROUND = '1'
     $env:MYGO_AUTOMATION = $socket
     $app = Start-Process -FilePath $exe -WorkingDirectory $run -PassThru -WindowStyle Hidden -RedirectStandardError "$run/stderr.log"
     $env:MYGO_AUTOMATION = $previousSocket
     $env:MYGO_DEV_BACKGROUND = $previousBackground
-    $env:SS_CAFE_UI_THEME = $previousTheme
     $deadline = [datetime]::UtcNow.AddSeconds(25)
     while (!(Test-Path -LiteralPath $socket)) {
         if ($app.HasExited -or [datetime]::UtcNow -gt $deadline) {
@@ -66,26 +101,101 @@ try {
     Invoke-MyGoUI wait key=settings --settle --timeout 2s | Out-Null
     Save-MyGoScreen launcher
     if ($Scenario) { & $Scenario }
+    elseif ($Installed -eq 'PausedJP') {
+        Invoke-MyGoUI wait --text '继续下载' --settle --timeout 3s | Out-Null
+        Invoke-MyGoButton key=settings
+        Invoke-MyGoButton key=uninstall
+        Invoke-MyGoUI wait --text '清除日服未完成的下载吗？' --settle --timeout 2s | Out-Null
+        Invoke-MyGoButton key=cancel-write
+        if (!(Test-Path -LiteralPath $part)) { throw 'Cancellation removed a partial download' }
+        Invoke-MyGoButton key=dismiss
+        Invoke-MyGoButton key=more
+        Save-MyGoScreen paused-menu
+        Invoke-MyGoButton key=more-uninstall
+        Invoke-MyGoUI wait --text '清除日服未完成的下载吗？' --settle --timeout 2s | Out-Null
+        Save-MyGoScreen paused-confirm
+        Invoke-MyGoButton key=confirm-write
+        Invoke-MyGoUI wait --text '已清除未完成的下载' --settle --timeout 4s | Out-Null
+        Invoke-MyGoUI wait --text '尚未安装游戏' --settle --timeout 2s | Out-Null
+        Save-MyGoScreen removed
+        if ((Test-Path -LiteralPath $parts.FullName) -or (Test-Path -LiteralPath "$jp/.camp-stella-install") -or
+            (Test-Path -LiteralPath "$run/stella-install-path-jp") -or (Get-Content -LiteralPath "$jp/notes.txt") -ne 'keep') {
+            throw 'Incorrect paused download cleanup'
+        }
+    }
     else {
+        Invoke-MyGoUI pointer move 420 25 --settle | Out-Null
+        Save-MyGoScreen title-hover
+        Invoke-MyGoUI pointer move 420 125 --settle | Out-Null
+        Save-MyGoScreen title-rest
+        if ($Installed -ne 'Empty') {
+            Test-MyGoPopup key=more more '打开游戏目录'
+        }
+        Invoke-MyGoButton key=downloads
+        Save-MyGoScreen downloads
+        Invoke-MyGoButton key=slot-jp
+        Save-MyGoScreen download-jp
+        Invoke-MyGoButton key=installed
+        Save-MyGoScreen installed
         Invoke-MyGoButton key=settings
         Save-MyGoScreen settings
+        Invoke-MyGoButton key=settings-home
+        Save-MyGoScreen preferences
+        if ($Installed -eq 'Pair') {
+            Invoke-MyGoButton 'key=日服'
+            Save-MyGoScreen preferences-jp
+            if (!(Select-String -LiteralPath "$run/preferences-jp.txt" -Quiet -Pattern '\[radio\] "日服".*checked')) {
+                throw 'Home region slider did not change selection'
+            }
+        }
         Invoke-MyGoButton key=diagnostics
         Save-MyGoScreen diagnostics
         Invoke-MyGoButton key=back
+        Invoke-MyGoUI wait key=show-news --settle --timeout 2s | Out-Null
+        Invoke-MyGoButton key=settings-about
+        Invoke-MyGoUI wait key=about-camp --settle --timeout 2s | Out-Null
+        Save-MyGoScreen about
+        Invoke-MyGoButton key=third-party-notices
+        Invoke-MyGoUI wait key=close-notices --settle --timeout 2s | Out-Null
+        Save-MyGoScreen notices
+        Invoke-MyGoUI key Escape --settle | Out-Null
+        Invoke-MyGoUI wait key=third-party-notices --settle --timeout 2s | Out-Null
         Invoke-MyGoButton key=dismiss
-        Invoke-MyGoButton key=jp
-        Save-MyGoScreen jp
-        Invoke-MyGoButton key=region-patch
-        Save-MyGoScreen localization
+        Invoke-MyGoUI wait key=installed --settle --timeout 2s | Out-Null
+        Invoke-MyGoButton key=catalogue
+        Save-MyGoScreen download-return
+        if (!(Select-String -LiteralPath "$run/download-return.txt" -Quiet -Pattern 'key=slot-jp selected')) {
+            throw 'Settings lost the selected package on return'
+        }
         Invoke-MyGoButton key=back
-        Invoke-MyGoButton key=cn
+        if ($Installed -eq 'Pair') {
+            Invoke-MyGoButton key=local-games
+            Save-MyGoScreen local-games
+            Invoke-MyGoButton key=local-jp
+            Save-MyGoScreen jp
+            Invoke-MyGoButton key=region-patch
+            Save-MyGoScreen localization
+            Invoke-MyGoButton key=back
+            Invoke-MyGoButton key=local-games
+            Invoke-MyGoButton key=local-cn
+        }
+        if ($Installed -ne 'Empty') {
+            Invoke-MyGoButton key=region-patch
+            Save-MyGoScreen patch
+            Test-MyGoPopup key=import-package import-package '从已解压目录导入'
+            Test-MyGoPopup key=maintenance maintenance '打开备份目录'
+            Invoke-MyGoButton key=back
+        }
         Invoke-MyGoButton key=tools
         Invoke-MyGoUI wait --text '卡池保底' --settle | Out-Null
         Save-MyGoScreen tracker
+        Test-MyGoPopup key=tracker-server servers '日服'
         Invoke-MyGoUI wheel 760 480 0 240 --settle | Out-Null
         Save-MyGoScreen tracker-scroll
         Invoke-MyGoButton 'key=nav-招募记录'
         Save-MyGoScreen records
+        Invoke-MyGoButton 'key=详细记录'
+        Save-MyGoScreen records-detail
         Invoke-MyGoButton 'key=nav-旅人角色'
         Save-MyGoScreen roster
         Invoke-MyGoButton 'key=nav-好感度'
@@ -107,7 +217,6 @@ try {
 } finally {
     $env:MYGO_AUTOMATION = $previousSocket
     $env:MYGO_DEV_BACKGROUND = $previousBackground
-    $env:SS_CAFE_UI_THEME = $previousTheme
     $env:CGO_ENABLED = $previousCGO
     if ($connected) {
         try { Invoke-MyGoUI close } catch { Write-Warning $_ }

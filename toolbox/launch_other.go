@@ -20,9 +20,10 @@ func LaunchedBySteam() bool {
 
 func WaitForPIDExit(int, time.Duration) bool { return true }
 
-func (profile regionProfile) gameRunning(string) bool       { return false }
-func (profile regionProfile) detectInstallations() []string { return nil }
-func (profile regionProfile) clearGameSettings() error      { return nil }
+func (profile regionProfile) gameRunning(string) bool            { return false }
+func (profile regionProfile) matchGameProcess(string, bool) bool { return false }
+func (profile regionProfile) detectInstallations() []string      { return nil }
+func (profile regionProfile) clearGameSettings() error           { return nil }
 
 func (profile regionProfile) launchGame(context.Context, string, []string) error {
 	return errors.New(profile.label + "启动器需要 Windows")

@@ -11,6 +11,8 @@
 
 先读 [.agents/skills/mygo-skills/SKILL.md](.agents/skills/mygo-skills/SKILL.md)。版本与两个 CLI 由 `go.mod` 统一锁定。只读取本次任务对应的内置指南。
 
+修改或评审 NoyaBox 原生界面时，按 [前端工作流](.agents/skills/working-on-frontend/SKILL.md) 选择相关的控件、页面导航或启动与下载清单。
+
 ```powershell
 go list -m github.com/egoist/mygo
 go tool mygo skills

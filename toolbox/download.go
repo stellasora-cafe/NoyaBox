@@ -219,11 +219,16 @@ func (r release) download(ctx context.Context, root *os.Root, f gameFile, rate *
 }
 
 const downloadsDir = ".camp-stella-downloads"
+const downloadManifest = downloadsDir + "/" + manifestName
+
+func (f gameFile) partialName() string {
+	return filepath.Join(downloadsDir, filepath.FromSlash(f.name())+"."+f.Hash+".part")
+}
 
 func downloadFile(ctx context.Context, root *os.Root, raw string, f gameFile, rate *downloadRate) (int64, error) {
 	var transferred int64
 	target := filepath.FromSlash(f.name())
-	name := filepath.Join(downloadsDir, target+"."+f.Hash+".part")
+	name := f.partialName()
 	if err := root.MkdirAll(filepath.Dir(name), 0755); err != nil {
 		return transferred, err
 	}
@@ -362,15 +367,19 @@ send:
 	if err := context.Cause(ctx); err != nil {
 		return stats, err
 	}
-	r.VC = validationCode(r.Name, r.Version, r.Basis)
-	for i, f := range r.Files {
-		r.Files[i].VC = validationCode(f.Path, f.Hash, strconv.FormatInt(f.Size, 10))
-	}
 	config := gameConfig{Tag: r.profile.tag, Name: r.profile.gameName, Version: r.Version, VC: validationCode(r.profile.tag, r.profile.gameName, r.Version)}
-	if err := writeMetadata(root, manifestName, r.manifest); err != nil {
+	if err := r.manifest.save(root, manifestName); err != nil {
 		return stats, err
 	}
 	return stats, writeMetadata(root, configName, config)
+}
+
+func (m manifest) save(root *os.Root, name string) error {
+	m.VC = validationCode(m.Name, m.Version, m.Basis)
+	for i, f := range m.Files {
+		m.Files[i].VC = validationCode(f.Path, f.Hash, strconv.FormatInt(f.Size, 10))
+	}
+	return writeMetadata(root, name, m)
 }
 
 func writeMetadata(root *os.Root, target string, data any) error {

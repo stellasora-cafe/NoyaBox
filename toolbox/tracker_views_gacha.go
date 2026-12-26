@@ -109,7 +109,7 @@ func (s *trackerController) overview() {
 
 			for _, v := range a.Activity {
 
-				ui.Column().Style(style.Padding(10, 14, 10, 14), style.Gap(3), style.Radius(10), style.Background(pal.sunken)).Children(func() {
+				ui.Column().Style(style.Padding(10, 14, 10, 14), style.Gap(3), style.Radius(rowRadius)).Material(smoothFill(pal.sunken)).Children(func() {
 					ui.Text(v.Name).Style(style.FontWeight(style.Bold), style.FontSize(14), style.SingleLine(true), style.Ellipsis("…"))
 					ui.Textf("%d 抽 · %d 五星", v.Pulls, v.FiveStars).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"))
 				})
@@ -130,7 +130,7 @@ func (s *trackerController) pityTile(v tracker.Category) {
 	}
 	color := pityColor(ratio)
 
-	ui.Column().Key("pity-"+v.Key+v.Name).Style(style.Padding(12, 14, 12, 14), style.Gap(8), style.Radius(12), style.Background(pal.sunken.Alpha(.75))).Children(func() {
+	ui.Column().Key("pity-"+v.Key+v.Name).Style(style.Padding(12, 14, 12, 14), style.Gap(8), style.Radius(cardRadius)).Material(smoothFill(pal.sunken.Alpha(.75))).Children(func() {
 		ui.Text(v.Name).Style(style.FontSize(13), style.FontWeight(style.Bold), style.SingleLine(true), style.Ellipsis("…"))
 		ui.Row().Style(style.Align(style.End), style.Gap(4)).Children(func() {
 			ui.Text(strconv.Itoa(v.Pity)).Style(style.FontSize(26), style.FontWeight(style.Bold), style.FontFeatures("tnum"), style.TextColor(color))
@@ -152,7 +152,7 @@ func (s *trackerController) recentFive(r tracker.RecentFive) {
 	t := ui.Untrack(c.Theme)
 	color := resultColor(r.Result)
 
-	ui.Row().Key("recent-"+r.Key+r.Name+strconv.FormatInt(r.Time, 10)).Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(12), style.Padding(6, 10, 6, 6), style.Radius(12), style.Background(paletteOf(t).sunken.Alpha(.6))).Children(func() {
+	ui.Row().Key("recent-"+r.Key+r.Name+strconv.FormatInt(r.Time, 10)).Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(12), style.Padding(6, 10, 6, 6), style.Radius(cardRadius)).Material(smoothFill(paletteOf(t).sunken.Alpha(.6))).Children(func() {
 		s.avatar(r.Kind, r.ItemID, r.Name, 48, color.Alpha(.75))
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 			ui.Text(r.Name).Style(style.FontSize(15), style.FontWeight(style.Bold), style.SingleLine(true), style.Ellipsis("…"))
@@ -241,7 +241,7 @@ func (s *trackerController) recordsView() {
 			}
 
 			selectedValue := ui.NewSignal(selected)
-			ui.Select(selectedValue, labels).Style(style.Width(156)).OnChange(func() {
+			s.p.selectBox(selectedValue, labels).Style(style.Width(156)).OnChange(func() {
 				defer s.p.publish()
 				selected = selectedValue.Peek()
 				for i, k := range labels {
@@ -254,17 +254,17 @@ func (s *trackerController) recordsView() {
 			})
 
 			queryValue := ui.NewSignal(q.Query)
-			ui.TextInput(queryValue).Placeholder("搜索旅人或卡池").Label("搜索旅人或卡池").Style(style.Width(210)).OnChange(func() { defer s.p.publish(); q.Query = queryValue.Peek(); reset() })
+			textInput(queryValue).Placeholder("搜索旅人或卡池").Label("搜索旅人或卡池").Style(style.Width(210)).OnChange(func() { defer s.p.publish(); q.Query = queryValue.Peek(); reset() })
 
 			fiveOnlyValue := ui.NewSignal(q.FiveOnly)
-			ui.Checkbox(fiveOnlyValue, "仅看五星").Disabled(func() bool { return s.p.signals.mode.Get() == 0 }).OnChange(func() { defer s.p.publish(); q.FiveOnly = fiveOnlyValue.Peek(); reset() })
+			checkBox(fiveOnlyValue, "仅看五星").Disabled(func() bool { return s.p.signals.mode.Get() == 0 }).OnChange(func() { defer s.p.publish(); q.FiveOnly = fiveOnlyValue.Peek(); reset() })
 
 			ascendingValue := ui.NewSignal(q.Ascending)
-			ui.Checkbox(ascendingValue, "时间升序").OnChange(func() { defer s.p.publish(); q.Ascending = ascendingValue.Peek(); reset() })
+			checkBox(ascendingValue, "时间升序").OnChange(func() { defer s.p.publish(); q.Ascending = ascendingValue.Peek(); reset() })
 			ui.Spacer()
 
 			modeValue := ui.NewSignal(s.mode)
-			ui.Segmented(modeValue, "卡池分组", "详细记录").OnChange(func() {
+			segments(modeValue, "卡池分组", "详细记录").Key("record-mode").Label("记录视图").OnChange(func() {
 				defer s.p.publish()
 				s.mode = modeValue.Peek()
 				q.Mode = []tracker.RecordsMode{tracker.RecordsFive, tracker.RecordsAll}[s.mode]
@@ -297,13 +297,13 @@ func (s *trackerController) recordsView() {
 		})
 		trackerRow(func() {
 			ui.Spacer()
-			ui.Button("上一页").Disabled(q.Page <= 1).OnClick(func() {
+			actionButton("上一页").Disabled(q.Page <= 1).OnClick(func() {
 				defer s.p.publish()
 				q.Page--
 				s.reload()
 			})
 			ui.Textf("第 %d / %d 页 · 共 %d 项", q.Page, pages, r.Total).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"))
-			ui.Button("下一页").Disabled(q.Page >= pages).OnClick(func() {
+			actionButton("下一页").Disabled(q.Page >= pages).OnClick(func() {
 				defer s.p.publish()
 				q.Page++
 				s.reload()
@@ -351,7 +351,7 @@ func (s *trackerController) poolCard(v tracker.Pool) {
 		ui.Box().Style(style.Width(style.Fill), style.Columns(style.Repeat(2, style.Fr(1))), style.Gap(8)).Children(func() {
 			for _, e := range v.Entries {
 				color := resultColor(e.Result)
-				ui.Row().Style(style.MinWidth(0), style.Align(style.Center), style.Gap(10), style.Padding(6, 10, 6, 6), style.Radius(12), style.Background(pal.sunken.Alpha(.7))).Children(func() {
+				ui.Row().Style(style.MinWidth(0), style.Align(style.Center), style.Gap(10), style.Padding(6, 10, 6, 6), style.Radius(cardRadius)).Material(smoothFill(pal.sunken.Alpha(.7))).Children(func() {
 					s.avatar(e.Kind, e.ItemID, e.Name, 40, color.Alpha(.7))
 					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(1)).Children(func() {
 						ui.Text(e.Name).Style(style.FontSize(14), style.FontWeight(style.Bold), style.SingleLine(true), style.Ellipsis("…"))
