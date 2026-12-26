@@ -7,7 +7,6 @@ import (
 	"reflect"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/stellasora-cafe/noyabox/jploc"
 	"github.com/stellasora-cafe/noyabox/tracker"
 )
 
@@ -25,12 +24,11 @@ type settingsState struct {
 	limit                                      int
 }
 type patchState struct {
-	region                                       launcherRegion
-	directory, pending, diagnostic, networkError string
-	locked, loading, probing                     bool
-	settings                                     locSettings
-	snapshot                                     locSnapshot
-	network                                      jploc.BestCFStatus
+	region                         launcherRegion
+	directory, pending, diagnostic string
+	locked, loading                bool
+	settings                       locSettings
+	snapshot                       locSnapshot
 }
 type newsState struct {
 	region  launcherRegion
@@ -46,11 +44,11 @@ type accountDialog struct {
 	confirm         bool
 }
 type engineState struct {
-	busy, probing                bool
-	pid                          int
-	status, folder, source, host string
-	processes                    []tracker.Process
-	app                          tracker.AppState
+	busy                   bool
+	pid                    int
+	status, folder, source string
+	processes              []tracker.Process
+	app                    tracker.AppState
 }
 type filters struct {
 	roster, affinity string
@@ -87,7 +85,7 @@ type viewSignals struct {
 	task                                               *ui.Signal[tracker.Task]
 	dialog                                             *ui.Signal[accountDialog]
 	filters                                            *ui.Signal[filters]
-	newsTab, mode, portraits, covers, network          *ui.Signal[int]
+	newsTab, mode, portraits, covers                   *ui.Signal[int]
 	records                                            *ui.Signal[tracker.RecordsQueryResult]
 	home                                               *ui.Signal[tracker.HomeSummary]
 	roster                                             *ui.Signal[tracker.RosterData]
@@ -111,7 +109,7 @@ func bindSnapshot[T any](field **ui.Signal[T], value T) {
 }
 
 func (p *panel) bindView() {
-	v := &viewSignals{portraits: ui.NewSignal(0), covers: ui.NewSignal(0), network: ui.NewSignal(0)}
+	v := &viewSignals{portraits: ui.NewSignal(0), covers: ui.NewSignal(0)}
 	p.signals = v
 	p.publish()
 	p.watchFeedback(v)
@@ -160,7 +158,7 @@ func (p *panel) publish() {
 		bind(&v.diagnostic, p.diagnosticText())
 	}
 	if p.locPage {
-		bindSnapshot(&v.patch, patchState{p.region, p.directory, p.pending, p.locDiagnostic, p.locBestCFErr, !p.canSwitchRegion(), p.locLoading, p.locBestCFLoading, p.patchSettingsFor(p.region), p.locStatus, p.locBestCF})
+		bindSnapshot(&v.patch, patchState{p.region, p.directory, p.pending, p.locDiagnostic, !p.canSwitchRegion(), p.locLoading, p.patchSettingsFor(p.region), p.locStatus})
 	}
 	bind(&v.tools, p.tools)
 	bind(&v.diagnostics, p.diagnostics)
@@ -176,7 +174,7 @@ func (p *panel) publish() {
 	bind(&v.log, s.logOpen)
 	bind(&v.dialog, accountDialog{s.modal, s.account, s.confirm})
 	bindSnapshot(&v.task, s.task)
-	bindSnapshot(&v.engine, engineState{s.busy, s.probingBestCF, s.pid, s.status, s.folder, s.source, s.bestCFHost, s.processes, s.app})
+	bindSnapshot(&v.engine, engineState{s.busy, s.pid, s.status, s.folder, s.source, s.processes, s.app})
 	bind(&v.filters, filters{s.rosterSearch, s.affinitySearch, s.favorites, s.character})
 	bind(&v.mode, s.mode)
 	bindSnapshot(&v.records, s.records)

@@ -26,11 +26,16 @@ type RemoteClient struct {
 	Profile    *Profile
 	BaseURL    string
 	HTTPClient *http.Client
-	UseBestCF  bool
-	BestCF     *BestCFSelector
 	Workers    int
 	RateLimit  func(context.Context, int) error
 	Progress   func(ProgressEvent)
+}
+
+func (c RemoteClient) withProfile(profile Profile) RemoteClient {
+	if c.Profile == nil {
+		c.Profile = &profile
+	}
+	return c
 }
 
 func (c RemoteClient) releaseBaseURL() string {
@@ -59,9 +64,6 @@ func (c RemoteClient) client(timeout time.Duration) *http.Client {
 	client := http.Client{Timeout: timeout}
 	if c.HTTPClient != nil {
 		client = *c.HTTPClient
-	}
-	if c.UseBestCF {
-		client = *NewPreferredHTTPClient(&client, BestCFHost(c.releaseBaseURL()), c.BestCF)
 	}
 	previous := client.CheckRedirect
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {

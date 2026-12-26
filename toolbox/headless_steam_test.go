@@ -131,7 +131,7 @@ func TestHeadlessSteamLaunchHappyPath(t *testing.T) {
 			t.Fatal("officialManifest should not be called in local check mode")
 			return manifest{}, nil
 		},
-		newManager: func(string, launcherRegion, locSettings, *jploc.BestCFSelector) headlessPatchManager {
+		newManager: func(string, launcherRegion, locSettings) headlessPatchManager {
 			return mgr
 		},
 		launchAndWait: func(_ context.Context, profile regionProfile, dir string, params []string) (bool, error) {
@@ -194,7 +194,7 @@ func TestHeadlessSteamLaunchExcludesManagedLocalizedAssets(t *testing.T) {
 		latestGame: func(context.Context, regionProfile) (gameVersion, error) {
 			return gameVersion{Version: "2.0.0"}, nil
 		},
-		newManager: func(string, launcherRegion, locSettings, *jploc.BestCFSelector) headlessPatchManager {
+		newManager: func(string, launcherRegion, locSettings) headlessPatchManager {
 			return mgr
 		},
 		launchAndWait: func(_ context.Context, profile regionProfile, _ string, _ []string) (bool, error) {
@@ -231,7 +231,7 @@ func TestHeadlessSteamLaunchOfflineLatestGameAllowed(t *testing.T) {
 		latestGame: func(context.Context, regionProfile) (gameVersion, error) {
 			return gameVersion{}, errors.New("offline")
 		},
-		newManager: func(string, launcherRegion, locSettings, *jploc.BestCFSelector) headlessPatchManager {
+		newManager: func(string, launcherRegion, locSettings) headlessPatchManager {
 			return &fakeHeadlessPatchManager{decision: &jploc.ProtectedLaunchDecision{AllowLaunch: true}}
 		},
 		launchAndWait: func(_ context.Context, _ regionProfile, _ string, params []string) (bool, error) {
@@ -276,7 +276,7 @@ func TestHeadlessSteamLaunchRemoteAndExecutableCheckModes(t *testing.T) {
 				}
 				return m, nil
 			},
-			newManager: func(string, launcherRegion, locSettings, *jploc.BestCFSelector) headlessPatchManager {
+			newManager: func(string, launcherRegion, locSettings) headlessPatchManager {
 				return &fakeHeadlessPatchManager{decision: &jploc.ProtectedLaunchDecision{AllowLaunch: true}}
 			},
 			launchAndWait: func(context.Context, regionProfile, string, []string) (bool, error) {
@@ -315,7 +315,7 @@ func TestHeadlessSteamLaunchRemoteAndExecutableCheckModes(t *testing.T) {
 			latestGame: func(context.Context, regionProfile) (gameVersion, error) {
 				return gameVersion{Version: "2.0.0"}, nil
 			},
-			newManager: func(string, launcherRegion, locSettings, *jploc.BestCFSelector) headlessPatchManager {
+			newManager: func(string, launcherRegion, locSettings) headlessPatchManager {
 				return &fakeHeadlessPatchManager{decision: &jploc.ProtectedLaunchDecision{AllowLaunch: true}}
 			},
 			launchAndWait: func(context.Context, regionProfile, string, []string) (bool, error) {
@@ -370,7 +370,7 @@ func TestHeadlessSteamLaunchAdditionalRegions(t *testing.T) {
 					}
 					return local, nil
 				},
-				newManager: func(_ string, region launcherRegion, _ locSettings, _ *jploc.BestCFSelector) headlessPatchManager {
+				newManager: func(_ string, region launcherRegion, _ locSettings) headlessPatchManager {
 					if r != regionBili || region != r {
 						t.Fatalf("unexpected patch manager for %s", region)
 					}
@@ -519,7 +519,7 @@ func TestHeadlessSteamLaunchFallbackCases(t *testing.T) {
 					latestGame: func(context.Context, regionProfile) (gameVersion, error) {
 						return gameVersion{Version: "2.0.0"}, nil
 					},
-					newManager: func(string, launcherRegion, locSettings, *jploc.BestCFSelector) headlessPatchManager {
+					newManager: func(string, launcherRegion, locSettings) headlessPatchManager {
 						return &fakeHeadlessPatchManager{
 							decision: &jploc.ProtectedLaunchDecision{
 								AllowLaunch:       false,
@@ -546,7 +546,7 @@ func TestHeadlessSteamLaunchFallbackCases(t *testing.T) {
 					latestGame: func(context.Context, regionProfile) (gameVersion, error) {
 						return gameVersion{Version: "2.0.0"}, nil
 					},
-					newManager: func(string, launcherRegion, locSettings, *jploc.BestCFSelector) headlessPatchManager {
+					newManager: func(string, launcherRegion, locSettings) headlessPatchManager {
 						return &fakeHeadlessPatchManager{
 							decision: &jploc.ProtectedLaunchDecision{
 								AllowLaunch: false,
@@ -575,7 +575,7 @@ func TestHeadlessSteamLaunchFallbackCases(t *testing.T) {
 					latestGame: func(context.Context, regionProfile) (gameVersion, error) {
 						return gameVersion{Version: "2.0.0"}, nil
 					},
-					newManager: func(string, launcherRegion, locSettings, *jploc.BestCFSelector) headlessPatchManager {
+					newManager: func(string, launcherRegion, locSettings) headlessPatchManager {
 						return &fakeHeadlessPatchManager{decision: &jploc.ProtectedLaunchDecision{AllowLaunch: true}}
 					},
 				}
@@ -597,7 +597,7 @@ func TestHeadlessSteamLaunchFallbackCases(t *testing.T) {
 					latestGame: func(context.Context, regionProfile) (gameVersion, error) {
 						return gameVersion{Version: "2.0.0"}, nil
 					},
-					newManager: func(string, launcherRegion, locSettings, *jploc.BestCFSelector) headlessPatchManager {
+					newManager: func(string, launcherRegion, locSettings) headlessPatchManager {
 						return &fakeHeadlessPatchManager{decision: &jploc.ProtectedLaunchDecision{AllowLaunch: true}}
 					},
 				}
@@ -621,7 +621,7 @@ func TestHeadlessSteamLaunchFallbackCases(t *testing.T) {
 					officialManifest: func(context.Context, regionProfile, string, string) (manifest, error) {
 						return manifest{}, errors.New("cdn unreachable")
 					},
-					newManager: func(string, launcherRegion, locSettings, *jploc.BestCFSelector) headlessPatchManager {
+					newManager: func(string, launcherRegion, locSettings) headlessPatchManager {
 						return &fakeHeadlessPatchManager{decision: &jploc.ProtectedLaunchDecision{AllowLaunch: true}}
 					},
 				}
@@ -671,7 +671,7 @@ func TestHeadlessSteamLaunchSpawnErrorFallsBack(t *testing.T) {
 		latestGame: func(context.Context, regionProfile) (gameVersion, error) {
 			return gameVersion{Version: "2.0.0"}, nil
 		},
-		newManager: func(string, launcherRegion, locSettings, *jploc.BestCFSelector) headlessPatchManager {
+		newManager: func(string, launcherRegion, locSettings) headlessPatchManager {
 			return &fakeHeadlessPatchManager{decision: &jploc.ProtectedLaunchDecision{AllowLaunch: true}}
 		},
 		launchAndWait: func(context.Context, regionProfile, string, []string) (bool, error) {

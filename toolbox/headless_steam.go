@@ -26,7 +26,7 @@ type headlessLaunchDeps struct {
 	gameRunning      func(profile regionProfile, dir string) bool
 	latestGame       func(ctx context.Context, profile regionProfile) (gameVersion, error)
 	officialManifest func(ctx context.Context, profile regionProfile, version, basis string) (manifest, error)
-	newManager       func(dataDir string, region launcherRegion, settings locSettings, selector *jploc.BestCFSelector) headlessPatchManager
+	newManager       func(dataDir string, region launcherRegion, settings locSettings) headlessPatchManager
 	launchAndWait    func(ctx context.Context, profile regionProfile, dir string, params []string) (bool, error)
 }
 
@@ -43,8 +43,8 @@ func defaultHeadlessLaunchDeps() headlessLaunchDeps {
 			m, _, err := profile.officialManifest(ctx, version, basis)
 			return m, err
 		},
-		newManager: func(dataDir string, region launcherRegion, settings locSettings, selector *jploc.BestCFSelector) headlessPatchManager {
-			return newPatchManager(dataDir, region, settings, selector)
+		newManager: func(dataDir string, region launcherRegion, settings locSettings) headlessPatchManager {
+			return newPatchManager(dataDir, region, settings)
 		},
 		launchAndWait: func(ctx context.Context, profile regionProfile, dir string, params []string) (bool, error) {
 			return profile.launchGameAndWait(ctx, dir, params)
@@ -117,8 +117,7 @@ func tryHeadlessSteamLaunch(ctx context.Context, dataDir, region string, protect
 	var inspect func(string) (jploc.InstallStatus, error)
 	if profile.id.supportsPatch() {
 		settings := loadPatchSettings(dataDir, profile.id)
-		cloud := newCloudNetwork(dataDir)
-		manager := deps.newManager(dataDir, profile.id, settings, cloud.selector)
+		manager := deps.newManager(dataDir, profile.id, settings)
 		if _, err := protectLocLaunch(ctx, manager, profile.id, protected || settings.JPLocProtectedLaunch, directory); err != nil {
 			return false
 		}

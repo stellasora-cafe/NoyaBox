@@ -67,7 +67,6 @@ func OpenLauncherWithAlerts(parent context.Context, dataDirectory string, theme 
 	ctx, cancel := context.WithCancel(parent)
 	p := &panel{parent: ctx, dataDirectory: dataDirectory, theme: theme, animateUI: true}
 	p.appearance = readAppearance(dataDirectory)
-	p.cloud = newCloudNetwork(dataDirectory)
 	p.locSettings = loadPatchSettings(dataDirectory, regionJP)
 	p.cnLocSettings = loadPatchSettings(dataDirectory, regionCN)
 	p.tracker = newTracker(p, dataDirectory)
@@ -249,8 +248,6 @@ func (p *panel) selectRegion(region launcherRegion) bool {
 	} else {
 		p.stopLocRefresh()
 	}
-	p.locBestCF = jploc.BestCFStatus{}
-	p.locBestCFErr = ""
 	if p.cancelRegion != nil {
 		p.cancelRegion()
 	}
@@ -472,17 +469,12 @@ type panel struct {
 	appearance                          launcherAppearance
 	running                             gamePaths
 	signals                             *viewSignals
-	cloud                               *cloudNetwork
 	launchDecision                      *launchDecision
 	locSettings                         locSettings
 	cnLocSettings                       locSettings
 	biliLocSettings                     locSettings
 	locPage                             bool
 	locStatus                           locSnapshot
-	locBestCF                           jploc.BestCFStatus
-	locBestCFErr                        string
-	locBestCFLoading                    bool
-	cancelBestCFRefresh                 context.CancelFunc
 	locDiagnosticRegion                 launcherRegion
 	locDiagnostic, locDiagnosticDir     string
 	cancelLocRefresh                    context.CancelFunc
@@ -783,7 +775,7 @@ func (p *panel) runAt(action, source, directory string) {
 				}
 			})
 		}
-		message, err := profile.runGameAction(ctx, params, directory, workerAction, checkMode, mode, p.dataDirectory, rate, progress, settings, source, p.cloud.selector)
+		message, err := profile.runGameAction(ctx, params, directory, workerAction, checkMode, mode, p.dataDirectory, rate, progress, settings, source)
 		if err == nil && action == uninstallGame {
 			if err := os.Remove(p.settings); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				message += "清除已保存的安装路径失败。"
@@ -868,7 +860,7 @@ const launchUpdateAction = "启动游戏以更新资源"
 const remoteCheck = "remote"
 const executableCheck = "executable"
 
-func (profile regionProfile) runGameAction(ctx context.Context, params []string, directory, action, checkMode, mode, dataDir string, rate *downloadRate, progress func(string, int, int), settings locSettings, source string, selector *jploc.BestCFSelector) (message string, resultErr error) {
+func (profile regionProfile) runGameAction(ctx context.Context, params []string, directory, action, checkMode, mode, dataDir string, rate *downloadRate, progress func(string, int, int), settings locSettings, source string) (message string, resultErr error) {
 	if !filepath.IsAbs(directory) {
 		return "", errors.New("请先选择安装目录")
 	}
@@ -901,7 +893,7 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 	meta := patchMetaFor(profile.id)
 	var manager *jploc.Manager
 	if profile.id.supportsPatch() {
-		manager = newPatchManager(dataDir, profile.id, settings, selector)
+		manager = newPatchManager(dataDir, profile.id, settings)
 	}
 	if isLocAction(action) {
 		if _, err := root.Stat(pendingName); !errors.Is(err, fs.ErrNotExist) {

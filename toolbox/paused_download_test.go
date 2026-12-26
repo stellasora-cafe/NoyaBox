@@ -89,7 +89,7 @@ func TestPausedInstall(t *testing.T) {
 			})}
 			data := t.TempDir()
 			run := func(action string) (string, error) {
-				return profile.runGameAction(t.Context(), nil, root.Name(), action, "", "", data, &downloadRate{}, func(string, int, int) {}, loadLocSettings(data), "", nil)
+				return profile.runGameAction(t.Context(), nil, root.Name(), action, "", "", data, &downloadRate{}, func(string, int, int) {}, loadLocSettings(data), "")
 			}
 			if _, err := run(installGame); !errors.Is(err, context.Canceled) {
 				t.Fatalf("pause: %v", err)

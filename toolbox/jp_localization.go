@@ -84,14 +84,7 @@ type locSettings struct {
 	JPLocEnabledModules  []string
 	JPLocProtectedLaunch bool
 	JPLocBaseURL         string
-	JPLocBestCF          *bool `json:",omitempty"`
 }
-
-func (s locSettings) bestCFEnabled() bool {
-	return s.JPLocBestCF == nil || *s.JPLocBestCF
-}
-
-func boolPtr(v bool) *bool { return &v }
 
 func defaultPatchSettings(region launcherRegion) locSettings {
 	if !region.supportsPatch() {
@@ -101,7 +94,6 @@ func defaultPatchSettings(region launcherRegion) locSettings {
 	defaults := locSettings{
 		JPLocProtectedLaunch: true,
 		JPLocBaseURL:         meta.profile.DefaultBaseURL,
-		JPLocBestCF:          boolPtr(true),
 	}
 	for _, m := range meta.profile.Modules {
 		defaults.JPLocEnabledModules = append(defaults.JPLocEnabledModules, m.ID)
@@ -171,16 +163,14 @@ func launcherPatchBackupDir(dataDir string, region launcherRegion) string {
 	return filepath.Join(dataDir, meta.profile.Namespace, "backups")
 }
 
-func newPatchManager(dir string, region launcherRegion, s locSettings, selector *jploc.BestCFSelector) *jploc.Manager {
+func newPatchManager(dir string, region launcherRegion, s locSettings) *jploc.Manager {
 	meta := patchMetaFor(region)
-	m := jploc.NewManagerWithBestCF(dir, meta.profile, selector)
+	m := jploc.NewManagerWithProfile(dir, meta.profile)
 	m.BackupDir = launcherPatchBackupDir(dir, region)
 	if s.JPLocBaseURL != "" {
 		m.RemoteClient.BaseURL = s.JPLocBaseURL
 		m.ProbeClient.CloudURL = s.JPLocBaseURL
 	}
-	m.RemoteClient.UseBestCF = s.bestCFEnabled()
-	m.ProbeClient.UseBestCF = s.bestCFEnabled()
 	return m
 }
 
@@ -401,8 +391,6 @@ func runLocAction(ctx context.Context, m *jploc.Manager, region launcherRegion, 
 	var source jploc.Source = jploc.RemoteClient{
 		BaseURL:   s.JPLocBaseURL,
 		Profile:   &profile,
-		UseBestCF: s.bestCFEnabled(),
-		BestCF:    m.RemoteClient.BestCF,
 		RateLimit: rate.wait,
 		Progress:  func(e jploc.ProgressEvent) { progress("正在同步"+meta.noun+"资源", e.Current, e.Total) },
 	}

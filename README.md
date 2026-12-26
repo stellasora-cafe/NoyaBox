@@ -62,7 +62,7 @@ go build -tags devbuild -trimpath -ldflags='-s -w -H=windowsgui -linkmode=intern
 
 「账号与设置 → 服务器与偏好 → 同步资源」默认从 `https://assets-nova-cn.stellasora.cafe/tracker` 更新所选区服的 `<区服>/catalog.json`、`<区服>/banners.json`，并从 `assets/travelers/` 和 `assets/discs/` 补齐本地缺少的头像。离线时沿用已缓存和内嵌资源。可用环境变量 `SS_CAFE_TRACKER_DATA_URL` 或招募档案目录中 `server.json` 的 `data_url` 指定静态目录，设为 `off` 可关闭资源联网同步。
 
-同一卡片可开关 Cloudflare 优选 IP、查看当前节点、切换节点和重新测速。工具箱检查更新时先读取同域的 `/toolbox/latest.json`（例如 `{"tag_name":"v1.2.3"}`），镜像不可用时回退 GitHub Releases。当前发布源仍用 `stellasora-cafe/ss-cafe-tool`。镜像与档案同步共用优选开关，汉化与反和谐下载保留各自的开关。
+档案同步、补丁下载和工具箱更新均直接访问各自的资源域名，由 CDN 选择节点。工具箱检查更新时先读取 `https://assets-nova-cn.stellasora.cafe/toolbox/latest.json`（例如 `{"tag_name":"v1.2.3"}`），镜像不可用时回退 GitHub Releases。当前发布源仍用 `stellasora-cafe/ss-cafe-tool`。
 
 ## 代码和许可
 

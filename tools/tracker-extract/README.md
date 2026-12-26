@@ -36,7 +36,7 @@ tracker/assets/{travelers,discs,emblems}/<id>.png
 toolbox/latest.json
 ```
 
-配置好 rclone 的 R2 remote 后，可用 `rclone copy ./build/tracker-publish r2:<桶名>/tracker` 上传整份资源。可选的 `toolbox/latest.json` 随工具箱发版单独上传，内容示例为 `{"tag_name":"v1.2.3"}`。向外提供 HTTPS 读取，并让 Worker 在同域 `/v1/bestcf` 返回优选 IP 候选列表。工具箱优先采纳该列表，同时保留其他候选来源。`tracker.stellasora.cafe` 也支持优选 IP，可将资源地址指向该域实际部署的目录。
+配置好 rclone 的 R2 remote 后，可用 `rclone copy ./build/tracker-publish r2:<桶名>/tracker` 上传整份资源。可选的 `toolbox/latest.json` 随工具箱发版单独上传，内容示例为 `{"tag_name":"v1.2.3"}`。资源目录需支持 HTTPS 访问。工具箱直接使用配置的资源域名，使用 `tracker.stellasora.cafe` 时请将资源地址指向该域实际部署的目录。
 
 ## 导出规则
 

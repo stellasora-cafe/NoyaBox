@@ -216,7 +216,7 @@ func TestStandardClientMetadataAndMaintenance(t *testing.T) {
 					t.Fatalf("incompatible Taiwan config: %s %v", data, err)
 				}
 			}
-			msg, err := profile.runGameAction(t.Context(), nil, dir, verifyGame, "", "", t.TempDir(), nil, func(string, int, int) {}, locSettings{}, "", nil)
+			msg, err := profile.runGameAction(t.Context(), nil, dir, verifyGame, "", "", t.TempDir(), nil, func(string, int, int) {}, locSettings{}, "")
 			if err != nil || !strings.Contains(msg, "CRC64") {
 				t.Fatalf("ordinary client verification: %s %v", msg, err)
 			}

@@ -96,10 +96,8 @@ func TestCNCloudDefaultAndOfflineLaunch(t *testing.T) {
 	profile := CNUncensorProfile()
 	cn := NewManagerWithProfile(t.TempDir(), profile)
 	if profile.DefaultBaseURL != DefaultCNBaseURL || cn.RemoteClient.BaseURL != DefaultCNBaseURL ||
-		cn.ProbeClient.CloudURL != DefaultCNBaseURL || !cn.HasRemoteURL() ||
-		!cn.RemoteClient.UseBestCF || !cn.ProbeClient.UseBestCF ||
-		cn.RemoteClient.BestCF != cn.ProbeClient.BestCF {
-		t.Fatal("CN manager did not enable its default cloud release and shared preferred IP selector")
+		cn.ProbeClient.CloudURL != DefaultCNBaseURL || !cn.HasRemoteURL() {
+		t.Fatal("CN manager did not use its default cloud release")
 	}
 	cn.RemoteClient.BaseURL = ""
 	resolved, err := cn.RemoteClient.resolve("/v1/latest.json")
@@ -107,9 +105,8 @@ func TestCNCloudDefaultAndOfflineLaunch(t *testing.T) {
 	if resolved != DefaultCNBaseURL+"/v1/latest.json" {
 		t.Fatalf("unexpected CN release URL %s", resolved)
 	}
-	transport, ok := cn.RemoteClient.client(0).Transport.(*bestCFTransport)
-	if !ok || transport.host != bestCFCNAssets {
-		t.Fatalf("unexpected CN preferred transport %v", transport)
+	if transport := cn.RemoteClient.client(0).Transport; transport != nil && transport != http.DefaultTransport {
+		t.Fatalf("expected default HTTP transport, got %T", transport)
 	}
 
 	unavailable := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,7 +14,6 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/stellasora-cafe/noyabox/jploc"
 	"github.com/stellasora-cafe/noyabox/tracker"
 )
 
@@ -35,8 +33,6 @@ type trackerController struct {
 	client                               *tracker.Client
 	closing, busy, ready, logOpen        bool
 	status                               string
-	bestCFHost                           string
-	probingBestCF                        bool
 	task                                 tracker.Task
 	app                                  tracker.AppState
 	home                                 tracker.HomeSummary
@@ -77,7 +73,6 @@ func newTracker(p *panel, directory string) *trackerController {
 		})
 	})
 	s.portraits = cache
-	s.bestCFHost = jploc.BestCFHost(tracker.ResolveDataURL(s.output, ""))
 	return s
 }
 
@@ -113,7 +108,7 @@ func (s *trackerController) start() {
 	}
 	ctx, cancel := context.WithCancel(s.p.parent)
 	session := &trackerSession{Context: ctx, cancel: cancel, done: make(chan struct{})}
-	s.session, s.client, s.ready, s.busy, s.probingBestCF = session, nil, false, true, false
+	s.session, s.client, s.ready, s.busy = session, nil, false, true
 	s.images = make(map[string]ui.ImageSource)
 	s.task = tracker.Task{}
 	s.status = "正在启动招募档案引擎…"
@@ -125,7 +120,7 @@ func (s *trackerController) start() {
 		if ctx.Err() != nil {
 			return
 		}
-		options := tracker.Options{OutputDir: s.output, DataHTTPClient: &http.Client{Transport: s.p.cloud}}
+		options := tracker.Options{OutputDir: s.output}
 		client, err := tracker.Start(ctx, options, func(e tracker.Event) { s.event(session, e) })
 		if client != nil {
 			defer client.Close(context.Background())
@@ -255,7 +250,6 @@ func activeUID(app tracker.AppState) string {
 }
 
 func (s *trackerController) applyApp(a tracker.AppState) {
-	s.bestCFHost = jploc.BestCFHost(tracker.ResolveDataURL(s.output, ""))
 	if !s.ready || s.app.ActiveAccount != a.ActiveAccount || activeUID(s.app) != activeUID(a) {
 		s.roster = tracker.RosterData{}
 		s.affinity = tracker.AffinityData{}

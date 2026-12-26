@@ -314,12 +314,12 @@ func (m *Manager) apply(ctx context.Context, req ApplyRequest, fresh bool) (*App
 		}
 		req.Source = source.withProfile(m.effectiveProfile())
 	case RemoteClient:
-		req.Source = m.withBestCF(source)
+		req.Source = source.withProfile(m.effectiveProfile())
 	case *RemoteClient:
 		if source == nil {
 			return nil, errors.New("请选择补丁来源")
 		}
-		req.Source = m.withBestCF(*source)
+		req.Source = source.withProfile(m.effectiveProfile())
 	}
 	rel, e := req.Source.Load(ctx)
 	if e != nil {

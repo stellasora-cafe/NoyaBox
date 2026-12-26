@@ -36,27 +36,29 @@ func TestLocSettingsPersistence(t *testing.T) {
 	if got.JPLocProtectedLaunch || len(got.JPLocEnabledModules) != 0 || got.JPLocBaseURL != s.JPLocBaseURL {
 		t.Fatal(got)
 	}
-	s.JPLocBaseURL = "https://loc.stellasora.cafe"
-	s.JPLocBestCF = boolPtr(false)
-	if err := s.save(dir); err != nil {
+	legacy := `{"JPLocBaseURL":"https://loc.stellasora.cafe","JPLocBestCF":true,"JPLocProtectedLaunch":false,"JPLocEnabledModules":["ui_art"]}`
+	path := filepath.Join(dir, locConfigName)
+	if err := os.WriteFile(path, []byte(legacy), 0600); err != nil {
 		t.Fatal(err)
 	}
 	migrated := loadLocSettings(dir)
-	if migrated.JPLocBaseURL != jploc.DefaultBaseURL || migrated.bestCFEnabled() {
-		t.Fatalf("migration/bestCF failed: %+v", migrated)
+	if migrated.JPLocBaseURL != jploc.DefaultBaseURL || migrated.JPLocProtectedLaunch || !slices.Equal(migrated.JPLocEnabledModules, []string{"ui_art"}) {
+		t.Fatalf("unexpected migrated settings: %+v", migrated)
 	}
-	s.JPLocBaseURL = ""
-	s.JPLocBestCF = nil
-	if err := s.save(dir); err != nil {
+	migrated.JPLocBaseURL = ""
+	if err := migrated.save(dir); err != nil {
 		t.Fatal(err)
 	}
+	if data, err := os.ReadFile(path); err != nil || strings.Contains(string(data), "JPLocBestCF") {
+		t.Fatalf("unexpected saved settings: %s, %v", data, err)
+	}
 	restored := loadLocSettings(dir)
-	if restored.JPLocBaseURL != jploc.DefaultBaseURL || !restored.bestCFEnabled() {
+	if restored.JPLocBaseURL != jploc.DefaultBaseURL {
 		t.Fatal("missing fallback")
 	}
 
 	cn := loadPatchSettings(dir, regionCN)
-	if !cn.JPLocProtectedLaunch || cn.JPLocBaseURL != jploc.DefaultCNBaseURL || !cn.bestCFEnabled() || len(cn.JPLocEnabledModules) != 6 {
+	if !cn.JPLocProtectedLaunch || cn.JPLocBaseURL != jploc.DefaultCNBaseURL || len(cn.JPLocEnabledModules) != 6 {
 		t.Fatalf("unexpected CN defaults: %+v", cn)
 	}
 	cn.JPLocEnabledModules = []string{"disc", "live2d"}
@@ -309,6 +311,9 @@ func TestLocViewPersistsCheckboxChanges(t *testing.T) {
 	dir := t.TempDir()
 	p := &panel{region: regionJP, locPage: true, tools: true, dataDirectory: dir, locSettings: loadLocSettings(dir), window: &mygo.Window{}, theme: func(bool) *ui.Theme { return ui.LightTheme() }}
 	view := ui.NewTester(p.view, launcherWidth, launcherHeight)
+	if !view.HasText("启动守护") || view.HasText("重新测速") || view.HasText("切换节点") {
+		t.Fatalf("unexpected launch settings: %v", view.Texts())
+	}
 	for _, label := range []string{"核心文本与剧情字幕", "启动日服前自动检测热更新（推荐）"} {
 		if err := view.Click(label); err != nil {
 			t.Fatal(err)
@@ -318,6 +323,7 @@ func TestLocViewPersistsCheckboxChanges(t *testing.T) {
 	if slices.Contains(s.JPLocEnabledModules, "core_text") || s.JPLocProtectedLaunch {
 		t.Fatal(s)
 	}
+	checkBindings(t, view)
 }
 
 func TestCNUncensorViewPersistsCheckboxChanges(t *testing.T) {
@@ -380,7 +386,7 @@ func TestBiliPatchImportAndRestore(t *testing.T) {
 	steamFixtureFile(t, filepath.Join(pkg, "manifest.json"), manifest)
 	steamFixtureFile(t, filepath.Join(pkg, "payload", path), patched)
 	settings := defaultPatchSettings(regionBili)
-	manager := newPatchManager(data, regionBili, settings, nil)
+	manager := newPatchManager(data, regionBili, settings)
 	manager.BackupDir = t.TempDir()
 	run := func(action string, want []byte) {
 		t.Helper()
@@ -414,7 +420,7 @@ func TestVerifyLeavesCNUncensorResourceInPlace(t *testing.T) {
 	}
 	steamFixtureFile(t, filepath.Join(data, "cnuncensor/cache/releases/test/manifest.json"), b)
 	steamFixtureFile(t, filepath.Join(dir, cnProfile.executable), nil)
-	msg, err := cnProfile.runGameAction(t.Context(), nil, dir, verifyGame, "", "", data, &downloadRate{}, func(string, int, int) {}, loadPatchSettings(data, regionCN), "", nil)
+	msg, err := cnProfile.runGameAction(t.Context(), nil, dir, verifyGame, "", "", data, &downloadRate{}, func(string, int, int) {}, loadPatchSettings(data, regionCN), "")
 	if err != nil || !strings.Contains(msg, "官方原件 1 个，已反和谐 1 个，缺失或异常 0 个") {
 		t.Fatal(msg, err)
 	}
@@ -442,7 +448,7 @@ func TestVerifyLeavesLocalizedResourceInPlace(t *testing.T) {
 	}
 	steamFixtureFile(t, filepath.Join(data, "jploc/cache/releases/test/manifest.json"), b)
 	verify := func() (string, error) {
-		return jpProfile.runGameAction(t.Context(), nil, dir, verifyGame, "", "", data, &downloadRate{}, func(string, int, int) {}, loadLocSettings(data), "", nil)
+		return jpProfile.runGameAction(t.Context(), nil, dir, verifyGame, "", "", data, &downloadRate{}, func(string, int, int) {}, loadLocSettings(data), "")
 	}
 	_, err = verify()
 	if err == nil || !strings.Contains(err.Error(), "已汉化 1 个，缺失或异常 1 个") {
@@ -467,7 +473,7 @@ func TestFailedJPUninstallPreservesActiveState(t *testing.T) {
 	}
 	statePath := filepath.Join(data, "jploc", "state.json")
 	steamFixtureFile(t, statePath, raw)
-	_, err = jpProfile.runGameAction(t.Context(), nil, dir, uninstallGame, "", "", data, &downloadRate{}, func(string, int, int) {}, loadLocSettings(data), "", nil)
+	_, err = jpProfile.runGameAction(t.Context(), nil, dir, uninstallGame, "", "", data, &downloadRate{}, func(string, int, int) {}, loadLocSettings(data), "")
 	if err == nil {
 		t.Fatal("uninstall accepted missing official manifest")
 	}

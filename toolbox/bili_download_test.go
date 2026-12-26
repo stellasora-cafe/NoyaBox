@@ -67,7 +67,7 @@ func TestBiliStandaloneMaintenance(t *testing.T) {
 	dataDir := t.TempDir()
 	run := func(action string) {
 		t.Helper()
-		if _, err := biliProfile.runGameAction(t.Context(), nil, dir, action, "", "", dataDir, &downloadRate{}, progress, locSettings{JPLocBaseURL: "http://127.0.0.1:0"}, "", nil); err != nil {
+		if _, err := biliProfile.runGameAction(t.Context(), nil, dir, action, "", "", dataDir, &downloadRate{}, progress, locSettings{JPLocBaseURL: "http://127.0.0.1:0"}, ""); err != nil {
 			t.Fatal(action, err)
 		}
 	}

@@ -52,7 +52,7 @@ func (p *panel) patchSettingsFor(region launcherRegion) locSettings {
 	if s == nil {
 		return locSettings{}
 	}
-	if s.JPLocBaseURL == "" && s.JPLocBestCF == nil && s.JPLocEnabledModules == nil {
+	if s.JPLocBaseURL == "" && s.JPLocEnabledModules == nil {
 		*s = loadPatchSettings(p.dataDirectory, region)
 	}
 	return *s
@@ -76,80 +76,7 @@ func (p *panel) stopLocRefresh() {
 		p.cancelLocRefresh()
 		p.cancelLocRefresh = nil
 	}
-	if p.cancelBestCFRefresh != nil {
-		p.cancelBestCFRefresh()
-		p.cancelBestCFRefresh = nil
-	}
 	p.locLoading = false
-	p.locBestCFLoading = false
-}
-
-func (p *panel) refreshBestCF(force bool) {
-	region := p.region
-	settings := p.patchSettingsFor(region)
-	if !settings.bestCFEnabled() || settings.JPLocBaseURL == "" {
-		return
-	}
-	if p.cancelBestCFRefresh != nil {
-		p.cancelBestCFRefresh()
-		p.cancelBestCFRefresh = nil
-	}
-	regionCtx := p.regionCtx
-	if regionCtx == nil {
-		regionCtx = context.Background()
-	}
-	ctx, cancel := context.WithCancel(regionCtx)
-	p.cancelBestCFRefresh = cancel
-	m := newPatchManager(p.dataDirectory, region, settings, p.cloud.selector)
-	p.locBestCFLoading = true
-	p.locBestCFErr = ""
-	if p.window != nil {
-
-		p.publish()
-	}
-	go func() {
-		var status jploc.BestCFStatus
-		var err error
-		if force {
-			status, err = m.RefreshBestCF(ctx)
-		} else if cached := m.BestCFStatus(ctx); cached.ActiveIP != "" {
-			status = cached
-		} else {
-			status, err = m.RefreshBestCF(ctx)
-		}
-		p.window.Update(func() {
-			if ctx.Err() != nil || p.window == nil || p.window.IsDestroyed() || regionCtx != p.regionCtx {
-				return
-			}
-			p.cancelBestCFRefresh = nil
-			p.locBestCFLoading = false
-			p.locBestCF = status
-			if err != nil {
-				p.locBestCFErr = err.Error()
-			}
-			p.publish()
-		})
-	}()
-}
-
-func (p *panel) rotateBestCF() {
-	region := p.region
-	settings := p.patchSettingsFor(region)
-	if !settings.bestCFEnabled() || settings.JPLocBaseURL == "" {
-		return
-	}
-	m := newPatchManager(p.dataDirectory, region, settings, p.cloud.selector)
-	status := m.RotateBestCF()
-	if status.ActiveIP != "" {
-		p.locBestCF = status
-		p.locBestCFErr = ""
-		if p.window != nil {
-
-			p.publish()
-		}
-		return
-	}
-	p.refreshBestCF(true)
 }
 
 func (p *panel) refreshLoc() {
@@ -165,12 +92,7 @@ func (p *panel) refreshLoc() {
 	ctx, cancel := context.WithCancel(regionCtx)
 	p.cancelLocRefresh = cancel
 	settings := p.patchSettingsFor(region)
-	m := newPatchManager(p.dataDirectory, region, settings, p.cloud.selector)
-	p.locBestCF = m.BestCFStatus(ctx)
-	p.locBestCFErr = ""
-	if settings.bestCFEnabled() && settings.JPLocBaseURL != "" && p.locBestCF.ActiveIP == "" {
-		p.refreshBestCF(false)
-	}
+	m := newPatchManager(p.dataDirectory, region, settings)
 	client := m.RemoteClient
 	p.locLoading = true
 	go func() {
@@ -682,9 +604,9 @@ func (p *panel) locContent(importOpen, maintenanceOpen *ui.Signal[bool]) {
 			}
 		})
 
-		// Card 3: Launch Protection & Cloudflare Multi-Source Preferred IP
+		// Card 3: Launch Protection
 		compactCard(func() {
-			sectionTitle("启动守护与下载加速")
+			sectionTitle("启动守护")
 			ui.Column().Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
 				protected := settings.JPLocProtectedLaunch
 
@@ -696,50 +618,6 @@ func (p *panel) locContent(importOpen, maintenanceOpen *ui.Signal[bool]) {
 					p.savePatchSettings(region, next)
 				})
 				ui.Textf("检测到%s有新热更时，会先弹窗引导您一键还原原版并进入游戏更新。原版备份存放在启动器同目录 %s。", meta.regionName, meta.backupFolderName).Style(style.Width(style.Fill), style.FontSize(12), style.TextColor(style.Palette.TextMuted))
-
-				bestCF := settings.bestCFEnabled()
-
-				bestCFValue := ui.NewSignal(bestCF)
-				toggle(bestCFValue, "启用 Cloudflare 多源优选 IP 加速（国内下载推荐）").Key("bestcf-" + string(region)).Disabled(busy).OnChange(func() {
-					bestCF = bestCFValue.Peek()
-					next := settings
-					next.JPLocBestCF = boolPtr(bestCF)
-					p.savePatchSettings(region, next)
-					if bestCF {
-						p.refreshBestCF(false)
-					}
-				})
-				bestCFLine := "已关闭，当前使用系统默认网络下载"
-				if bestCF {
-					switch {
-					case p.locBestCFLoading:
-						bestCFLine = "正在聚合 IPDB 与多源优选库并并发测速…"
-					case p.locBestCF.ActiveIP != "":
-						poolNote := ""
-						if n := len(p.locBestCF.Candidates); n > 1 {
-							poolNote = fmt.Sprintf(" · 可用节点池 %d 个（自动轮换）", n)
-						}
-						bestCFLine = fmt.Sprintf("当前节点：%s（%d ms）%s", p.locBestCF.ActiveIP, p.locBestCF.LatencyMS, poolNote)
-					case p.locBestCFErr != "":
-						bestCFLine = "暂未测得可用节点，已自动回退系统默认网络"
-					default:
-						bestCFLine = "已就绪：聚合多源 Cloudflare 优选 IP 并严格校验证书，存在系统代理时自动让位"
-					}
-				}
-				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8), style.Padding(0, 0, 0, 26)).Children(func() {
-					ui.Text(bestCFLine).Style(style.Grow(1), style.MinWidth(0), style.FontSize(12), style.TextColor(style.Palette.TextMuted))
-
-					if bestCF {
-						if len(p.locBestCF.Candidates) > 1 {
-							actionButton("切换节点").Key("rotate-cf-" + string(region)).Disabled(p.locBestCFLoading || busy).OnClick(p.rotateBestCF)
-						}
-						retestLabel := "重新测速"
-						if p.locBestCFLoading {
-							retestLabel = "测速中…"
-						}
-						actionButton(retestLabel).Key("retest-cf-" + string(region)).Disabled(p.locBestCFLoading || busy).OnClick(func() { defer p.publish(); p.refreshBestCF(true) })
-					}
-				})
 			})
 		})
 

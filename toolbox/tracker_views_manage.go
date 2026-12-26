@@ -228,7 +228,6 @@ func (s *trackerController) accountsView() {
 					}, trackerSyncMessage)
 				})
 			})
-			ui.Dynamic(func() { s.p.signals.network.Get(); s.bestCFControls() })
 		})
 		card().Style(style.MinWidth(0), style.ColumnSpan(2)).Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
@@ -262,67 +261,6 @@ func trackerSyncMessage(result tracker.ResourcesSyncResult) string {
 	default:
 		return fmt.Sprintf("新增条目 %d · 下载头像 %d · 失败 %d", result.Registered, result.Downloaded, result.Failed)
 	}
-}
-
-func (s *trackerController) bestCFControls() {
-	network, host := s.p.cloud, s.bestCFHost
-	enabled := network.enabled.Load()
-
-	enabledValue := ui.NewSignal(enabled)
-	checkBox(enabledValue, "Cloudflare 优选 IP").Key("tracker-bestcf").OnChange(func() {
-		defer s.p.publish()
-		enabled = enabledValue.Peek()
-		s.p.signals.network.Update(func(n int) int { return n + 1 })
-		if err := network.setEnabled(enabled); err != nil {
-			s.status = "保存网络设置失败：" + err.Error()
-		}
-	})
-	if !enabled {
-		return
-	}
-
-	if host == "" {
-		ui.Text("当前资源地址未启用优选 IP").Style(style.FontSize(12))
-		return
-	}
-	status := network.selector.Status(host)
-	label := "同步时自动测速"
-	if status.ActiveIP != "" {
-		label = fmt.Sprintf("%s · %d ms", status.ActiveIP, status.LatencyMS)
-	}
-	trackerRow(func() {
-		ui.Text(label).Style(style.FontSize(12))
-		actionButton("切换节点").Disabled(s.probingBestCF || len(status.Candidates) < 2).OnClick(func() {
-			defer s.p.publish()
-			network.selector.Rotate(host)
-			s.p.signals.network.Update(func(n int) int { return n + 1 })
-		})
-		title := "重新测速"
-		if s.probingBestCF {
-			title = "测速中…"
-		}
-		actionButton(title).Disabled(s.probingBestCF || s.session == nil).OnClick(func() {
-			defer s.p.publish()
-			session := s.session
-			if session == nil {
-				return
-			}
-			s.probingBestCF = true
-			ctx := session.Context
-			go func() {
-				_, err := network.selector.Select(ctx, host, true)
-				s.p.render(ctx, func() {
-					if s.session != session {
-						return
-					}
-					s.probingBestCF = false
-					if err != nil {
-						s.status = "优选 IP 测速失败，将使用可用节点或系统网络"
-					}
-				})
-			}()
-		})
-	})
 }
 
 func (s *trackerController) accountDialogs() {

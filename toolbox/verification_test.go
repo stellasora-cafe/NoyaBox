@@ -239,9 +239,8 @@ func TestUpdateAssetProtection(t *testing.T) {
 			// Simulate an unavailable patch catalog. Never contact a real CDN.
 			offline := httptest.NewServer(http.NotFoundHandler())
 			defer offline.Close()
-			disabled := false
-			settings := locSettings{JPLocBaseURL: offline.URL, JPLocBestCF: &disabled}
-			if _, err := p.runGameAction(t.Context(), nil, root.Name(), updateGame, "", "", t.TempDir(), &downloadRate{}, func(string, int, int) {}, settings, "", nil); err != nil {
+			settings := locSettings{JPLocBaseURL: offline.URL}
+			if _, err := p.runGameAction(t.Context(), nil, root.Name(), updateGame, "", "", t.TempDir(), &downloadRate{}, func(string, int, int) {}, settings, ""); err != nil {
 				t.Fatal(err)
 			}
 			for _, item := range items {

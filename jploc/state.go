@@ -57,20 +57,12 @@ func NewManager(dataDir string) *Manager {
 	return NewManagerWithProfile(dataDir, JPProfile())
 }
 func NewManagerWithProfile(dataDir string, profile Profile) *Manager {
-	return NewManagerWithBestCF(dataDir, profile, NewBestCFSelector(dataDir))
-}
-
-// NewManagerWithBestCF shares preferred nodes and connection pools with other clients.
-func NewManagerWithBestCF(dataDir string, profile Profile, selector *BestCFSelector) *Manager {
-	useBestCF := profile.DefaultBaseURL != ""
 	return &Manager{
 		DataDir: dataDir,
 		profile: &profile,
 		RemoteClient: RemoteClient{
-			Profile:   &profile,
-			BaseURL:   profile.DefaultBaseURL,
-			UseBestCF: useBestCF,
-			BestCF:    selector,
+			Profile: &profile,
+			BaseURL: profile.DefaultBaseURL,
 		},
 		ProbeClient: ProbeClient{
 			bili:        profile.bili,
@@ -78,50 +70,8 @@ func NewManagerWithBestCF(dataDir string, profile Profile, selector *BestCFSelec
 			MetaAESKey:  profile.MetaAESKey,
 			UpstreamURL: profile.UpstreamURL,
 			CloudURL:    profile.DefaultBaseURL,
-			UseBestCF:   useBestCF,
-			BestCF:      selector,
 		},
 	}
-}
-
-// BestCFStatus returns the current selection for the release URL without network I/O.
-func (m *Manager) BestCFStatus(_ context.Context) BestCFStatus {
-	c := m.RemoteClient
-	if host := BestCFHost(c.releaseBaseURL()); c.UseBestCF && c.BestCF != nil && host != "" {
-		return c.BestCF.Status(host)
-	}
-	return BestCFStatus{}
-}
-
-// RefreshBestCF fetches new candidates and measures their TLS latency.
-func (m *Manager) RefreshBestCF(ctx context.Context) (BestCFStatus, error) {
-	c := m.RemoteClient
-	host := BestCFHost(c.releaseBaseURL())
-	if !c.UseBestCF || c.BestCF == nil || host == "" {
-		return BestCFStatus{}, errors.New("preferred IP selection is disabled for this release URL")
-	}
-	return c.BestCF.Select(ctx, host, true)
-}
-
-// RotateBestCF advances the release host's preferred IP without re-probing.
-func (m *Manager) RotateBestCF() BestCFStatus {
-	c := m.RemoteClient
-	if c.UseBestCF && c.BestCF != nil {
-		return c.BestCF.Rotate(BestCFHost(c.releaseBaseURL()))
-	}
-	return BestCFStatus{}
-}
-
-func (m *Manager) withBestCF(source RemoteClient) RemoteClient {
-	if source.Profile == nil {
-		p := m.effectiveProfile()
-		source.Profile = &p
-	}
-	if source.BestCF == nil && m.RemoteClient.UseBestCF {
-		source.UseBestCF = true
-		source.BestCF = m.RemoteClient.BestCF
-	}
-	return source
 }
 
 func (m *Manager) path(parts ...string) string {
@@ -531,7 +481,7 @@ func (m *Manager) inspectCatalog(ctx context.Context, dir string) (InstallStatus
 	if e != nil || s.HasKnownManifests || !m.HasRemoteURL() {
 		return s, e
 	}
-	client := m.withBestCF(m.RemoteClient)
+	client := m.RemoteClient.withProfile(m.effectiveProfile())
 	r, e := client.Load(ctx)
 	if e == nil {
 		e = client.Cache(ctx, m.DataDir, r, nil)

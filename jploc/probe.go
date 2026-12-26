@@ -54,8 +54,6 @@ type ProbeResult struct {
 type ProbeClient struct {
 	UpstreamURL, CloudURL, MetaAESKey, ExpectedTag string
 	HTTPClient                                     *http.Client
-	UseBestCF                                      bool
-	BestCF                                         *BestCFSelector
 	bili                                           bool
 }
 
@@ -276,14 +274,7 @@ func (p ProbeClient) FetchCloudUpstreamStatus(ctx context.Context, baseURL strin
 	if baseURL == "" {
 		baseURL = DefaultBaseURL
 	}
-	client := p.HTTPClient
-	if host := BestCFHost(baseURL); p.UseBestCF && p.BestCF != nil && host != "" {
-		if client == nil {
-			client = &http.Client{Timeout: 20 * time.Second}
-		}
-		client = NewPreferredHTTPClient(client, host, p.BestCF)
-	}
-	b, e := fetch(ctx, client, strings.TrimRight(baseURL, "/")+"/v1/upstream-status")
+	b, e := fetch(ctx, p.HTTPClient, strings.TrimRight(baseURL, "/")+"/v1/upstream-status")
 	if e != nil {
 		return r, e
 	}

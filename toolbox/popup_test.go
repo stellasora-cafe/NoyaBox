@@ -70,7 +70,6 @@ func TestPatchMenuSurvivesBackgroundProbe(t *testing.T) {
 	v.Advance(600 * time.Millisecond)
 	clickDashboard(t, v, "更多维护")
 	p.locLoading = false
-	p.locBestCFErr = "offline"
 	p.publish()
 	v.Advance(450 * time.Millisecond)
 	if !v.HasText("打开备份目录") {

@@ -5,7 +5,6 @@ package toolbox
 
 import (
 	"fmt"
-	"net/http"
 	"strings"
 	"testing"
 
@@ -14,11 +13,8 @@ import (
 )
 
 func TestTrackerWorkbenchNavigation(t *testing.T) {
-	t.Setenv("SS_CAFE_TRACKER_DATA_URL", "")
 	p := &panel{tools: true, theme: func(bool) *ui.Theme { return ui.LightTheme() }}
-	dir := t.TempDir()
-	p.cloud = newCloudNetwork(dir)
-	s := newTracker(p, dir)
+	s := newTracker(p, t.TempDir())
 	p.tracker = s
 	s.ready = true
 	s.source = "Go 原生"
@@ -41,29 +37,8 @@ func TestTrackerWorkbenchNavigation(t *testing.T) {
 		if !view.HasText(want) {
 			t.Fatalf("%s 缺少 %s: %v", label, want, view.Texts())
 		}
-		if i == 6 && !view.HasText("Go 原生") {
-			t.Fatalf("native engine source missing: %v", view.Texts())
-		}
-		if i == 6 {
-			if !view.HasText("切换节点") || !view.HasText("重新测速") || p.cloud.transportFor(tracker.DefaultDataURL) == http.DefaultTransport {
-				t.Fatal("preferred node controls or transport missing")
-			}
-			if err := view.Click("Cloudflare 优选 IP"); err != nil {
-				t.Fatal(err)
-			}
-			if p.cloud.transportFor(tracker.DefaultDataURL) != http.DefaultTransport || newCloudNetwork(dir).enabled.Load() {
-				t.Fatal("tracker toggle did not change live routing and persist")
-			}
-			if err := view.Click("Cloudflare 优选 IP"); err != nil {
-				t.Fatal(err)
-			}
-			shared := newPatchManager(dir, regionCN, defaultPatchSettings(regionCN), p.cloud.selector)
-			expected := p.cloud.transportFor(tracker.DefaultDataURL)
-			if expected == http.DefaultTransport || p.cloud.transportFor(toolboxUpdateMirrorURL) != expected ||
-				shared.RemoteClient.BestCF != p.cloud.selector || shared.ProbeClient.BestCF != p.cloud.selector ||
-				p.cloud.transportFor(toolboxGitHubReleaseURL) != http.DefaultTransport || !newCloudNetwork(dir).enabled.Load() {
-				t.Fatal("preferred routing or shared localization selector incorrect")
-			}
+		if i == 6 && (!view.HasText("Go 原生") || !view.HasText("同步资源")) {
+			t.Fatalf("账号与设置缺少引擎来源或同步操作: %v", view.Texts())
 		}
 		if i == 1 {
 			checkBindings(t, view)
@@ -92,7 +67,7 @@ func TestTrackerWorkbenchNavigation(t *testing.T) {
 			}
 		}
 		rendered := strings.ToLower(fmt.Sprint(view.Texts(), view.AccessAll()))
-		for _, forbidden := range []string{"hhmx", "rem", "蕾姆", "雷姆", "上传"} {
+		for _, forbidden := range []string{"hhmx", "rem", "蕾姆", "雷姆", "上传", "优选 ip", "切换节点", "重新测速"} {
 			if strings.Contains(rendered, forbidden) {
 				t.Errorf("%s 出现 %q", label, forbidden)
 			}
