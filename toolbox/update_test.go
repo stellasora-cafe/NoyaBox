@@ -46,13 +46,14 @@ func TestDownloadResumesAfterInterruptedResponse(t *testing.T) {
 	if err := root.WriteFile(cnProfile.executable, []byte("original"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := downloadFile(t.Context(), root, server.URL, f, &downloadRate{}); err == nil {
+	worker := downloadWorker{batch: &downloadBatch{root: root}}
+	if _, err := worker.downloadFile(t.Context(), server.URL, f, &downloadRate{}); err == nil {
 		t.Fatal("an interrupted response should fail")
 	}
 	if body, _ := root.ReadFile(cnProfile.executable); string(body) != "original" {
 		t.Fatalf("partial download modified the game file: %q", body)
 	}
-	if _, err := downloadFile(t.Context(), root, server.URL, f, &downloadRate{}); err != nil {
+	if _, err := worker.downloadFile(t.Context(), server.URL, f, &downloadRate{}); err != nil {
 		t.Fatal(err)
 	}
 	if first, second := <-ranges, <-ranges; first != "" || second != "bytes=5-" {
@@ -84,7 +85,7 @@ func TestUpdatePreservesUnchangedPatchAndPlansChangedOrMissingFiles(t *testing.T
 	previous := manifest{Files: []gameFile{patched, changed, missing}}
 	changed.Hash = "4"
 	next := manifest{Files: []gameFile{patched, changed, missing}}
-	files, err := updateFiles(root, previous, next)
+	files, err := cnProfile.updateFiles(t.Context(), root, previous, next)
 	if err != nil || len(files) != 2 || files[0] != changed || files[1] != missing {
 		t.Fatalf("expected only changed and missing files, got %+v (%v)", files, err)
 	}

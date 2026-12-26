@@ -11,8 +11,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"hash/crc64"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -20,7 +20,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 )
 
@@ -195,7 +194,35 @@ func tempFile(root *os.Root, target string) (*os.File, string, error) {
 	return file, name, err
 }
 
-func (r release) download(ctx context.Context, root *os.Root, f gameFile, rate *downloadRate) (bool, error) {
+// Directory entries live only as long as this install and never cross roots.
+type downloadBatch struct {
+	root *os.Root
+	dirs sync.Map
+}
+
+func (b *downloadBatch) withParent(name string, op func() error) error {
+	dir := filepath.Dir(name)
+	if _, ready := b.dirs.Load(dir); ready {
+		// A user or cleanup task may have removed the directory since the
+		// last file. Retry the rooted operation once after recreating it.
+		if err := op(); !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		b.dirs.Delete(dir)
+	}
+	if err := b.root.MkdirAll(dir, 0755); err != nil {
+		return err
+	}
+	b.dirs.Store(dir, true)
+	return op()
+}
+
+type downloadWorker struct {
+	batch    *downloadBatch
+	verifier fileVerifier
+}
+
+func (w *downloadWorker) download(ctx context.Context, r release, f gameFile, rate *downloadRate) (bool, error) {
 	var transferred int64
 	var err error
 	for _, cdn := range r.cdns {
@@ -209,7 +236,7 @@ func (r release) download(ctx context.Context, root *os.Root, f gameFile, rate *
 		}
 		u.Path = "/" + r.source + "/" + f.name()
 		var n int64
-		n, err = downloadFile(ctx, root, u.String(), f, rate)
+		n, err = w.downloadFile(ctx, u.String(), f, rate)
 		transferred += n
 		if err == nil || ctx.Err() != nil {
 			return transferred > 0, err
@@ -225,14 +252,17 @@ func (f gameFile) partialName() string {
 	return filepath.Join(downloadsDir, filepath.FromSlash(f.name())+"."+f.Hash+".part")
 }
 
-func downloadFile(ctx context.Context, root *os.Root, raw string, f gameFile, rate *downloadRate) (int64, error) {
+func (w *downloadWorker) downloadFile(ctx context.Context, raw string, f gameFile, rate *downloadRate) (int64, error) {
 	var transferred int64
+	root := w.batch.root
 	target := filepath.FromSlash(f.name())
 	name := f.partialName()
-	if err := root.MkdirAll(filepath.Dir(name), 0755); err != nil {
-		return transferred, err
-	}
-	file, err := root.OpenFile(name, os.O_RDWR|os.O_CREATE, 0644)
+	var file *os.File
+	err := w.batch.withParent(name, func() error {
+		var err error
+		file, err = root.OpenFile(name, os.O_RDWR|os.O_CREATE, 0644)
+		return err
+	})
 	if err != nil {
 		return transferred, err
 	}
@@ -242,35 +272,37 @@ func downloadFile(ctx context.Context, root *os.Root, raw string, f gameFile, ra
 		return transferred, err
 	}
 	if info.Size() != f.Size {
-		transferred, err = extendDownload(ctx, file, raw, f.Size, info.Size(), rate)
+		transferred, err = extendDownload(ctx, file, raw, f.Size, info.Size(), rate, w.verifier.buffer())
 		if err != nil {
 			file.Close()
 			return transferred, err
 		}
 	}
-	checksum := crc64.New(checksumTable)
+	// Hash the actual staged file, including any prefix from an earlier run.
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		file.Close()
 		return transferred, err
 	}
-	n, copyErr := io.Copy(checksum, cancellableReader{ctx, file})
+	ok, copyErr := w.verifier.matches(ctx, file, f)
 	if err := errors.Join(copyErr, file.Close()); err != nil {
 		return transferred, err
 	}
-	if n != f.Size || strconv.FormatUint(checksum.Sum64(), 10) != f.Hash {
+	if !ok {
 		_ = root.Remove(name)
 		return transferred, errors.New("下载文件大小或 CRC64 不匹配")
 	}
 	if err := ctx.Err(); err != nil {
 		return transferred, err
 	}
-	if err := root.MkdirAll(filepath.Dir(target), 0755); err != nil {
-		return transferred, err
-	}
-	return transferred, root.Rename(name, target)
+	return transferred, w.batch.withParent(target, func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return root.Rename(name, target)
+	})
 }
 
-func extendDownload(ctx context.Context, file *os.File, raw string, size, offset int64, rate *downloadRate) (int64, error) {
+func extendDownload(ctx context.Context, file *os.File, raw string, size, offset int64, rate *downloadRate, buf []byte) (int64, error) {
 	if offset > size {
 		offset = 0
 	}
@@ -294,7 +326,7 @@ func extendDownload(ctx context.Context, file *os.File, raw string, size, offset
 		return 0, err
 	}
 	writer := downloadWriter{ctx, file, rate}
-	n, err := io.Copy(writer, io.LimitReader(response.Body, size-offset+1))
+	n, err := io.CopyBuffer(writer, io.LimitReader(response.Body, size-offset+1), buf)
 	if n > size-offset {
 		_ = file.Truncate(0)
 		return n, errors.New("下载响应超过清单中的文件大小")
@@ -333,22 +365,31 @@ func (r release) installWithStats(ctx context.Context, root *os.Root, files []ga
 	defer cancel(nil)
 	jobs := make(chan gameFile)
 	var workers sync.WaitGroup
-	var done, downloaded atomic.Int32
+	batch := downloadBatch{root: root}
+	var progressMu sync.Mutex
+	var done int
 	if len(damaged) != 0 {
 		progress("正在下载并校验文件", 0, len(damaged))
 	}
 	for range min(len(damaged), 8) {
 		workers.Go(func() {
+			w := downloadWorker{batch: &batch}
 			for f := range jobs {
-				transferred, err := r.download(ctx, root, f, rate)
+				if ctx.Err() != nil {
+					return
+				}
+				transferred, err := w.download(ctx, r, f, rate)
 				if err != nil {
 					cancel(err)
 					return
 				}
+				progressMu.Lock()
 				if transferred {
-					downloaded.Add(1)
+					stats.DownloadedFiles++
 				}
-				progress("正在下载并校验文件", int(done.Add(1)), len(damaged))
+				done++
+				progress("正在下载并校验文件", done, len(damaged))
+				progressMu.Unlock()
 			}
 		})
 	}
@@ -362,7 +403,6 @@ send:
 	}
 	close(jobs)
 	workers.Wait()
-	stats.DownloadedFiles = int(downloaded.Load())
 	stats.DownloadedBytes = rate.bytes.Load() - start
 	if err := context.Cause(ctx); err != nil {
 		return stats, err

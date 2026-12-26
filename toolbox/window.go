@@ -915,12 +915,9 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 					return "当前已是最新版本。", nil
 				}
 			}
-			// A JP update also repairs corrupted files left by a partial localization.
-			if profile.id != regionJP {
-				files, err = updateFiles(root, previous, release.manifest)
-				if err != nil {
-					return "", err
-				}
+			files, err = profile.updateFiles(ctx, root, previous, release.manifest)
+			if err != nil {
+				return "", err
 			}
 		}
 		if action == updateGame || action == repairGame {

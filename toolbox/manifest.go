@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash"
 	"hash/crc64"
 	"io"
 	"io/fs"
@@ -17,6 +18,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 const manifestName = "manifest.json"
@@ -137,9 +139,43 @@ func (r cancellableReader) Read(p []byte) (int, error) {
 	return r.Reader.Read(p)
 }
 
-func checkFile(ctx context.Context, root *os.Root, f gameFile, verifyHash bool) (bool, error) {
+// Each worker owns its buffer and hash for the whole batch. A metadata-only
+// scan (including normal launch) allocates neither.
+type fileVerifier struct {
+	buf  []byte
+	hash hash.Hash64
+}
+
+func (v *fileVerifier) buffer() []byte {
+	if v.buf == nil {
+		v.buf = make([]byte, 256<<10)
+	}
+	return v.buf
+}
+
+func (v *fileVerifier) matches(ctx context.Context, file *os.File, f gameFile) (bool, error) {
+	if v.hash == nil {
+		v.hash = crc64.New(checksumTable)
+	}
+	v.hash.Reset()
+	n, err := io.CopyBuffer(v.hash, cancellableReader{ctx, file}, v.buffer())
+	return err == nil && n == f.Size && strconv.FormatUint(v.hash.Sum64(), 10) == f.Hash, err
+}
+
+func (v *fileVerifier) check(ctx context.Context, root *os.Root, f gameFile, verifyHash bool) (bool, error) {
 	name := filepath.FromSlash(f.name())
-	info, err := root.Stat(name)
+	var info fs.FileInfo
+	var file *os.File
+	var err error
+	if verifyHash {
+		file, err = root.Open(name)
+		if err == nil {
+			defer file.Close()
+			info, err = file.Stat()
+		}
+	} else {
+		info, err = root.Stat(name)
+	}
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
@@ -152,30 +188,68 @@ func checkFile(ctx context.Context, root *os.Root, f gameFile, verifyHash bool) 
 	if !verifyHash {
 		return true, nil
 	}
-	file, err := root.Open(name)
-	if err != nil {
-		return false, err
-	}
-	defer file.Close()
-	h := crc64.New(checksumTable)
-	n, err := io.Copy(h, cancellableReader{ctx, file})
-	return err == nil && n == f.Size && strconv.FormatUint(h.Sum64(), 10) == f.Hash, err
+	return v.matches(ctx, file, f)
+}
+
+func checkFile(ctx context.Context, root *os.Root, f gameFile, verifyHash bool) (bool, error) {
+	var v fileVerifier
+	return v.check(ctx, root, f, verifyHash)
 }
 
 func findDamaged(ctx context.Context, root *os.Root, files []gameFile, hashes bool, progress func(int, int)) ([]gameFile, error) {
+	return uncheckedFiles(ctx, files, progress, func(v *fileVerifier, f gameFile) (bool, error) {
+		return v.check(ctx, root, f, hashes)
+	})
+}
+
+// Keep callbacks serialized and return failures in manifest order, even when
+// a later file finishes first. Stop claiming work on the first read error.
+func uncheckedFiles(ctx context.Context, files []gameFile, progress func(int, int), check func(*fileVerifier, gameFile) (bool, error)) ([]gameFile, error) {
+	var workers sync.WaitGroup
+	var mu sync.Mutex
+	var next, done int
+	var firstErr error
+	first := len(files)
+	bad := make([]bool, len(files))
+	for range min(4, len(files)) {
+		workers.Go(func() {
+			var v fileVerifier
+			for {
+				mu.Lock()
+				if next == len(files) || firstErr != nil || ctx.Err() != nil {
+					mu.Unlock()
+					return
+				}
+				i := next
+				next++
+				mu.Unlock()
+
+				ok, err := check(&v, files[i])
+				bad[i] = !ok
+				mu.Lock()
+				if err != nil && i < first {
+					first, firstErr = i, fmt.Errorf("读取 %s：%w", files[i].Path, err)
+				}
+				done++
+				if progress != nil && firstErr == nil && ctx.Err() == nil {
+					progress(done, len(files))
+				}
+				mu.Unlock()
+			}
+		})
+	}
+	workers.Wait()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if firstErr != nil {
+		return nil, firstErr
+	}
 	var damaged []gameFile
-	for i, f := range files {
-		if err := ctx.Err(); err != nil {
-			return nil, err
+	for i, missing := range bad {
+		if missing {
+			damaged = append(damaged, files[i])
 		}
-		ok, err := checkFile(ctx, root, f, hashes)
-		if err != nil {
-			return nil, fmt.Errorf("读取 %s：%w", f.Path, err)
-		}
-		if !ok {
-			damaged = append(damaged, f)
-		}
-		progress(i+1, len(files))
 	}
 	return damaged, nil
 }

@@ -90,6 +90,7 @@ func (profile regionProfile) removeDownload(ctx context.Context, root *os.Root, 
 	// Recheck after the potential network round trip and during long cleanups.
 	var lastCheck time.Time
 	partDirs := map[string]bool{downloadsDir: true}
+	var verifier fileVerifier
 	for i, f := range m.Files {
 		if err := ctx.Err(); err != nil {
 			return "", err
@@ -120,7 +121,7 @@ func (profile regionProfile) removeDownload(ctx context.Context, root *os.Root, 
 				continue
 			}
 			if name != part {
-				match, err := checkFile(ctx, root, f, true)
+				match, err := verifier.check(ctx, root, f, true)
 				if err != nil {
 					return "", err
 				}

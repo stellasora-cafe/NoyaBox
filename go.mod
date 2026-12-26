@@ -26,3 +26,5 @@ tool (
 	github.com/egoist/mygo/cmd/mygo
 	github.com/egoist/mygo/plugins/automation/cmd/mygo-automation
 )
+
+ignore ./build

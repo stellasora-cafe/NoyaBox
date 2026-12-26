@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -163,26 +162,36 @@ func newerVersion(candidate, current string) bool {
 	return order > 0
 }
 
-// Keep existing files whose official contents have not changed across releases.
-// This preserves local patches to unchanged assets during a normal update.
-func updateFiles(root *os.Root, previous, next manifest) ([]gameFile, error) {
+// Only a normal CN update may leave manual asset patches in place. JP updates
+// also repair partial localizations. Explicit repairs always check every file.
+func (profile regionProfile) updateFiles(ctx context.Context, root *os.Root, previous, next manifest) ([]gameFile, error) {
+	if profile.id != regionCN {
+		return next.Files, ctx.Err()
+	}
 	old := make(map[string]gameFile, len(previous.Files))
 	for _, f := range previous.Files {
 		old[strings.ToLower(f.name())] = f
 	}
-	var files []gameFile
-	for _, f := range next.Files {
-		last := old[strings.ToLower(f.name())]
-		if last.Hash == f.Hash && last.Size == f.Size {
-			info, err := root.Stat(filepath.FromSlash(f.name()))
-			if err == nil && info.Mode().IsRegular() {
-				continue
-			}
-			if err != nil && !os.IsNotExist(err) {
-				return nil, &fs.PathError{Op: "检查游戏文件", Path: f.Path, Err: err}
-			}
+	return uncheckedFiles(ctx, next.Files, nil, func(_ *fileVerifier, f gameFile) (bool, error) {
+		key := strings.ToLower(f.name())
+		last, exists := old[key]
+		if !exists || last.Hash != f.Hash || last.Size != f.Size || !profile.patchAsset(key) {
+			return false, nil
 		}
-		files = append(files, f)
+		// Manual patches can change length and may not be in the catalog.
+		info, err := root.Stat(filepath.FromSlash(f.name()))
+		if os.IsNotExist(err) {
+			return false, nil
+		}
+		return err == nil && info.Mode().IsRegular(), err
+	})
+}
+
+func (profile regionProfile) patchAsset(key string) bool {
+	switch filepath.Ext(key) {
+	case ".exe", ".dll", ".sys":
+		return false
 	}
-	return files, nil
+	return strings.HasPrefix(key, profile.dataPrefix+"/streamingassets/") ||
+		(strings.HasPrefix(key, profile.dataPrefix+"/") && strings.HasSuffix(key, ".unity3d"))
 }
