@@ -18,7 +18,7 @@ func TestGameShortcutTargetsLauncherAndNotifiesAfterSave(t *testing.T) {
 		t.Run(string(profile.id), func(t *testing.T) {
 			root := t.TempDir()
 			game := filepath.Join(root, "星塔旅人", profile.executable)
-			launcher := filepath.Join(root, "星塔工具箱", "ss-cafe-tool.exe")
+			launcher := filepath.Join(root, "尘沙工具箱", "noyabox.exe")
 			for _, exe := range []string{game, launcher} {
 				if err := os.Mkdir(filepath.Dir(exe), 0700); err != nil {
 					t.Fatal(err)

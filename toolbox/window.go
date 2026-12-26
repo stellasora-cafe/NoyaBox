@@ -19,7 +19,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/stellasora-cafe/ss-cafe-tool/jploc"
+	"github.com/stellasora-cafe/noyabox"
+	"github.com/stellasora-cafe/noyabox/jploc"
 )
 
 const pendingName = ".camp-stella-install"
@@ -83,7 +84,7 @@ func OpenLauncherWithAlerts(parent context.Context, dataDirectory string, theme 
 	p.checkFile = filepath.Join(dataDirectory, "stella-launch-check")
 	p.launchCheck = readLaunchCheck(dataDirectory)
 	window := mygo.NewWindow(mygo.WindowOptions{
-		Title: "星塔工具箱", Width: launcherWidth, Height: launcherHeight, UseContentSize: true,
+		Title: noyabox.NameZH, Width: launcherWidth, Height: launcherHeight, UseContentSize: true,
 		TitleBarStyle: mygo.TitleBarHidden, HideWindowButtons: true,
 		DisableResize: true, DisableMaximize: true, DisableFullScreen: true,
 		Content: ui.View(p.view),
@@ -116,7 +117,7 @@ func OpenLauncherWithAlerts(parent context.Context, dataDirectory string, theme 
 			}
 		}, func(title, message string) {
 			p.alertTitle, p.alertMessage = title, message
-			window.Invalidate()
+			p.publish()
 		}
 }
 
@@ -207,7 +208,7 @@ func (p *panel) switchRegion(region launcherRegion) {
 	}
 	p.startBannerRotation()
 	p.refreshRegion(time.Now(), p.publishRegionResult)
-	p.window.Invalidate()
+	p.publish()
 }
 
 func (p *panel) selectRegion(region launcherRegion) bool {
@@ -438,6 +439,7 @@ func gameVersionStatus(label, remote, local string) string {
 }
 
 type panel struct {
+	signals                             *viewSignals
 	cloud                               *cloudNetwork
 	launchDecision                      *launchDecision
 	locSettings                         locSettings
@@ -506,7 +508,6 @@ type panel struct {
 	diagnostics                         bool
 	diagnosticsPath                     string
 	history                             []diagnosticEvent
-	regionChoice                        int // The region switcher's segment, synced from region each frame.
 }
 
 func (p *panel) requestGameLaunch() { p.requestLaunch(false) }
@@ -516,7 +517,7 @@ func (p *panel) requestLaunch(protected bool) {
 	}
 	p.closeTools()
 	p.diagnostics, p.settingsOpen = false, false
-	defer p.window.Invalidate()
+	defer p.publish()
 	if p.cancel != nil {
 		return
 	}
@@ -592,7 +593,7 @@ func (p *panel) choose() {
 		directory, err := p.profile().selectedDirectory(paths[0])
 		if err != nil {
 			p.status = err.Error()
-			p.window.Invalidate()
+			p.publish()
 			return
 		}
 		p.modified = false
@@ -607,7 +608,7 @@ func (p *panel) choose() {
 		}
 		p.saveLocalState()
 	}
-	p.window.Invalidate()
+	p.publish()
 }
 
 // Validate the resolved destination, including an existing child installation
@@ -672,7 +673,7 @@ func (p *panel) runWithSource(action, source string) {
 	p.cancel = cancel
 	p.modified = false
 	p.status, p.phase, p.action, p.fraction, p.speed = action+"…", "", action, 0, ""
-	p.window.Invalidate()
+	p.publish()
 	directory := p.directory
 	profile, params := p.profile(), p.params
 	settings := p.patchSettingsFor(p.region)
@@ -699,12 +700,12 @@ func (p *panel) runWithSource(action, source string) {
 			if action == uninstallGame {
 				status = fmt.Sprintf("%s（%d%%）", next, (100*done+total/2)/total)
 			}
-			mygo.RunOnMain(func() {
+			p.window.Update(func() {
 				if !p.window.IsDestroyed() {
 					p.status = status
 					p.phase = next
 					p.fraction = float64(done) / float64(total)
-					p.window.Invalidate()
+					p.publish()
 				}
 			})
 		}
@@ -714,7 +715,7 @@ func (p *panel) runWithSource(action, source string) {
 				message += "清除已保存的安装路径失败。"
 			}
 		}
-		mygo.RunOnMain(func() {
+		p.window.Update(func() {
 			defer cancel()
 			if p.window.IsDestroyed() {
 				return
@@ -769,7 +770,7 @@ func (p *panel) runWithSource(action, source string) {
 				recordDetail = "已启动游戏"
 			}
 			p.record(action, recordDetail)
-			p.window.Invalidate()
+			p.publish()
 		})
 	}()
 }

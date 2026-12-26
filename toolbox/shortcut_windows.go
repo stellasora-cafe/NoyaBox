@@ -14,7 +14,7 @@ import (
 	"unsafe"
 
 	"github.com/egoist/mygo"
-	portable "github.com/stellasora-cafe/ss-cafe-tool"
+	"github.com/stellasora-cafe/noyabox"
 	"golang.org/x/sys/windows"
 )
 
@@ -41,7 +41,7 @@ func (profile regionProfile) desktopShortcut(directory string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defaultDir, err := portable.DefaultDataDir(launcher)
+	defaultDir, err := noyabox.DefaultDataDir(launcher)
 	if err == nil && strings.EqualFold(filepath.Clean(dataDir), defaultDir) {
 		dataDir = ""
 	}

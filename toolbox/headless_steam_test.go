@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/stellasora-cafe/ss-cafe-tool/jploc"
+	"github.com/stellasora-cafe/noyabox/jploc"
 )
 
 type fakeHeadlessPatchManager struct {

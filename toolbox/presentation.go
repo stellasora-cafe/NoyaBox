@@ -18,7 +18,6 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -250,10 +249,10 @@ func bannerActive(now, start, end int64) bool {
 }
 
 func (p *panel) render(ctx context.Context, update func()) {
-	mygo.RunOnMain(func() {
+	p.window.Update(func() {
 		if ctx.Err() == nil && !p.window.IsDestroyed() {
 			update()
-			p.window.Invalidate()
+			p.publish()
 		}
 	})
 }

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -77,7 +78,7 @@ func TestRegionSwitcherSlidesUnderChosenRegion(t *testing.T) {
 	if accentPixel(image.RGBAAt(int(cn.X+cn.W/2)-14, int(cn.Y+cn.H/2))) {
 		t.Fatal("thumb should have left 国服")
 	}
-	if info, _ := view.Access("国服"); info.Disabled {
+	if info, _ := view.AccessNamed("国服"); info.Disabled {
 		t.Fatal("switcher locked while idle")
 	}
 
@@ -103,7 +104,7 @@ func TestRegionSwitcherLocksDuringOperations(t *testing.T) {
 	p.cancel, p.action, p.status = func() {}, updateGame, updateGame+"…"
 	view := ui.NewTester(p.view, launcherWidth, launcherHeight)
 	for _, label := range []string{"国服", "日服"} {
-		if info, ok := view.Access(label); !ok || !info.Disabled {
+		if info, ok := view.AccessNamed(label); !ok || !info.Disabled {
 			t.Fatalf("%s should be disabled while busy: %+v", label, info)
 		}
 	}
@@ -165,14 +166,18 @@ func TestRegionSwitcherKeepsDrawingOutgoingBanner(t *testing.T) {
 		}
 	})
 	theme := ui.DarkTheme()
-	view := ui.NewTester(func(ctx *ui.Context) {
-		ui.Column(ctx).Fill().Background(theme.Background).Children(func() {
-			p.regionSwitcher(ctx, theme)
-			if len(p.banners) > 0 {
-				ui.Column(ctx.Key(p.region)).FillWidth().Transition(ui.ElementTransition{
-					Duration: viewMotion, Exit: &ui.Motion{Opacity: 0},
-				}).Children(func() { p.bannerView(ctx, theme) })
-			}
+	view := ui.NewTester(func() {
+
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(theme.Background)).Children(func() {
+			p.regionSwitcher(theme)
+
+			ui.Dynamic(func() {
+				p.signals.news.Get()
+				if len(p.banners) > 0 {
+
+					ui.Column().Key(p.region).Style(s.Width(s.Fill)).Style(ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: viewMotion}}), s.Exit(s.Opacity(0))).Children(func() { p.bannerView(theme) })
+				}
+			})
 		})
 	}, bannerWidth, regionTrackHeight+bannerHeight)
 	banner, ok := view.Find("查看官方活动")
@@ -215,12 +220,14 @@ func TestRegionSwitcherDrawsBothCachedCarouselsDuringRapidSwitches(t *testing.T)
 		regionJP: {banners: []eventBanner{{Image: ui.NewBitmap(blue)}}},
 	}
 	theme := ui.DarkTheme()
-	view := ui.NewTester(func(ctx *ui.Context) {
-		ui.Column(ctx).Fill().Background(theme.Background).Children(func() {
-			p.regionSwitcher(ctx, theme)
-			ui.Column(ctx.Key(p.region)).FillWidth().Transition(ui.ElementTransition{
-				Duration: viewMotion, Exit: &ui.Motion{Opacity: 0},
-			}).Children(func() { p.bannerView(ctx, theme) })
+	view := ui.NewTester(func() {
+
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(theme.Background)).Children(func() {
+			p.regionSwitcher(theme)
+			ui.Dynamic(func() {
+				p.signals.news.Get()
+				ui.Column().Key(p.region).Style(s.Width(s.Fill)).Style(ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: viewMotion}}), s.Exit(s.Opacity(0))).Children(func() { p.bannerView(theme) })
+			})
 		})
 	}, bannerWidth, regionTrackHeight+bannerHeight)
 	for _, region := range []launcherRegion{regionJP, regionCN, regionJP, regionCN, regionJP} {
@@ -311,4 +318,21 @@ func TestRegionCopyInSettingsAndNews(t *testing.T) {
 			t.Errorf("news tab %q overflows the card: %+v (card starts near %v)", group.Name, tab, first.X)
 		}
 	}
+}
+
+func TestNewsTabUpdatesRows(t *testing.T) {
+	p := &panel{region: regionCN, theme: func(bool) *ui.Theme { return ui.DarkTheme() }, news: []announcementGroup{
+		{Name: "公告", Rows: []announcement{{Title: "第一条", URL: "https://example.org/1"}}},
+		{Name: "活动", Rows: []announcement{{Title: "第二条", URL: "https://example.org/2"}}},
+	}}
+	v := ui.NewTester(p.view, launcherWidth, launcherHeight)
+	for _, label := range []string{"活动", "公告", "活动"} {
+		if err := v.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := v.Find("第二条"); ok != (label == "活动") {
+			t.Fatal("stale news rows", label)
+		}
+	}
+	checkBindings(t, v)
 }

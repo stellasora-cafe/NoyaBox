@@ -9,8 +9,9 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/stellasora-cafe/ss-cafe-tool/tracker"
+	"github.com/stellasora-cafe/noyabox/tracker"
 )
 
 type portraitKey struct {
@@ -169,13 +170,15 @@ func shapeOf(kind string) avatarShape {
 
 // avatar draws an item's portrait, framed by ring when it is not transparent,
 // or a monogram tile while there is no portrait to show.
-func (s *trackerController) avatar(c *ui.Context, kind string, id int, name string, size float32, ring ui.Color) {
-	image, _ := s.portraits.get(kind, id)
-	portraitTile(c, image, shapeOf(kind), name, size, ring)
+func (s *trackerController) avatar(kind string, id int, name string, size float32, ring style.Color) {
+	ui.Dynamic(func() {
+		s.p.signals.portraits.Get()
+		image, _ := s.portraits.get(kind, id)
+		portraitTile(image, shapeOf(kind), name, size, ring)
+	})
 }
 
-func portraitTile(c *ui.Context, image ui.ImageSource, shape avatarShape, name string, size float32, ring ui.Color) {
-	t := c.Theme()
+func portraitTile(image ui.ImageSource, shape avatarShape, name string, size float32, ring style.Color) {
 	radius := size / 2
 	switch shape {
 	case avatarSquare:
@@ -183,28 +186,31 @@ func portraitTile(c *ui.Context, image ui.ImageSource, shape avatarShape, name s
 	case avatarIcon:
 		radius = size * .24
 	}
-	tile := ui.Box(c).Size(size, size).Shrink(0).Radius(radius).Clip().Center().Role(ui.RoleImage).Label(name)
+	tile := ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Radius(radius), style.Overflow(style.Clip), style.Align(style.Center), style.Justify(style.Center)).Role(ui.RoleImage).Label(name)
 	if ring.A > 0 {
-		tile.Border(max(1.5, size/26), ring)
+
+		tile.Style(style.BorderWidth(max(1.5, size/26)), style.BorderColor(ring))
 	}
 	if image == nil {
 		hue := monogramHue(name)
-		tile.LinearGradient(ui.LinearGradient{Angle: 145, Oklab: true,
-			From: ui.Oklch(.74, .09, hue), To: ui.Oklch(.6, .12, hue+28)})
+
+		tile.Style(ui.GradientFill(ui.LinearGradient{Angle: 145, Oklab: true,
+			From: style.Oklch(.74, .09, hue), To: style.Oklch(.6, .12, hue+28)}))
 		tile.Children(func() {
-			ui.Text(c, monogram(name)).FontSize(size * .4).FontWeight(650).TextColor(ui.Hex("#ffffff")).SingleLine()
+			ui.Text(monogram(name)).Style(style.FontSize(size*.4), style.FontWeight(650), style.TextColor(style.Hex("#ffffff")), style.SingleLine(true))
 		})
 		return
 	}
 	if shape != avatarIcon {
-		tile.Background(t.Surface)
+
+		tile.Style(style.Background(style.Palette.Surface))
 	}
 	tile.Children(func() {
 		fit := ui.Cover
 		if shape == avatarIcon {
 			fit = ui.Contain
 		}
-		ui.Image(c, image).Size(size, size).Fit(fit)
+		ui.Image(func() ui.ImageSource { return image }).Fit(fit).Style(style.Width(size), style.Height(size))
 	})
 }
 

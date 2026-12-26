@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/stellasora-cafe/ss-cafe-tool/tracker"
+	"github.com/stellasora-cafe/noyabox/tracker"
 )
 
 func TestTrackerWorkbenchNavigation(t *testing.T) {
@@ -66,11 +66,20 @@ func TestTrackerWorkbenchNavigation(t *testing.T) {
 			}
 		}
 		if i == 1 {
+			checkBindings(t, view)
 			if err := view.Click("详细记录"); err != nil {
 				t.Fatal(err)
 			}
+			if err := view.Focus("搜索旅人或卡池"); err != nil {
+				t.Fatal(err)
+			}
+			view.Type("测试")
 			s.records.Records = []tracker.Record{{RecentFive: tracker.RecentFive{Name: "测试明细"}}}
+			p.publish()
 			view.Frame()
+			if !view.Focused("搜索旅人或卡池") || s.query.Query != "测试" {
+				t.Fatal("record results interrupted query editing")
+			}
 			if !view.HasText("测试明细") {
 				t.Fatal("详细记录表未显示数据")
 			}
@@ -89,7 +98,7 @@ func TestTrackerWorkbenchNavigation(t *testing.T) {
 			}
 		}
 	}
-	if item, ok := view.Access("删除"); !ok || !item.Disabled {
+	if item, ok := view.AccessNamed("删除"); !ok || !item.Disabled {
 		t.Fatal("最后一个账号仍可删除")
 	}
 	if err := view.Click("第三方许可"); err != nil {
@@ -107,6 +116,17 @@ func TestTrackerWorkbenchNavigation(t *testing.T) {
 	if err := view.Click("创建账号"); err != nil {
 		t.Fatal(err)
 	}
+	if err := view.Focus("账号名称"); err != nil {
+		t.Fatal(err)
+	}
+	view.Type("旅行者")
+	if !view.Focused("账号名称") || s.name != "旅行者" {
+		t.Fatal("account input lost focus or edits", s.name)
+	}
+	if next, ok := view.AccessNamed("继续"); !ok || next.Disabled {
+		t.Fatal("valid account name did not enable submit")
+	}
+	checkBindings(t, view)
 	if _, ok := view.Find("继续"); !ok {
 		t.Fatal("创建账号表单未打开")
 	}

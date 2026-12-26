@@ -4,15 +4,15 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	portable "github.com/stellasora-cafe/ss-cafe-tool"
+	"github.com/stellasora-cafe/noyabox"
 )
 
 func TestDevBuildBadge(t *testing.T) {
 	p := &panel{theme: func(bool) *ui.Theme { return ui.DarkTheme() }, region: regionCN}
 	v := ui.NewTester(p.view, launcherWidth, launcherHeight)
 	r, found := v.Find("DEV BUILD")
-	if found != portable.DevBuild {
-		t.Fatalf("badge visible = %v, devbuild = %v", found, portable.DevBuild)
+	if found != noyabox.DevBuild {
+		t.Fatalf("badge visible = %v, devbuild = %v", found, noyabox.DevBuild)
 	}
 	if !found {
 		return
@@ -22,6 +22,7 @@ func TestDevBuildBadge(t *testing.T) {
 	}
 	for _, open := range []*bool{&p.tools, &p.diagnostics, &p.settingsOpen} {
 		*open = true
+		p.publish()
 		v.Frame()
 		// Sample the opaque background inside the badge to catch modal dimming.
 		color := v.Image().RGBAAt(int(r.X+5), int(r.Y+4))
@@ -29,5 +30,6 @@ func TestDevBuildBadge(t *testing.T) {
 			t.Fatalf("badge covered by modal: %v", color)
 		}
 		*open = false
+		p.publish()
 	}
 }

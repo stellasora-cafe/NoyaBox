@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -24,8 +25,10 @@ func TestBannerKeepsImageEdgesAndSlides(t *testing.T) {
 		makeBanner(color.RGBA{R: 255, A: 255}),
 		makeBanner(color.RGBA{G: 255, A: 255}),
 	}}
-	tester := ui.NewTester(func(ctx *ui.Context) {
-		ui.Column(ctx).Width(bannerWidth).Children(func() { p.bannerView(ctx, ui.DarkTheme()) })
+	var clock *ui.Context
+	tester := ui.NewTester(func() {
+		clock = ui.Current()
+		ui.Column().Style(s.Width(bannerWidth)).Children(func() { p.bannerView(ui.DarkTheme()) })
 	}, bannerWidth, bannerHeight)
 	y := bannerHeight / 2
 	if edge := tester.Image().RGBAAt(3, y); edge.B < 240 {
@@ -35,11 +38,12 @@ func TestBannerKeepsImageEdgesAndSlides(t *testing.T) {
 		t.Fatalf("wide banner was stretched to cover the stage: %v", color)
 	}
 	p.carousel.interval = 5 * time.Second
-	if !p.carousel.move(len(p.banners), -1, tester.Now(), 0) || p.carousel.index != 1 {
+	if !p.carousel.move(len(p.banners), -1, clock.Now(), 0) || p.carousel.index != 1 {
 		t.Fatal("previous slide did not wrap from first to last")
 	}
+	p.publish()
 	tester.Frame()
-	tester.Advance(bannerSlideTime / 2)
+	tester.Advance(bannerSlideTime/2 - 16*time.Millisecond)
 	frame := tester.Image()
 	if left, right := frame.RGBAAt(20, y), frame.RGBAAt(bannerWidth-20, y); left.G < 220 || right.R < 220 {
 		t.Fatalf("mid-slide should show both banners: left=%v right=%v", left, right)
@@ -48,10 +52,10 @@ func TestBannerKeepsImageEdgesAndSlides(t *testing.T) {
 	if center := tester.Image().RGBAAt(bannerWidth/2, y); center.G < 240 {
 		t.Fatalf("slide did not finish: %v", center)
 	}
-	p.carousel.start = time.Now().Add(-time.Second)
-	tester.Press(210, float32(y))
-	tester.Move(114, float32(y))
-	tester.Release(114, float32(y))
+	p.carousel.start = clock.Now().Add(-time.Second)
+	tester.Press(ui.Point{X: 210, Y: float32(y)}, 0)
+	tester.MoveTo(ui.Point{X: 114, Y: float32(y)})
+	tester.Release(ui.Point{X: 114, Y: float32(y)})
 	if p.carousel.index != 0 || p.carousel.direction != 1 {
 		t.Fatal("dragging left should advance and wrap to the first banner")
 	}

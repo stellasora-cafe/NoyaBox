@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 
-	"github.com/stellasora-cafe/ss-cafe-tool/jploc"
+	"github.com/stellasora-cafe/noyabox/jploc"
 )
 
 type cloudNetwork struct {

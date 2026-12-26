@@ -15,8 +15,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/stellasora-cafe/ss-cafe-tool/jploc"
-	"github.com/stellasora-cafe/ss-cafe-tool/tracker"
+	"github.com/stellasora-cafe/noyabox/jploc"
+	"github.com/stellasora-cafe/noyabox/tracker"
 )
 
 // Each session owns its engine until its shutdown completes.
@@ -69,10 +69,10 @@ func newTracker(p *panel, directory string) *trackerController {
 			cache.repainted()
 			return
 		}
-		mygo.RunOnMain(func() {
+		window.Update(func() {
 			cache.repainted()
-			if !window.IsDestroyed() {
-				window.Invalidate()
+			if !window.IsDestroyed() && p.signals != nil {
+				p.signals.portraits.Update(func(n int) int { return n + 1 })
 			}
 		})
 	})
@@ -103,6 +103,7 @@ func (s *trackerController) stopBeforeClose() bool {
 }
 
 func (s *trackerController) start() {
+	defer s.p.publish()
 	if s.closing {
 		return
 	}
@@ -308,6 +309,9 @@ func (s *trackerController) loadImages(items []tracker.CalendarItem) {
 					return
 				}
 				s.images[key] = img
+				if v := s.p.signals; v != nil {
+					v.covers.Update(func(n int) int { return n + 1 })
+				}
 			})
 		}()
 	}
@@ -384,6 +388,7 @@ func runTracker[T any](s *trackerController, label string, call func(context.Con
 	s.busy = true
 	s.status = label + "…"
 	s.task = tracker.Task{}
+	s.p.publish()
 	ctx := s.session.Context
 	go func() {
 		result, err := call(ctx)

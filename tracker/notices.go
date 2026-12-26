@@ -1,6 +1,6 @@
 package tracker
 
-import portable "github.com/stellasora-cafe/ss-cafe-tool"
+import "github.com/stellasora-cafe/noyabox"
 
 // ThirdPartyNotices contains the toolbox's embedded third-party attribution and licenses.
-var ThirdPartyNotices = portable.ThirdPartyNotices
+var ThirdPartyNotices = noyabox.ThirdPartyNotices

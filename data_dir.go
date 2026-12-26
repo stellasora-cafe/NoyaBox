@@ -1,4 +1,4 @@
-package portable
+package noyabox
 
 import (
 	"os"
@@ -14,5 +14,19 @@ func DefaultDataDir(executable string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(base, "ss-cafe-tool"), nil
+	// Only fall back when the new path is absent. Never silently switch
+	// profiles when a directory is inaccessible.
+	current := filepath.Join(base, ID)
+	if _, err := os.Stat(current); !os.IsNotExist(err) {
+		return current, err
+	}
+	legacy := filepath.Join(base, "ss-cafe-tool")
+	info, err := os.Stat(legacy)
+	if err != nil && !os.IsNotExist(err) {
+		return "", err
+	}
+	if err == nil && info.IsDir() {
+		return legacy, nil
+	}
+	return current, nil
 }

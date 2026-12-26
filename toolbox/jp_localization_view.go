@@ -12,8 +12,9 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/stellasora-cafe/ss-cafe-tool/jploc"
+	"github.com/stellasora-cafe/noyabox/jploc"
 )
 
 type locModuleSize struct {
@@ -52,7 +53,8 @@ func (p *panel) openLoc() {
 		p.tracker.start()
 	}
 	p.refreshLoc()
-	p.window.Invalidate()
+
+	p.publish()
 }
 
 func (p *panel) stopLocRefresh() {
@@ -88,7 +90,8 @@ func (p *panel) refreshBestCF(force bool) {
 	p.locBestCFLoading = true
 	p.locBestCFErr = ""
 	if p.window != nil {
-		p.window.Invalidate()
+
+		p.publish()
 	}
 	go func() {
 		var status jploc.BestCFStatus
@@ -100,7 +103,7 @@ func (p *panel) refreshBestCF(force bool) {
 		} else {
 			status, err = m.RefreshBestCF(ctx)
 		}
-		mygo.RunOnMain(func() {
+		p.window.Update(func() {
 			if ctx.Err() != nil || p.window == nil || p.window.IsDestroyed() || regionCtx != p.regionCtx {
 				return
 			}
@@ -110,7 +113,7 @@ func (p *panel) refreshBestCF(force bool) {
 			if err != nil {
 				p.locBestCFErr = err.Error()
 			}
-			p.window.Invalidate()
+			p.publish()
 		})
 	}()
 }
@@ -127,7 +130,8 @@ func (p *panel) rotateBestCF() {
 		p.locBestCF = status
 		p.locBestCFErr = ""
 		if p.window != nil {
-			p.window.Invalidate()
+
+			p.publish()
 		}
 		return
 	}
@@ -178,7 +182,7 @@ func (p *panel) refreshLoc() {
 				snapshot.sizes[id] = locModuleSize{Count: ms.Count, Bytes: ms.Bytes}
 			}
 		}
-		mygo.RunOnMain(func() {
+		p.window.Update(func() {
 			if ctx.Err() != nil || p.window == nil || p.window.IsDestroyed() || epoch != p.locEpoch {
 				return
 			}
@@ -186,12 +190,13 @@ func (p *panel) refreshLoc() {
 			if regionCtx == p.regionCtx && dir == p.directory {
 				p.locStatus = snapshot
 			}
-			p.window.Invalidate()
+
+			p.publish()
 		})
 	}()
 }
 
-func patchStatusBadge(region launcherRegion, s jploc.InstallStatus, latestResVer string, pal trackerPalette, muted ui.Color) (string, ui.Color) {
+func patchStatusBadge(region launcherRegion, s jploc.InstallStatus, latestResVer string, pal trackerPalette, muted style.Color) (string, style.Color) {
 	meta := patchMetaFor(region)
 	for _, state := range s.Files {
 		if state == "modified_unknown" || state == "missing" {
@@ -224,7 +229,8 @@ func (p *panel) savePatchSettings(region launcherRegion, settings locSettings) {
 	} else {
 		p.locSettings = settings
 	}
-	p.window.Invalidate()
+
+	p.publish()
 }
 
 func (p *panel) openBackupFolder() {
@@ -232,7 +238,8 @@ func (p *panel) openBackupFolder() {
 	_ = os.MkdirAll(backupDir, 0755)
 	if err := mygo.Shell.OpenPath(backupDir); err != nil {
 		p.status = "无法打开备份目录。"
-		p.window.Invalidate()
+
+		p.publish()
 	}
 }
 
@@ -252,7 +259,8 @@ func (p *panel) pickLoc(folder bool, action string) {
 	}
 	if err != nil {
 		p.status = err.Error()
-		p.window.Invalidate()
+
+		p.publish()
 		return
 	}
 	if len(paths) > 0 {
@@ -330,8 +338,15 @@ func selectionMatchesInstalled(region launcherRegion, selected []string, s jploc
 	return true
 }
 
-func (p *panel) locView(c *ui.Context) {
-	t := c.Theme()
+func (p *panel) locView() {
+	region := p.region
+	ui.ScrollView().Key("loc-scroll-"+string(region)).Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
+		ui.Dynamic(func() { p.signals.patch.Get(); p.locContent() })
+	})
+}
+func (p *panel) locContent() {
+	c := ui.Current()
+	t := ui.Untrack(c.Theme)
 	pal := paletteOf(t)
 	busy := !p.canSwitchRegion()
 	region := p.region
@@ -349,358 +364,390 @@ func (p *panel) locView(c *ui.Context) {
 	selectionDirty := known && s.localErr == nil && hasPatched && !selectionMatchesInstalled(region, settings.JPLocEnabledModules, s.local)
 
 	compactCard := func(body func()) {
-		ui.Column(c).FillWidth().Padding(13, 16, 13, 16).Gap(8).Radius(14).
-			Background(pal.card).Border(1, pal.line).Shadow(0, 2, 8, 0, pal.shadow).Children(body)
+
+		ui.Column().Style(style.Width(style.Fill), style.Padding(13, 16, 13, 16), style.Gap(8), style.Radius(14), style.Background(pal.card), style.BorderWidth(1), style.BorderColor(pal.line), style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 8, Spread: 0, Color: pal.shadow})).Children(body)
 	}
 
-	ui.Scroll(c.Key("loc-scroll-" + string(region))).FillWidth().Grow(1).MinHeight(0).Children(func() {
-		ui.Column(c).FillWidth().Gap(10).Padding(2, 4, 14, 2).Children(func() {
-			// Card 1: Unified Status Overview + Smart Primary Actions (immediately actionable in one viewport)
-			compactCard(func() {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-					sectionTitle(c, "当前"+meta.regionName+"客户端")
-					ui.Spacer(c)
-					if known && s.localErr == nil {
-						label, color := patchStatusBadge(region, s.local, s.latest.ResVer, pal, t.TextMuted)
-						pill(c, label, color)
-					} else if p.locLoading {
-						pill(c, "正在检测", pal.accent)
-					}
-					if known {
-						switch s.probe.Status {
-						case jploc.ProbeMatch:
-							pill(c, "版本一致", pal.up)
-						case jploc.ProbeUpdate:
-							if cloudReadyForUpdate {
-								pill(c, "新版"+meta.noun+"已就绪", pal.accent)
-							} else {
-								pill(c, meta.regionName+"有新热更", pal.amber)
-							}
-						case jploc.ProbeMaintenance:
-							pill(c, "服务器维护中", pal.amber)
-						case jploc.ProbeUnknown:
-							pill(c, "暂未核对线上", t.TextMuted)
-						}
-					}
-				})
-
-				// Version & Cloud Summary Line
-				var versionLine string
+	ui.Column().Style(style.Width(style.Fill), style.Gap(10), style.Padding(2, 4, 14, 2)).Children(func() {
+		// Card 1: Unified Status Overview + Smart Primary Actions (immediately actionable in one viewport)
+		compactCard(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+				sectionTitle("当前" + meta.regionName + "客户端")
+				ui.Spacer()
 				if known && s.localErr == nil {
-					versionLine = fmt.Sprintf("本地 %s（资源 %s）", displayVersion(s.local.Local.GameVersion), displayVersion(s.local.Local.ResVer))
-				} else if p.directory == "" {
-					versionLine = "请先选择" + meta.regionName + "游戏安装目录"
-				} else {
-					versionLine = "点击「更多维护 → 刷新状态」核对本地版本"
+					label, color := patchStatusBadge(region, s.local, s.latest.ResVer, pal, style.Palette.TextMuted)
+					pill(label, color)
+				} else if p.locLoading {
+					pill("正在检测", pal.accent)
 				}
-				switch {
-				case s.latest.ReleaseID != "":
-					versionLine += fmt.Sprintf("  ·  云端最新 %s（资源 %s）", displayVersion(s.latest.GameVersion), displayVersion(s.latest.ResVer))
-				case s.hasCached:
-					versionLine += fmt.Sprintf("  ·  本地已缓存 %s（资源 %s）", displayVersion(s.cached.GameVersion), displayVersion(s.cached.ResVer))
-				case cloudUnavailable:
-					versionLine += "  ·  云端暂未连接，可直接导入本地离线包"
-				case p.locLoading:
-					versionLine += "  ·  正在读取云端版本…"
-				}
-				ui.Text(c, versionLine).FillWidth().FontSize(13)
-
-				// Directory & Backup Line
-				directory := p.directory
-				if directory == "" {
-					directory = "尚未设置" + meta.regionName + "游戏目录"
-				}
-				backupHint := "首次安装时会自动备份原文件至 " + meta.backupFolderName
-				if known && s.localErr == nil && hasPatched {
-					if s.local.BackupComplete {
-						backupHint = "原版备份完整，随时可一键无损还原"
-					} else {
-						backupHint = "部分外部" + meta.noun + "文件缺少备份，可在「更多维护」导入旧备份或通过修复恢复"
-					}
-				}
-				ui.Text(c, directory+"  ·  "+backupHint).FillWidth().SingleLine().Ellipsis("…").FontSize(12).TextColor(t.TextMuted)
-
-				// Contextual Guidance Callout (only rendered when user action is helpful)
-				if hasMaintenance && s.probe.Detail != "" {
-					ui.Column(c).FillWidth().Padding(9, 12, 9, 12).Radius(10).Background(pal.amber.Alpha(.14)).Children(func() {
-						ui.Text(c, s.probe.Detail).FillWidth().FontSize(12).TextColor(pal.amber)
-					})
-				}
-				if known && s.localErr != nil {
-					ui.Column(c).FillWidth().Padding(9, 12, 9, 12).Radius(10).Background(pal.coral.Alpha(.12)).Children(func() {
-						ui.Text(c, "本地状态读取失败："+s.localErr.Error()).FillWidth().FontSize(12).TextColor(pal.coral)
-					})
-				} else if hasUpdate && hasPatched {
-					hint := fmt.Sprintf("检测到%s已推送新热更新（资源 %s），建议先点击下方按钮一键还原原版，启动游戏更新完毕退出后再重新启用%s。", meta.regionName, displayVersion(s.probe.Remote.ResVer), meta.noun)
-					if cloudReadyForUpdate {
-						hint = fmt.Sprintf("检测到%s已推送新热更新（资源 %s），且最新版%s已同步上线。先还原原版并完成游戏热更后，即可一键更新。", meta.regionName, displayVersion(s.probe.Remote.ResVer), meta.noun)
-					}
-					ui.Column(c).FillWidth().Padding(9, 12, 9, 12).Radius(10).Background(pal.amber.Alpha(.14)).Children(func() {
-						ui.Text(c, hint).FillWidth().FontSize(12).TextColor(pal.amber)
-					})
-				} else if selectionDirty {
-					ui.Column(c).FillWidth().Padding(9, 12, 9, 12).Radius(10).Background(pal.accentSoft).Children(func() {
-						ui.Text(c, "模块勾选已调整，点击下方「同步所选模块」后才会生效；取消勾选的模块会自动还原为官方原版。").FillWidth().FontSize(12).TextColor(pal.accent)
-					})
-				} else if known && s.probe.Status == jploc.ProbeUnknown && s.probe.Detail != "" {
-					ui.Text(c, "线上版本核对未完成："+s.probe.Detail).FillWidth().FontSize(12).TextColor(t.TextMuted)
-				}
-				if known && s.localErr == nil {
-					for _, warning := range s.local.Warnings {
-						if cloudUnavailable && strings.HasPrefix(warning, "无法获取") {
-							continue
-						}
-						ui.Text(c, warning).FillWidth().FontSize(12).TextColor(pal.amber)
-					}
-				}
-
-				// Smart Primary Action Row
-				disabled := busy || p.directory == "" || p.pending != ""
-				noModules := len(settings.JPLocEnabledModules) == 0
-
-				primaryLabel := "一键安装" + meta.noun
-				primaryAction := locInstall
-				primaryDisabled := disabled || noModules || cloudUnavailable
-				primaryTooltip := ""
-				switch {
-				case hasUpdate && hasPatched && s.local.BackupComplete:
-					primaryLabel = locRestoreForUpdate
-					primaryAction = locRestoreForUpdate
-					primaryDisabled = disabled
-				case selectionDirty:
-					primaryLabel = "同步所选模块"
-					primaryAction = locInstall
-				case hasPatched:
-					primaryLabel = "更新 / 校验" + meta.noun
-					primaryAction = locInstall
-				}
-				if primaryAction == locInstall && cloudUnavailable {
-					primaryTooltip = "当前暂未连接云端发布源，请点击右侧「导入离线包」使用本地 ZIP 或目录安装"
-				}
-
-				trackerRow(c, func() {
-					btn := ui.PrimaryButton(c, primaryLabel).Disabled(primaryDisabled).OnClick(func() {
-						if primaryAction == locRestoreForUpdate {
-							p.run(locRestoreForUpdate)
+				if known {
+					switch s.probe.Status {
+					case jploc.ProbeMatch:
+						pill("版本一致", pal.up)
+					case jploc.ProbeUpdate:
+						if cloudReadyForUpdate {
+							pill("新版"+meta.noun+"已就绪", pal.accent)
 						} else {
-							p.run(locInstall)
+							pill(meta.regionName+"有新热更", pal.amber)
 						}
-					})
-					if primaryTooltip != "" {
-						btn.Tooltip(primaryTooltip)
-					}
-					ui.MenuButton(c, locImport, func(menu *ui.Menu) {
-						if menu.Item("从 ZIP 压缩包导入").Chosen() {
-							p.pickLoc(false, locImport)
-						}
-						if menu.Item("从已解压目录导入").Chosen() {
-							p.pickLoc(true, locImport)
-						}
-					}).Disabled(disabled || noModules)
-					restoreDisabled := disabled || (known && s.localErr == nil && !hasPatched)
-					ui.Button(c, "还原"+meta.originalName).Disabled(restoreDisabled).OnClick(func() { p.confirmWrite(locRestore) })
-					ui.Spacer(c)
-					ui.MenuButton(c, "更多维护", func(menu *ui.Menu) {
-						refreshLabel := "刷新状态"
-						if p.locLoading {
-							refreshLabel = "检测中…"
-						}
-						if menu.Item(refreshLabel).Disabled(p.locLoading || busy).Chosen() {
-							p.refreshLoc()
-						}
-						if menu.Item(locReapply).Disabled(disabled || noModules || cloudUnavailable).Chosen() {
-							p.run(locReapply)
-						}
-						if menu.Item(locExternal).Disabled(disabled).Chosen() {
-							p.pickLoc(true, locExternal)
-						}
-						menu.Separator()
-						if menu.Item("更改" + meta.regionName + "游戏目录").Disabled(busy).Chosen() {
-							p.choose()
-						}
-						if menu.Item("打开备份目录").Chosen() {
-							p.openBackupFolder()
-						}
-						if meta.noticeURL != "" {
-							menu.Separator()
-							if menu.Item("打开" + meta.noticeLabel).Chosen() {
-								_ = mygo.Shell.OpenExternal(meta.noticeURL)
-							}
-						}
-					}).Tooltip("备份目录：" + backupRoot)
-				})
-
-				if busy {
-					ui.Progress(c, p.fraction).Label(p.phase).FillWidth()
-					if p.status != "" {
-						ui.Text(c, launchBarLine(p.status)).FontSize(12).TextColor(t.TextMuted)
+					case jploc.ProbeMaintenance:
+						pill("服务器维护中", pal.amber)
+					case jploc.ProbeUnknown:
+						pill("暂未核对线上", style.Palette.TextMuted)
 					}
 				}
 			})
 
-			// Card 2: Module Selection with Live Installed Status Pills
-			compactCard(func() {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-					sectionTitle(c, meta.noun+"内容模块")
-					ui.Spacer(c)
-					ui.Button(c.Key("select-all-"+string(region)), "全选").Disabled(busy).OnClick(func() {
-						next := settings
-						next.JPLocEnabledModules = nil
-						for _, mod := range meta.profile.Modules {
-							next.JPLocEnabledModules = append(next.JPLocEnabledModules, mod.ID)
-						}
-						p.savePatchSettings(region, next)
-					})
-					ui.Button(c.Key("clear-all-"+string(region)), "清空").Disabled(busy).OnClick(func() {
-						next := settings
-						next.JPLocEnabledModules = []string{}
-						p.savePatchSettings(region, next)
-					})
-				})
+			// Version & Cloud Summary Line
+			var versionLine string
+			if known && s.localErr == nil {
+				versionLine = fmt.Sprintf("本地 %s（资源 %s）", displayVersion(s.local.Local.GameVersion), displayVersion(s.local.Local.ResVer))
+			} else if p.directory == "" {
+				versionLine = "请先选择" + meta.regionName + "游戏安装目录"
+			} else {
+				versionLine = "点击「更多维护 → 刷新状态」核对本地版本"
+			}
+			switch {
+			case s.latest.ReleaseID != "":
+				versionLine += fmt.Sprintf("  ·  云端最新 %s（资源 %s）", displayVersion(s.latest.GameVersion), displayVersion(s.latest.ResVer))
+			case s.hasCached:
+				versionLine += fmt.Sprintf("  ·  本地已缓存 %s（资源 %s）", displayVersion(s.cached.GameVersion), displayVersion(s.cached.ResVer))
+			case cloudUnavailable:
+				versionLine += "  ·  云端暂未连接，可直接导入本地离线包"
+			case p.locLoading:
+				versionLine += "  ·  正在读取云端版本…"
+			}
+			ui.Text(versionLine).Style(style.Width(style.Fill), style.FontSize(13))
 
-				renderModuleCard := func(mod jploc.Module, compact bool) {
-					checked := slices.Contains(settings.JPLocEnabledModules, mod.ID)
-					installed := known && s.localErr == nil && s.local.Modules[mod.ID]
-					label := moduleTitle(region, mod)
-					sizeText := ""
-					if size, ok := s.sizes[mod.ID]; ok {
-						sizeText = fmt.Sprintf("%d 个文件 · %s", size.Count, formatBytes(size.Bytes))
-					}
-					box := ui.Column(c).Padding(7, 11, 7, 11).Radius(10).Background(pal.sunken).Gap(2)
-					if compact {
-						box = box.Grow(1).Basis(0).MinWidth(0)
-					} else {
-						box = box.FillWidth()
-					}
-					box.Children(func() {
-						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-							ui.Checkbox(c.Key(string(region)+"-"+mod.ID), &checked, label).Disabled(busy).OnChange(func() {
-								next := settings
-								ids := slices.Clone(next.JPLocEnabledModules)
-								if checked {
-									if !slices.Contains(ids, mod.ID) {
-										ids = append(ids, mod.ID)
-									}
-								} else {
-									ids = slices.DeleteFunc(ids, func(id string) bool { return id == mod.ID })
-								}
-								next.JPLocEnabledModules = ids
-								p.savePatchSettings(region, next)
-							})
-							if !compact && sizeText != "" {
-								ui.Text(c, sizeText).FontSize(12).TextColor(t.TextMuted).SingleLine()
-							}
-							ui.Spacer(c)
-							if known && s.localErr == nil {
-								switch {
-								case installed && checked:
-									pill(c, "已生效", pal.up)
-								case installed && !checked:
-									pill(c, "待移除", pal.amber)
-								case !installed && checked && hasPatched:
-									pill(c, "待安装", pal.accent)
-								default:
-									pill(c, "未安装", t.TextMuted)
-								}
-							}
-						})
-						sub := moduleSubtitle(region, mod.ID)
-						if compact && sizeText != "" {
-							if sub != "" {
-								sub = sizeText + " · " + sub
-							} else {
-								sub = sizeText
-							}
-						}
-						if sub != "" {
-							ui.Text(c, sub).FillWidth().FontSize(12).TextColor(t.TextMuted).Padding(0, 0, 0, 26)
-						}
-					})
-				}
-
-				mods := meta.profile.Modules
-				if len(mods) > 3 {
-					for i := 0; i < len(mods); i += 2 {
-						ui.Row(c).FillWidth().Gap(8).Children(func() {
-							renderModuleCard(mods[i], true)
-							if i+1 < len(mods) {
-								renderModuleCard(mods[i+1], true)
-							} else {
-								ui.Box(c).Grow(1).Basis(0)
-							}
-						})
-					}
+			// Directory & Backup Line
+			directory := p.directory
+			if directory == "" {
+				directory = "尚未设置" + meta.regionName + "游戏目录"
+			}
+			backupHint := "首次安装时会自动备份原文件至 " + meta.backupFolderName
+			if known && s.localErr == nil && hasPatched {
+				if s.local.BackupComplete {
+					backupHint = "原版备份完整，随时可一键无损还原"
 				} else {
-					for _, mod := range mods {
-						renderModuleCard(mod, false)
-					}
+					backupHint = "部分外部" + meta.noun + "文件缺少备份，可在「更多维护」导入旧备份或通过修复恢复"
 				}
-			})
+			}
+			ui.Text(directory+"  ·  "+backupHint).Style(style.Width(style.Fill), style.SingleLine(true), style.Ellipsis("…"), style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 
-			// Card 3: Launch Protection & Cloudflare Multi-Source Preferred IP
-			compactCard(func() {
-				sectionTitle(c, "启动守护与下载加速")
-				ui.Column(c).FillWidth().Gap(6).Children(func() {
-					protected := settings.JPLocProtectedLaunch
-					ui.Checkbox(c.Key("protected-"+string(region)), &protected, "启动"+meta.regionName+"前自动检测热更新（推荐）").Disabled(busy).OnChange(func() {
-						next := settings
-						next.JPLocProtectedLaunch = protected
-						p.savePatchSettings(region, next)
-					})
-					ui.Text(c, fmt.Sprintf("检测到%s有新热更时，会先弹窗引导您一键还原原版并进入游戏更新；原版备份存放在启动器同目录 %s。", meta.regionName, meta.backupFolderName)).FillWidth().FontSize(12).TextColor(t.TextMuted).Padding(0, 0, 0, 26)
+			// Contextual Guidance Callout (only rendered when user action is helpful)
 
-					bestCF := settings.bestCFEnabled()
-					ui.Checkbox(c.Key("bestcf-"+string(region)), &bestCF, "启用 Cloudflare 多源优选 IP 加速（国内下载推荐）").Disabled(busy).OnChange(func() {
-						next := settings
-						next.JPLocBestCF = boolPtr(bestCF)
-						p.savePatchSettings(region, next)
-						if bestCF {
-							p.refreshBestCF(false)
-						}
-					})
-					bestCFLine := "已关闭，当前使用系统默认网络下载"
-					if bestCF {
-						switch {
-						case p.locBestCFLoading:
-							bestCFLine = "正在聚合 IPDB 与多源优选库并并发测速…"
-						case p.locBestCF.ActiveIP != "":
-							poolNote := ""
-							if n := len(p.locBestCF.Candidates); n > 1 {
-								poolNote = fmt.Sprintf(" · 可用节点池 %d 个（自动轮换）", n)
-							}
-							bestCFLine = fmt.Sprintf("当前节点：%s（%d ms）%s", p.locBestCF.ActiveIP, p.locBestCF.LatencyMS, poolNote)
-						case p.locBestCFErr != "":
-							bestCFLine = "暂未测得可用节点，已自动回退系统默认网络"
-						default:
-							bestCFLine = "已就绪：聚合多源 Cloudflare 优选 IP 并严格校验证书，存在系统代理时自动让位"
-						}
-					}
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Padding(0, 0, 0, 26).Children(func() {
-						ui.Text(c, bestCFLine).Grow(1).MinWidth(0).FontSize(12).TextColor(t.TextMuted)
-						if bestCF {
-							if len(p.locBestCF.Candidates) > 1 {
-								ui.Button(c.Key("rotate-cf-"+string(region)), "切换节点").Disabled(p.locBestCFLoading || busy).OnClick(p.rotateBestCF)
-							}
-							retestLabel := "重新测速"
-							if p.locBestCFLoading {
-								retestLabel = "测速中…"
-							}
-							ui.Button(c.Key("retest-cf-"+string(region)), retestLabel).Disabled(p.locBestCFLoading || busy).OnClick(func() { p.refreshBestCF(true) })
-						}
-					})
-				})
-			})
+			if hasMaintenance && s.probe.Detail != "" {
 
-			// Card 4: Recent Diagnostic Output (only rendered when present for current region & game dir)
-			if p.locDiagnosticRegion == region && p.locDiagnosticDir == p.directory && p.locDiagnostic != "" {
-				trackerCard(c, "最近一次操作记录", func() {
-					ui.Column(c).FillWidth().Padding(10, 12, 10, 12).Radius(10).Background(pal.sunken).Children(func() {
-						ui.Scroll(c.Key("loc-details-" + string(region))).Height(112).FillWidth().Children(func() {
-							ui.Text(c, p.locDiagnostic).FillWidth().FontSize(12).Selectable()
-						})
-					})
+				ui.Column().Style(style.Width(style.Fill), style.Padding(9, 12, 9, 12), style.Radius(10), style.Background(pal.amber.Alpha(.14))).Children(func() {
+
+					ui.Text(s.probe.Detail).Style(style.Width(style.Fill), style.FontSize(12), style.TextColor(pal.amber))
 				})
 			}
+
+			if known && s.localErr != nil {
+
+				ui.Column().Style(style.Width(style.Fill), style.Padding(9, 12, 9, 12), style.Radius(10), style.Background(pal.coral.Alpha(.12))).Children(func() {
+
+					ui.Text("本地状态读取失败："+s.localErr.Error()).Style(style.Width(style.Fill), style.FontSize(12), style.TextColor(pal.coral))
+				})
+			} else if hasUpdate && hasPatched {
+				hint := fmt.Sprintf("检测到%s已推送新热更新（资源 %s），建议先点击下方按钮一键还原原版，启动游戏更新完毕退出后再重新启用%s。", meta.regionName, displayVersion(s.probe.Remote.ResVer), meta.noun)
+				if cloudReadyForUpdate {
+					hint = fmt.Sprintf("检测到%s已推送新热更新（资源 %s），且最新版%s已同步上线。先还原原版并完成游戏热更后，即可一键更新。", meta.regionName, displayVersion(s.probe.Remote.ResVer), meta.noun)
+				}
+
+				ui.Column().Style(style.Width(style.Fill), style.Padding(9, 12, 9, 12), style.Radius(10), style.Background(pal.amber.Alpha(.14))).Children(func() {
+
+					ui.Text(hint).Style(style.Width(style.Fill), style.FontSize(12), style.TextColor(pal.amber))
+				})
+			} else if selectionDirty {
+
+				ui.Column().Style(style.Width(style.Fill), style.Padding(9, 12, 9, 12), style.Radius(10), style.Background(pal.accentSoft)).Children(func() {
+
+					ui.Text("模块勾选已调整，点击下方「同步所选模块」后才会生效；取消勾选的模块会自动还原为官方原版。").Style(style.Width(style.Fill), style.FontSize(12), style.TextColor(pal.accent))
+				})
+			} else if known && s.probe.Status == jploc.ProbeUnknown && s.probe.Detail != "" {
+				ui.Text("线上版本核对未完成："+s.probe.Detail).Style(style.Width(style.Fill), style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+			}
+
+			if known && s.localErr == nil {
+				for _, warning := range s.local.Warnings {
+					if cloudUnavailable && strings.HasPrefix(warning, "无法获取") {
+						continue
+					}
+
+					ui.Text(warning).Style(style.Width(style.Fill), style.FontSize(12), style.TextColor(pal.amber))
+				}
+			}
+
+			// Smart Primary Action Row
+			disabled := busy || p.directory == "" || p.pending != ""
+			noModules := len(settings.JPLocEnabledModules) == 0
+
+			primaryLabel := "一键安装" + meta.noun
+			primaryAction := locInstall
+			primaryDisabled := disabled || noModules || cloudUnavailable
+			primaryTooltip := ""
+
+			switch {
+			case hasUpdate && hasPatched && s.local.BackupComplete:
+				primaryLabel = locRestoreForUpdate
+				primaryAction = locRestoreForUpdate
+				primaryDisabled = disabled
+			case selectionDirty:
+				primaryLabel = "同步所选模块"
+				primaryAction = locInstall
+			case hasPatched:
+				primaryLabel = "更新 / 校验" + meta.noun
+				primaryAction = locInstall
+			}
+			if primaryAction == locInstall && cloudUnavailable {
+				primaryTooltip = "当前暂未连接云端发布源，请点击右侧「导入离线包」使用本地 ZIP 或目录安装"
+			}
+
+			trackerRow(func() {
+				btn := ui.PrimaryButton(primaryLabel).Disabled(primaryDisabled).OnClick(func() {
+					defer p.publish()
+					p.run(primaryAction)
+				})
+				if primaryTooltip != "" {
+					btn.Tooltip(primaryTooltip)
+				}
+				ui.MenuButton(locImport, func(menu *ui.Menu) {
+					menu.Item("从 ZIP 压缩包导入").OnClick(func() {
+						defer p.publish()
+						p.pickLoc(false, locImport)
+					})
+					menu.Item("从已解压目录导入").OnClick(func() {
+						defer p.publish()
+						p.pickLoc(true, locImport)
+					})
+				}).Disabled(disabled || noModules)
+				restoreDisabled := disabled || (known && s.localErr == nil && !hasPatched)
+				ui.Button("还原" + meta.originalName).Disabled(restoreDisabled).OnClick(func() { defer p.publish(); p.confirmWrite(locRestore) })
+				ui.Spacer()
+				ui.MenuButton("更多维护", func(menu *ui.Menu) {
+					refreshLabel := "刷新状态"
+					if p.locLoading {
+						refreshLabel = "检测中…"
+					}
+					menu.Item(refreshLabel).Disabled(p.locLoading || busy).OnClick(func() {
+						defer p.publish()
+						p.refreshLoc()
+					})
+					menu.Item(locReapply).Disabled(disabled || noModules || cloudUnavailable).OnClick(func() {
+						defer p.publish()
+						p.run(locReapply)
+					})
+					menu.Item(locExternal).Disabled(disabled).OnClick(func() {
+						defer p.publish()
+						p.pickLoc(true, locExternal)
+					})
+					menu.Separator()
+					menu.Item("更改" + meta.regionName + "游戏目录").Disabled(busy).OnClick(func() {
+						defer p.publish()
+						p.choose()
+					})
+					menu.Item("打开备份目录").OnClick(func() {
+						defer p.publish()
+						p.openBackupFolder()
+					})
+					if meta.noticeURL != "" {
+						menu.Separator()
+						menu.Item("打开" + meta.noticeLabel).OnClick(func() {
+							defer p.publish()
+							_ = mygo.Shell.OpenExternal(meta.noticeURL)
+						})
+					}
+				}).Tooltip("备份目录：" + backupRoot)
+			})
+
+			if busy {
+				ui.ProgressBar(p.signals.fraction).Label(p.signals.phase).Style(style.Width(style.Fill))
+				ui.Show(func() bool { return p.signals.status.Get() != "" }, func() { ui.Text(p.signals.status).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted)) })
+			}
 		})
+
+		// Card 2: Module Selection with Live Installed Status Pills
+		compactCard(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+				sectionTitle(meta.noun + "内容模块")
+				ui.Spacer()
+				ui.Button("全选").Key("select-all-" + string(region)).Disabled(busy).OnClick(func() {
+					defer p.publish()
+					next := settings
+					next.JPLocEnabledModules = nil
+					for _, mod := range meta.profile.Modules {
+						next.JPLocEnabledModules = append(next.JPLocEnabledModules, mod.ID)
+					}
+					p.savePatchSettings(region, next)
+				})
+				ui.Button("清空").Key("clear-all-" + string(region)).Disabled(busy).OnClick(func() {
+					defer p.publish()
+					next := settings
+					next.JPLocEnabledModules = []string{}
+					p.savePatchSettings(region, next)
+				})
+			})
+
+			renderModuleCard := func(mod jploc.Module, compact bool) {
+				checked := slices.Contains(settings.JPLocEnabledModules, mod.ID)
+				installed := known && s.localErr == nil && s.local.Modules[mod.ID]
+				label := moduleTitle(region, mod)
+				sizeText := ""
+				if size, ok := s.sizes[mod.ID]; ok {
+					sizeText = fmt.Sprintf("%d 个文件 · %s", size.Count, formatBytes(size.Bytes))
+				}
+
+				box := ui.Column().Style(style.Padding(7, 11, 7, 11), style.Radius(10), style.Background(pal.sunken), style.Gap(2))
+				if compact {
+
+					box = box.Style(style.Grow(1), style.Basis(0), style.MinWidth(0))
+				} else {
+
+					box = box.Style(style.Width(style.Fill))
+				}
+				box.Children(func() {
+					ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+
+						checkedValue := ui.NewSignal(checked)
+						ui.Checkbox(checkedValue, label).Key(string(region) + "-" + mod.ID).Disabled(busy).OnChange(func() {
+							checked = checkedValue.Peek()
+							next := settings
+							ids := slices.Clone(next.JPLocEnabledModules)
+							if checked {
+								if !slices.Contains(ids, mod.ID) {
+									ids = append(ids, mod.ID)
+								}
+							} else {
+								ids = slices.DeleteFunc(ids, func(id string) bool { return id == mod.ID })
+							}
+							next.JPLocEnabledModules = ids
+							p.savePatchSettings(region, next)
+						})
+						if !compact && sizeText != "" {
+							ui.Text(sizeText).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+						}
+						ui.Spacer()
+						if known && s.localErr == nil {
+							switch {
+							case installed && checked:
+								pill("已生效", pal.up)
+							case installed && !checked:
+								pill("待移除", pal.amber)
+							case !installed && checked && hasPatched:
+								pill("待安装", pal.accent)
+							default:
+								pill("未安装", style.Palette.TextMuted)
+							}
+						}
+					})
+					sub := moduleSubtitle(region, mod.ID)
+					if compact && sizeText != "" {
+						if sub != "" {
+							sub = sizeText + " · " + sub
+						} else {
+							sub = sizeText
+						}
+					}
+					if sub != "" {
+						ui.Text(sub).Style(style.Width(style.Fill), style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.Padding(0, 0, 0, 26))
+					}
+				})
+			}
+
+			mods := meta.profile.Modules
+
+			if len(mods) > 3 {
+				for i := 0; i < len(mods); i += 2 {
+					ui.Row().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+						renderModuleCard(mods[i], true)
+						if i+1 < len(mods) {
+							renderModuleCard(mods[i+1], true)
+						} else {
+							ui.Box().Style(style.Grow(1), style.Basis(0))
+						}
+					})
+				}
+			} else {
+				for _, mod := range mods {
+					renderModuleCard(mod, false)
+				}
+			}
+		})
+
+		// Card 3: Launch Protection & Cloudflare Multi-Source Preferred IP
+		compactCard(func() {
+			sectionTitle("启动守护与下载加速")
+			ui.Column().Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
+				protected := settings.JPLocProtectedLaunch
+
+				protectedValue := ui.NewSignal(protected)
+				ui.Checkbox(protectedValue, "启动"+meta.regionName+"前自动检测热更新（推荐）").Key("protected-" + string(region)).Disabled(busy).OnChange(func() {
+					protected = protectedValue.Peek()
+					next := settings
+					next.JPLocProtectedLaunch = protected
+					p.savePatchSettings(region, next)
+				})
+				ui.Textf("检测到%s有新热更时，会先弹窗引导您一键还原原版并进入游戏更新；原版备份存放在启动器同目录 %s。", meta.regionName, meta.backupFolderName).Style(style.Width(style.Fill), style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.Padding(0, 0, 0, 26))
+
+				bestCF := settings.bestCFEnabled()
+
+				bestCFValue := ui.NewSignal(bestCF)
+				ui.Checkbox(bestCFValue, "启用 Cloudflare 多源优选 IP 加速（国内下载推荐）").Key("bestcf-" + string(region)).Disabled(busy).OnChange(func() {
+					bestCF = bestCFValue.Peek()
+					next := settings
+					next.JPLocBestCF = boolPtr(bestCF)
+					p.savePatchSettings(region, next)
+					if bestCF {
+						p.refreshBestCF(false)
+					}
+				})
+				bestCFLine := "已关闭，当前使用系统默认网络下载"
+				if bestCF {
+					switch {
+					case p.locBestCFLoading:
+						bestCFLine = "正在聚合 IPDB 与多源优选库并并发测速…"
+					case p.locBestCF.ActiveIP != "":
+						poolNote := ""
+						if n := len(p.locBestCF.Candidates); n > 1 {
+							poolNote = fmt.Sprintf(" · 可用节点池 %d 个（自动轮换）", n)
+						}
+						bestCFLine = fmt.Sprintf("当前节点：%s（%d ms）%s", p.locBestCF.ActiveIP, p.locBestCF.LatencyMS, poolNote)
+					case p.locBestCFErr != "":
+						bestCFLine = "暂未测得可用节点，已自动回退系统默认网络"
+					default:
+						bestCFLine = "已就绪：聚合多源 Cloudflare 优选 IP 并严格校验证书，存在系统代理时自动让位"
+					}
+				}
+				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8), style.Padding(0, 0, 0, 26)).Children(func() {
+					ui.Text(bestCFLine).Style(style.Grow(1), style.MinWidth(0), style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+
+					if bestCF {
+						if len(p.locBestCF.Candidates) > 1 {
+							ui.Button("切换节点").Key("rotate-cf-" + string(region)).Disabled(p.locBestCFLoading || busy).OnClick(p.rotateBestCF)
+						}
+						retestLabel := "重新测速"
+						if p.locBestCFLoading {
+							retestLabel = "测速中…"
+						}
+						ui.Button(retestLabel).Key("retest-cf-" + string(region)).Disabled(p.locBestCFLoading || busy).OnClick(func() { defer p.publish(); p.refreshBestCF(true) })
+					}
+				})
+			})
+		})
+
+		// Card 4: Recent Diagnostic Output (only rendered when present for current region & game dir)
+
+		if p.locDiagnosticRegion == region && p.locDiagnosticDir == p.directory && p.locDiagnostic != "" {
+			trackerCard("最近一次操作记录", func() {
+
+				ui.Column().Style(style.Width(style.Fill), style.Padding(10, 12, 10, 12), style.Radius(10), style.Background(pal.sunken)).Children(func() {
+					ui.ScrollView().Key("loc-details-"+string(region)).Style(style.Height(112), style.Width(style.Fill)).Children(func() {
+						ui.Text(p.locDiagnostic).Style(style.Width(style.Fill), style.FontSize(12)).Selectable()
+					})
+				})
+			})
+		}
 	})
 }

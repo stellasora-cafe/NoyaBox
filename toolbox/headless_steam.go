@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/stellasora-cafe/ss-cafe-tool/jploc"
+	"github.com/stellasora-cafe/noyabox/jploc"
 )
 
 const headlessVersionTimeout = 8 * time.Second

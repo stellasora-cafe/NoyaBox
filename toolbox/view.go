@@ -10,8 +10,9 @@ import (
 	"strconv"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	portable "github.com/stellasora-cafe/ss-cafe-tool"
+	"github.com/stellasora-cafe/noyabox"
 )
 
 const directGame = "直接启动游戏"
@@ -31,7 +32,8 @@ func (p *panel) checkUpdates(interactive bool) {
 		p.settingsOpen = true
 		p.toolboxUpdate = "工具箱：正在检查…"
 		p.releaseURL = ""
-		p.window.Invalidate()
+
+		p.publish()
 		go func() {
 			client := *httpClient
 			client.Transport = p.cloud
@@ -49,7 +51,8 @@ func (p *panel) openFolder() {
 	if filepath.IsAbs(p.directory) {
 		if err := mygo.Shell.OpenPath(p.directory); err != nil {
 			p.status = "打开安装目录失败。"
-			p.window.Invalidate()
+
+			p.publish()
 		}
 	}
 }
@@ -59,6 +62,7 @@ func (p *panel) confirmWrite(action string) {
 }
 
 func (p *panel) promptGameWrite(action string, run func(string)) {
+	defer p.publish()
 	if !p.canSwitchRegion() {
 		return
 	}
@@ -116,83 +120,105 @@ func (p *panel) nextAction() (label, action string) {
 	}
 }
 
-func (p *panel) view(ctx *ui.Context) {
+func (p *panel) view() {
+	ctx := ui.Current()
 	ctx.SetMenuPresentation(ui.PopoverMenus)
-	p.launcherView(ctx)
+	p.bindView()
+	v := p.signals
+	p.launcherView()
 	t := p.theme(true)
-	w, h := ctx.Size()
-	feature := func(key string, open *bool, draw func(*ui.Context)) {
-		p.animatedModal(ctx.Key(key), open, t, func() {
-			ui.Column(ctx).Size(w-96, h-88).Clip().Children(func() { draw(ctx) })
+	feature := func(open *ui.Signal[bool], dismiss, draw func()) {
+		ui.Show(open, func() {
+			p.animatedModal(dismiss, t, func() {
+				ui.Column().Style(style.Width(func() float32 { return ctx.Size().Get().Width - 96 }), style.Height(func() float32 { return ctx.Size().Get().Height - 88 }), style.Overflow(style.Clip)).Children(draw)
+			})
 		})
 	}
-	wasOpen := p.tools
-	feature("tools-overlay", &p.tools, p.toolsView)
-	if wasOpen && !p.tools {
-		p.closeTools()
-	}
-	feature("diagnostics-overlay", &p.diagnostics, p.diagnosticsView)
-	p.settingsDialog(ctx)
-	if p.launchDecision != nil {
-		p.protectedDecisionModal(ctx.Key("protected-decision"))
-	}
-	if p.confirmingWrite {
-		p.messageModal(ctx.Key("confirm-write"), p.writeTitle, p.writeDetail, p.writeLabel, p.answerWrite)
-	}
-	if p.alertTitle != "" {
-		p.messageModal(ctx.Key("host-alert"), p.alertTitle, p.alertMessage, "", func(bool) { p.alertTitle = "" })
-	}
-	if portable.DevBuild {
-		ui.Overlay(ctx, func() {
-			ui.Text(ctx, "DEV BUILD").Absolute().Left(12).Top(6).Padding(3, 8, 3, 8).
-				Radius(4).Background(ui.Hex("#202838")).TextColor(ui.Hex("#ffe09a")).
-				FontSize(13).Bold().HitTest(func(_, _ float32, _ ui.Rect) bool { return false })
+	feature(v.tools, p.closeTools, p.toolsView)
+	feature(v.diagnostics, func() { p.diagnostics = false }, p.diagnosticsView)
+	ui.Show(v.settings, p.settingsDialog)
+	ui.Dynamic(func() {
+		if v.decision.Get() != nil {
+			p.protectedDecisionModal()
+		}
+	})
+	ui.Show(v.confirm, func() { p.messageModal(p.writeTitle, p.writeDetail, p.writeLabel, p.answerWrite) })
+	ui.Dynamic(func() {
+		if a := v.alert.Get(); a[0] != "" {
+			p.messageModal(a[0], a[1], "", func(bool) { p.alertTitle = "" })
+		}
+	})
+	if noyabox.DevBuild {
+		// Overlay order follows creation order. Keep the development marker
+		// above the current dialog, including a nested confirmation.
+		ui.Dynamic(func() {
+			v.tools.Get()
+			v.settings.Get()
+			v.diagnostics.Get()
+			v.confirm.Get()
+			v.decision.Get()
+			v.alert.Get()
+			if p.tracker != nil {
+				v.dialog.Get()
+				v.log.Get()
+			}
+			ui.Overlay(func() {
+				ui.Text("DEV BUILD").Style(style.Position(style.Absolute), style.Left(12), style.Top(6), style.Padding(3, 8, 3, 8), style.Radius(4), style.Background(style.Hex("#202838")), style.TextColor(style.Hex("#ffe09a")), style.FontSize(13), style.FontWeight(style.Bold)).HitTest(func(_, _ float32, _ ui.Rect) bool { return false })
+			})
 		})
 	}
 }
 
-func (p *panel) protectedDecisionModal(ctx *ui.Context) {
+func (p *panel) protectedDecisionModal() {
+	ctx := ui.Current()
 	decision := p.launchDecision
 	meta := patchMetaFor(p.region)
-	open := true
+
 	t := p.theme(true)
-	w, h := ctx.Size()
+
 	title := decision.title
 	if title == "" {
 		title = meta.regionName + "启动保护"
 	}
-	p.animatedModal(ctx, &open, t, func() {
-		ui.Themed(ctx, t).Width(min(500, w-92)).Gap(14).Children(func() {
-			ui.Row(ctx).FillWidth().AlignItems(ui.Center).Children(func() {
-				ui.Text(ctx, title).Bold().FontSize(19)
-				ui.Spacer(ctx)
-				ui.Button(ctx, "×").Label("关闭提示").OnClick(func() { p.launchDecision = nil })
+	p.animatedModal(func() { p.launchDecision = nil }, t, func() {
+
+		ui.Themed(t).Style(style.Width(func() float32 { return min(500, ctx.Size().Get().Width-92) }), style.Gap(14)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+				ui.Text(title).Style(style.FontWeight(style.Bold), style.FontSize(19))
+				ui.Spacer()
+				ui.Button("×").Label("关闭提示").OnClick(func() { defer p.publish(); p.launchDecision = nil })
 			})
-			ui.Scroll(ctx).MaxHeight(h - 240).FillWidth().Children(func() {
-				ui.Text(ctx, decision.detail).FillWidth()
+
+			ui.ScrollView().Style(style.MaxHeight(func() float32 { return ctx.Size().Get().Height - 240 }), style.Width(style.Fill)).Children(func() {
+				ui.Text(decision.detail).Style(style.Width(style.Fill))
 			})
-			ui.Row(ctx).FillWidth().Gap(8).Children(func() {
-				ui.Spacer(ctx)
+			ui.Row().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+				ui.Spacer()
+
 				switch {
 				case decision.restored || decision.kind == decisionRestoredReady:
-					ui.Button(ctx, "稍后再启").OnClick(func() { p.launchDecision = nil })
-					ui.PrimaryButton(ctx, launchUpdateAction).OnClick(func() {
+					ui.Button("稍后再启").OnClick(func() { defer p.publish(); p.launchDecision = nil })
+					ui.PrimaryButton(launchUpdateAction).OnClick(func() {
+						defer p.publish()
 						p.launchDecision = nil
 						p.run(launchUpdateAction)
 					})
 				case decision.canRestore || decision.kind == decisionHotfixAskRestore:
-					ui.Button(ctx, "暂不启动").OnClick(func() { p.launchDecision = nil })
-					ui.PrimaryButton(ctx, locRestoreForUpdate).OnClick(func() {
+					ui.Button("暂不启动").OnClick(func() { defer p.publish(); p.launchDecision = nil })
+					ui.PrimaryButton(locRestoreForUpdate).OnClick(func() {
+						defer p.publish()
 						p.launchDecision = nil
 						p.run(locRestoreForUpdate)
 					})
 				default:
-					ui.Button(ctx, "取消").OnClick(func() { p.launchDecision = nil })
-					ui.Button(ctx, "前往"+meta.pageTitle).OnClick(func() {
+					ui.Button("取消").OnClick(func() { defer p.publish(); p.launchDecision = nil })
+					ui.Button("前往" + meta.pageTitle).OnClick(func() {
+						defer p.publish()
 						p.launchDecision = nil
 						p.openLoc()
 					})
-					ui.PrimaryButton(ctx, "仍要启动游戏").OnClick(func() {
+					ui.PrimaryButton("仍要启动游戏").OnClick(func() {
+						defer p.publish()
 						p.launchDecision = nil
 						p.run(launchUpdateAction)
 					})
@@ -200,11 +226,10 @@ func (p *panel) protectedDecisionModal(ctx *ui.Context) {
 			})
 		})
 	})
-	if !open {
-		p.launchDecision = nil
-	}
+
 }
 func (p *panel) closeTools() {
+	defer p.publish()
 	p.tools, p.locPage = false, false
 	p.stopLocRefresh()
 	if s := p.tracker; s != nil {
@@ -212,86 +237,98 @@ func (p *panel) closeTools() {
 	}
 }
 
-func (p *panel) messageModal(ctx *ui.Context, title, body, label string, answer func(bool)) {
-	open := true
+func (p *panel) messageModal(title, body, label string, answer func(bool)) {
+	ctx := ui.Current()
+	var dismiss func()
+	if label == "" {
+		dismiss = func() { answer(false) }
+	}
 	t := p.theme(true)
-	w, h := ctx.Size()
-	p.animatedModal(ctx, &open, t, func() {
-		ui.Themed(ctx, t).Width(min(460, w-92)).Gap(14).Children(func() {
-			ui.Row(ctx).FillWidth().AlignItems(ui.Center).Children(func() {
-				ui.Text(ctx, title).Bold().FontSize(19)
-				ui.Spacer(ctx)
-				ui.Button(ctx, "×").Label("关闭提示").OnClick(func() { answer(false) })
+
+	p.animatedModal(dismiss, t, func() {
+
+		ui.Themed(t).Style(style.Width(func() float32 { return min(460, ctx.Size().Get().Width-92) }), style.Gap(14)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+				ui.Text(title).Style(style.FontWeight(style.Bold), style.FontSize(19))
+				ui.Spacer()
+				ui.Button("×").Label("关闭提示").OnClick(func() { defer p.publish(); answer(false) })
 			})
-			ui.Scroll(ctx).MaxHeight(h - 240).FillWidth().Children(func() { ui.Text(ctx, body).FillWidth() })
-			ui.Row(ctx).FillWidth().Gap(8).Children(func() {
-				ui.Spacer(ctx)
+
+			ui.ScrollView().Style(style.MaxHeight(func() float32 { return ctx.Size().Get().Height - 240 }), style.Width(style.Fill)).Children(func() { ui.Text(body).Style(style.Width(style.Fill)) })
+			ui.Row().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+				ui.Spacer()
 				if label != "" {
-					ui.Button(ctx, "取消").OnClick(func() { answer(false) })
-					ui.PrimaryButton(ctx, label).OnClick(func() { answer(true) })
+					ui.Button("取消").OnClick(func() { defer p.publish(); answer(false) })
+					ui.PrimaryButton(label).OnClick(func() { defer p.publish(); answer(true) })
 				} else {
-					ui.PrimaryButton(ctx, "知道了").OnClick(func() { answer(false) })
+					ui.PrimaryButton("知道了").OnClick(func() { defer p.publish(); answer(false) })
 				}
 			})
 		})
 	})
-	if !open && label == "" {
-		answer(false)
-	}
+
 }
 
-func (p *panel) launcherView(ctx *ui.Context) {
+func (p *panel) launcherView() {
 	t := p.theme(true)
-	t.Background, t.Surface, t.Text = ui.Hex("#111a2d"), ui.Hex("#22304a"), ui.Hex("#f4f7ff")
-	t.TextMuted = ui.Hex("#bdcde4")
-	ui.Themed(ctx, t).Fill().Background(t.Background).Children(func() {
+	t.Background, t.Surface, t.Text = style.Hex("#111a2d"), style.Hex("#22304a"), style.Hex("#f4f7ff")
+	t.TextMuted = style.Hex("#bdcde4")
+
+	ui.Themed(t).Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(t.Background)).Children(func() {
 		// Both layers are positioned so the controls paint above the wallpaper.
-		p.wallpaperView(ctx)
-		ui.Column(ctx).Absolute().Left(0).Top(0).Right(0).Bottom(0).Padding(12, 30, 20, 30).Gap(12).Children(func() {
-			ui.Row(ctx).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Box(ctx).Grow(1).Height(36).DragWindow()
-				ui.Button(ctx.Key("region-patch"), patchMetaFor(p.region).pageTitle).Height(34).OnClick(p.openLoc)
-				ui.Button(ctx.Key("tools"), "游戏工具").Height(34).OnClick(func() {
+		ui.Dynamic(func() { p.signals.wallpaper.Get(); p.wallpaperView() })
+		ui.Column().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Padding(12, 30, 20, 30), style.Gap(12)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+				ui.Box().Style(style.Grow(1), style.Height(36)).DragWindow()
+				ui.Button(func() string { return patchMetaFor(p.signals.region.Get()).pageTitle }).Key("region-patch").Style(style.Height(34)).OnClick(p.openLoc)
+				ui.Button("游戏工具").Key("tools").Style(style.Height(34)).OnClick(func() {
+					defer p.publish()
 					p.locPage = false
 					p.tools = true
 					if p.tracker != nil && p.tracker.session == nil {
 						p.tracker.start()
 					}
 				})
-				ui.Box(ctx).Width(8)
-				p.captionButtons(ctx, t)
+				ui.Box().Style(style.Width(8))
+				p.captionButtons(t)
 			})
-			ui.Spacer(ctx)
-			p.newsView(ctx, t)
-			ui.Spacer(ctx)
-			ui.Column(ctx).FillWidth().Gap(8).Children(func() {
-				p.regionSwitcher(ctx, t)
-				p.launchBar(ctx, t)
+			ui.Spacer()
+			ui.Dynamic(func() { p.signals.news.Get(); p.newsView(t) })
+			ui.Spacer()
+			ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+				p.regionSwitcher(t)
+				ui.Dynamic(func() { p.signals.launch.Get(); p.launchBar(t) })
 			})
 		})
 	})
 }
 
-func (p *panel) captionButtons(ctx *ui.Context, t *ui.Theme) {
-	ui.Row(ctx).Height(36).Radius(18).Clip().Background(t.Surface.Alpha(.88)).Children(func() {
-		ui.Button(ctx.Key("settings"), "⚙").Size(38, 36).Label("设置").Tooltip("设置").OnClick(func() {
+func (p *panel) captionButtons(t *ui.Theme) {
+
+	ui.Row().Style(style.Height(36), style.Radius(18), style.Overflow(style.Clip), style.Background(t.Surface.Alpha(.88))).Children(func() {
+		ui.Button("⚙").Key("settings").Style(style.Width(38), style.Height(36)).Label("设置").Tooltip("设置").OnClick(func() {
+			defer p.publish()
 			p.settingsOpen = true
 		})
-		captionButton(ctx, t, "minimize", "最小化", false, func() { p.window.Minimize() })
-		captionButton(ctx, t, "close", "关闭窗口", true, func() { p.window.Close() })
+		captionButton(t, "minimize", "最小化", false, func() { p.window.Minimize() })
+		captionButton(t, "close", "关闭窗口", true, func() { p.window.Close() })
 	})
 }
 
-func captionButton(ctx *ui.Context, t *ui.Theme, key, label string, closeButton bool, action func()) {
-	button := ui.ButtonBase(ctx.Key(key)).Size(38, 36).Label(label).Tooltip(label).OnClick(action)
+func captionButton(t *ui.Theme, key, label string, closeButton bool, action func()) {
+	button := ui.ButtonBase().Key(key).Style(style.Width(38), style.Height(36)).Label(label).Tooltip(label).OnClick(action)
 	ink := t.Text
-	if button.Hovered() {
-		if closeButton {
-			button.Background(ui.Hex("#c42b37"))
-			ink = ui.Hex("#ffffff")
-		} else {
-			button.Background(t.SurfaceHover)
-		}
+
+	if closeButton {
+		button.Style(style.Hover(style.Background(style.Hex("#c42b37")))).OnHover(func(over bool) {
+			ink = t.Text
+			if over {
+				ink = style.Hex("#ffffff")
+			}
+			button.Repaint()
+		})
+	} else {
+		button.Style(style.Hover(style.Background(t.SurfaceHover)))
 	}
 	button.Draw(func(painter *ui.Painter, r ui.Rect) {
 		x, y := r.X+r.W/2, r.Y+r.H/2
@@ -304,83 +341,80 @@ func captionButton(ctx *ui.Context, t *ui.Theme, key, label string, closeButton 
 	})
 }
 
-func (p *panel) newsView(ctx *ui.Context, t *ui.Theme) {
+func (p *panel) newsView(t *ui.Theme) {
 	// Each region's banners and news fade in under their own keys, so the
 	// previous region's cards leave as the new ones arrive.
 	region := string(p.region)
-	ui.Column(ctx).Width(bannerWidth).Gap(9).Children(func() {
+	ui.Column().Style(style.Width(bannerWidth), style.Gap(9)).Children(func() {
+
 		if len(p.banners) != 0 {
-			ui.Column(ctx.Key("banners-" + region)).FillWidth().Gap(9).Transition(p.slideIn(viewMotion, 0, 8)).Children(func() {
-				p.bannerView(ctx, t)
+
+			ui.Column().Key("banners-"+region).Style(style.Width(style.Fill), style.Gap(9)).Style(p.slideIn(viewMotion, 0, 8)).Children(func() {
+				p.bannerView(t)
 				if len(p.banners) > 1 {
-					ui.Row(ctx).AlignItems(ui.Center).Gap(8).Children(func() {
-						ui.Button(ctx.Key("prev-banner"), "‹").Label("上一张活动图").Height(24).OnClick(func() { p.moveBanner(-1) })
-						ui.Text(ctx, fmt.Sprintf("%d / %d", p.carousel.index+1, len(p.banners))).FontSize(12)
-						ui.Button(ctx.Key("next-banner"), "›").Label("下一张活动图").Height(24).OnClick(func() { p.moveBanner(1) })
+					ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+						ui.Button("‹").Key("prev-banner").Label("上一张活动图").Style(style.Height(24)).OnClick(func() { p.moveBanner(-1) })
+						ui.Text(func() string { return fmt.Sprintf("%d / %d", p.signals.slide.Get().index+1, len(p.banners)) }).Style(style.FontSize(12))
+						ui.Button("›").Key("next-banner").Label("下一张活动图").Style(style.Height(24)).OnClick(func() { p.moveBanner(1) })
 					})
 				}
 			})
 		}
+
 		if len(p.news) != 0 {
-			ui.Column(ctx.Key("news-"+region)).FillWidth().Gap(2).Padding(8, 10, 8, 10).Radius(12).Background(t.Background.Alpha(.89)).
-				Transition(p.slideIn(viewMotion, 0, 8)).Children(func() {
+
+			ui.Column().Key("news-"+region).Style(style.Width(style.Fill), style.Gap(2), style.Padding(8, 10, 8, 10), style.Radius(12), style.Background(t.Background.Alpha(.89))).
+				Style(p.slideIn(viewMotion, 0, 8)).Children(func() {
 				// Tabs wrap onto a second line rather than push past the
 				// card, as Japanese category names run longer.
-				ui.Row(ctx).FillWidth().Wrap().Gap(6).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(6)).Children(func() {
 					for index, group := range p.news {
-						selected := index == p.newsAt
-						tab := ui.ButtonBase(ctx.Key(group.Name)).Label(group.Name).AccessSelected(selected).
-							Height(27).MinWidth(0).Shrink(1).Padding(0, 12, 0, 12).Radius(14).AlignItems(ui.Center).
-							OnClick(func() {
-								p.newsAt = index
-								p.window.Invalidate()
-							})
-						ink := t.Text
-						switch {
-						case selected:
-							tab.Background(t.Accent.Alpha(.16))
-							ink = t.Accent
-						case tab.Hovered():
-							tab.Background(t.Surface.Alpha(.7))
-						}
+						selected := ui.NewMemo(func() bool { return p.signals.newsTab.Get() == index })
+						tab := ui.ButtonBase().Key(group.Name).Label(group.Name).AccessSelected(selected).
+							Style(style.Height(27), style.MinWidth(0), style.Shrink(1), style.Padding(0, 12, 0, 12), style.Radius(14), style.Align(style.Center),
+								style.Hover(style.Background(t.Surface.Alpha(.7))), style.When(selected, style.Background(t.Accent.Alpha(.16)))).
+							OnClick(func() { p.newsAt = index; p.signals.newsTab.Set(index) })
 						tab.Children(func() {
-							ui.Text(ctx, group.Name).MinWidth(0).SingleLine().Ellipsis("…").FontSize(13).TextColor(ink)
+							ui.Text(group.Name).Style(style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"), style.FontSize(13), style.TextColor(t.Text), style.When(selected, style.TextColor(t.Accent)))
 						})
 					}
 				})
-				rows := p.news[p.newsAt].Rows
-				ui.Column(ctx.Key(p.newsAt)).FillWidth().Gap(2).Transition(p.slideIn(pageMotion, 10, 0)).Children(func() {
-					p.newsRows(ctx, t, rows)
+				groups := p.news
+				zone := p.profile().zone
+				ui.Column().Style(style.Width(style.Fill), style.Gap(2)).Children(func() {
+					ui.For(func() []announcement {
+						index := p.signals.newsTab.Get()
+						if index < 0 || index >= len(groups) {
+							return nil
+						}
+						rows := groups[index].Rows
+						return rows[:min(3, len(rows))]
+					}, func(row announcement) string { return row.URL }, func(row announcement) {
+						date := row.publishDate(zone)
+						link := ui.ButtonBase().Label(row.Title).Description(date).Style(style.Width(style.Fill), style.Height(31), style.Radius(8), style.Justify(style.Start), style.Align(style.Center), style.Gap(8), style.Padding(0, 9, 0, 9), p.slideIn(pageMotion, 10, 0)).
+							OnClick(func() { _ = mygo.Shell.OpenExternal(row.URL) })
+						link.Style(style.Hover(style.Background(t.Surface.Alpha(.7))))
+						link.Children(func() {
+							ui.Text(row.Title).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"), style.FontSize(13), style.TextAlign(style.Start))
+							ui.Text(date).Style(style.Width(72), style.NoShrink(true), style.SingleLine(true), style.FontSize(12), style.TextAlign(style.End), style.TextColor(t.TextMuted), style.FontFeatures("tnum"))
+						})
+					})
 				})
 			})
 		}
 	})
 }
 
-func (p *panel) newsRows(ctx *ui.Context, t *ui.Theme, rows []announcement) {
-	for _, row := range rows[:min(3, len(rows))] {
-		date := row.publishDate(p.profile().zone)
-		link := ui.ButtonBase(ctx.Key(row.URL)).Label(row.Title).Description(date).FillWidth().Height(31).Radius(8).
-			Justify(ui.Start).AlignItems(ui.Center).Gap(8).Padding(0, 9, 0, 9).
-			OnClick(func() { _ = mygo.Shell.OpenExternal(row.URL) })
-		if link.Hovered() {
-			link.Background(t.Surface.Alpha(.7))
-		}
-		link.Children(func() {
-			ui.Text(ctx, row.Title).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").FontSize(13).TextAlign(ui.Start)
-			ui.Text(ctx, date).Width(72).Shrink(0).SingleLine().FontSize(12).TextAlign(ui.End).TextColor(t.TextMuted).FontFeatures("tnum")
-		})
-	}
-}
+func (p *panel) launchBar(t *ui.Theme) {
 
-func (p *panel) launchBar(ctx *ui.Context, t *ui.Theme) {
-	ui.Column(ctx).FillWidth().Background(t.Background.Alpha(.91)).Radius(16).Padding(16, 18, 14, 18).Gap(10).Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.Background(t.Background.Alpha(.91)), style.Radius(16), style.Padding(16, 18, 14, 18), style.Gap(10)).Children(func() {
+
 		if p.cancel != nil {
-			ui.Progress(ctx, p.fraction).Label(launchBarLine(p.phase)).FillWidth()
+			ui.ProgressBar(p.signals.fraction).Label(p.signals.phase).Style(style.Width(style.Fill))
 		}
-		ui.Row(ctx).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
-			ui.Column(ctx).Grow(1).Basis(0).MinWidth(0).Clip().Gap(4).Children(func() {
-				ui.Text(ctx, "星塔旅人 · "+p.regionLabel()).FillWidth().SingleLine().Ellipsis("…").FontSize(18).Bold()
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(12)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Overflow(style.Clip), style.Gap(4)).Children(func() {
+				ui.Text("星塔旅人 · "+p.regionLabel()).Style(style.Width(style.Fill), style.SingleLine(true), style.Ellipsis("…"), style.FontSize(18), style.FontWeight(style.Bold))
 				version := "尚未选择游戏目录"
 				switch {
 				case p.version != "" && p.latest != "":
@@ -390,11 +424,14 @@ func (p *panel) launchBar(ctx *ui.Context, t *ui.Theme) {
 				case p.directory != "":
 					version = p.directory
 				}
-				ui.Text(ctx, launchBarLine(version)).FillWidth().SingleLine().Ellipsis("…").FontSize(12).TextColor(t.TextMuted)
-				if p.status != "" {
-					ui.Text(ctx, launchBarLine(p.status+p.speed)).FillWidth().SingleLine().Ellipsis("…").FontSize(13)
-				}
+
+				ui.Text(launchBarLine(version)).Style(style.Width(style.Fill), style.SingleLine(true), style.Ellipsis("…"), style.FontSize(12), style.TextColor(t.TextMuted))
+
+				ui.Show(func() bool { return p.signals.status.Get() != "" }, func() {
+					ui.Text(p.signals.status).Style(style.Width(style.Fill), style.SingleLine(true), style.Ellipsis("…"), style.FontSize(13))
+				})
 			})
+
 			if p.cancel != nil {
 				if p.action == uninstallGame {
 					return
@@ -403,11 +440,12 @@ func (p *panel) launchBar(ctx *ui.Context, t *ui.Theme) {
 				if p.action == installGame || p.action == repairGame || p.action == updateGame {
 					label = "暂停"
 				}
-				ui.Button(ctx.Key("cancel"), label).Shrink(0).Height(42).OnClick(p.cancel)
+				ui.Button(label).Key("cancel").Style(style.NoShrink(true), style.Height(42)).OnClick(p.cancel)
 				return
 			}
 			label, action := p.nextAction()
-			ui.PrimaryButton(ctx.Key("launch"), label).MinWidth(140).Shrink(0).Height(44).OnClick(func() {
+			ui.PrimaryButton(label).Key("launch").Style(style.MinWidth(140), style.NoShrink(true), style.Height(44)).OnClick(func() {
+				defer p.publish()
 				switch {
 				case action == "":
 					p.choose()
@@ -419,42 +457,51 @@ func (p *panel) launchBar(ctx *ui.Context, t *ui.Theme) {
 					p.confirmWrite(action)
 				}
 			})
-			ui.MenuButton(ctx, "更多操作", p.actions).Shrink(0).Height(44)
+			ui.MenuButton("更多操作", p.actions).Style(style.NoShrink(true), style.Height(44))
 		})
 	})
 }
 
 func (p *panel) actions(menu *ui.Menu) {
-	if menu.Item("检查更新").Disabled(p.checking || p.toolboxChecking).Chosen() {
+	menu.Item("检查更新").Disabled(p.checking || p.toolboxChecking).OnClick(func() {
+		defer p.publish()
 		p.checkUpdates(true)
-	}
-	if menu.Item("选择安装目录").Chosen() {
+	})
+	menu.Item("选择安装目录").OnClick(func() {
+		defer p.publish()
 		p.choose()
-	}
-	if menu.Item("打开游戏目录").Disabled(!p.folderExists).Chosen() {
+	})
+	menu.Item("打开游戏目录").Disabled(!p.folderExists).OnClick(func() {
+		defer p.publish()
 		p.openFolder()
-	}
-	if menu.Item("创建" + p.regionLabel() + "桌面快捷方式").Disabled(p.version == "" || p.pending != "").Chosen() {
+	})
+	menu.Item("创建" + p.regionLabel() + "桌面快捷方式").Disabled(p.version == "" || p.pending != "").OnClick(func() {
+		defer p.publish()
 		p.run(shortcutGame)
-	}
-	if menu.Item("星塔旅人" + p.regionLabel() + "官网").Chosen() {
+	})
+	menu.Item("星塔旅人" + p.regionLabel() + "官网").OnClick(func() {
+		defer p.publish()
 		_ = mygo.Shell.OpenExternal(p.profile().site)
-	}
+	})
 	menu.Separator()
 	for _, action := range []string{directGame, steamGame, steamRegister} {
-		if menu.Item(action).Disabled(p.version == "" || p.pending != "").Chosen() {
+		menu.Item(action).Disabled(p.version == "" || p.pending != "").OnClick(func() {
+			defer p.publish()
 			p.confirmWrite(action)
-		}
+		})
 	}
-	if menu.Item(verifyGame).Disabled(p.version == "" || p.pending != "").Chosen() {
+	menu.Item(verifyGame).Disabled(p.version == "" || p.pending != "").OnClick(func() {
+		defer p.publish()
 		p.run(verifyGame)
-	}
-	if menu.Item(repairGame).Disabled(!p.installed || p.pending != "").Chosen() {
+	})
+	menu.Item(repairGame).Disabled(!p.installed || p.pending != "").OnClick(func() {
+		defer p.publish()
 		p.confirmWrite(repairGame)
-	}
-	if menu.Item(uninstallGame).Disabled(p.version == "" || p.pending != "").Chosen() {
+	})
+	menu.Item(uninstallGame).Disabled(p.version == "" || p.pending != "").OnClick(func() {
+		defer p.publish()
 		p.confirmWrite(uninstallGame)
-	}
+	})
 }
 
 func speedLabel(limit int) string {
@@ -477,145 +524,167 @@ func checkLabel(mode string) string {
 
 // toolsView lays the game tools out as a navigation rail beside the open page,
 // whose header keeps clear of the window controls.
-func (p *panel) toolsView(ctx *ui.Context) {
+func (p *panel) toolsView() {
 	t := trackerTheme(p.theme(true))
-	ui.Themed(ctx, &t).Fill().Row().Background(t.Background).Children(func() {
-		p.trackerRail(ctx)
-		ui.Column(ctx).Grow(1).MinWidth(0).FillHeight().Padding(14, 22, 16, 22).Gap(14).Children(func() {
-			ui.Row(ctx).FillWidth().Height(40).AlignItems(ui.Center).Gap(12).Children(func() {
-				if p.locPage {
-					ui.Text(ctx, patchMetaFor(p.region).pageTitle).FontSize(22).Bold()
-				} else {
-					p.trackerTitle(ctx)
-				}
-				ui.Box(ctx).Grow(1).Height(40).DragWindow()
-				ui.Button(ctx, "×").Label("关闭游戏工具").OnClick(p.closeTools)
+
+	ui.Themed(&t).Style(style.Width(style.Fill), style.Height(style.Fill), style.Direction(style.Horizontal), style.Background(t.Background)).Children(func() {
+		ui.Dynamic(func() { p.signals.nav.Get(); p.trackerRail() })
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill), style.Padding(14, 22, 16, 22), style.Gap(14)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Height(40), style.Align(style.Center), style.Gap(12)).Children(func() {
+
+				ui.Dynamic(func() {
+					p.signals.nav.Get()
+					if p.locPage {
+						ui.Text(patchMetaFor(p.region).pageTitle).Style(style.FontSize(22), style.FontWeight(style.Bold))
+					} else {
+						p.trackerTitle()
+					}
+				})
+				ui.Box().Style(style.Grow(1), style.Height(40)).DragWindow()
+				ui.Button("×").Label("关闭游戏工具").OnClick(p.closeTools)
 			})
-			if p.locPage {
-				p.locView(ctx)
-			} else {
-				p.trackerView(ctx)
-			}
+			ui.Show(p.signals.locPage, p.locView, func() { ui.Dynamic(func() { p.signals.nav.Get(); p.trackerView() }) })
 		})
 	})
 }
 
-func (p *panel) settingsDialog(ctx *ui.Context) {
+func (p *panel) settingsDialog() {
+	ctx := ui.Current()
 	t := p.theme(true)
 	line := paletteOf(t).line
-	busy := p.cancel != nil
+
 	region := p.regionLabel()
 	section := func(title string, body func()) {
-		ui.Column(ctx).FillWidth().Padding(14, 18, 14, 18).Radius(14).Border(1, line).Gap(10).Children(func() {
-			ui.Text(ctx, title).Bold()
+
+		ui.Column().Style(style.Width(style.Fill), style.Padding(14, 18, 14, 18), style.Radius(14), style.BorderWidth(1), style.BorderColor(line), style.Gap(10)).Children(func() {
+			ui.Text(title).Style(style.FontWeight(style.Bold))
 			body()
 		})
 	}
 	choice := func(title string, menu func() ui.Element) {
-		ui.Row(ctx).FillWidth().AlignItems(ui.Center).Padding(10, 18, 10, 18).Radius(14).Border(1, line).Gap(12).Children(func() {
-			ui.Text(ctx, title).Bold()
-			ui.Spacer(ctx)
-			menu().Width(170)
+
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Padding(10, 18, 10, 18), style.Radius(14), style.BorderWidth(1), style.BorderColor(line), style.Gap(12)).Children(func() {
+			ui.Text(title).Style(style.FontWeight(style.Bold))
+			ui.Spacer()
+			menu().Style(style.Width(170))
 		})
 	}
-	p.animatedModal(ctx, &p.settingsOpen, t, func() {
-		w, h := ctx.Size()
-		ui.Themed(ctx, t).Width(min(640, w-92)).Gap(12).Children(func() {
-			ui.Row(ctx).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Text(ctx, "启动器设置").Bold().FontSize(22)
-				ui.Spacer(ctx)
-				ui.Button(ctx.Key("diagnostics"), "本地诊断").OnClick(func() {
+	p.animatedModal(func() { p.settingsOpen = false }, t, func() {
+
+		ui.Themed(t).Style(style.Width(func() float32 { return min(640, ctx.Size().Get().Width-92) }), style.Gap(12)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+				ui.Text(noyabox.NameZH+"设置").Style(style.FontWeight(style.Bold), style.FontSize(22))
+				ui.Text(noyabox.NameEN+" · "+noyabox.NameJA).Style(style.FontSize(13), style.TextColor(t.TextMuted))
+				ui.Spacer()
+				ui.Button("本地诊断").Key("diagnostics").OnClick(func() {
+					defer p.publish()
 					p.settingsOpen = false
 					p.diagnostics = true
 				})
-				ui.Button(ctx.Key("dismiss"), "×").Label("关闭设置").OnClick(func() {
+				ui.Button("×").Key("dismiss").Label("关闭设置").OnClick(func() {
+					defer p.publish()
 					p.settingsOpen = false
 				})
 			})
-			ui.Scroll(ctx.Key("settings-body")).FillWidth().MaxHeight(h - 154).Children(func() {
-				ui.Column(ctx).FillWidth().Gap(12).Children(func() {
-					// The directory and maintenance sections act on the region chosen
-					// on the launcher; the choices below them apply to both regions.
-					section(region+" · 游戏目录", func() {
-						directory := "尚未选择" + region + "游戏目录"
-						if p.directory != "" {
-							directory = p.directory
-						}
-						ui.Text(ctx, directory).FillWidth().FontSize(13).TextColor(t.TextMuted)
-						ui.Row(ctx).Gap(8).Children(func() {
-							ui.Button(ctx.Key("directory"), "选择目录").Disabled(busy).OnClick(p.choose)
-							ui.Button(ctx.Key("open"), "打开目录").Disabled(!p.folderExists).OnClick(p.openFolder)
-							ui.Button(ctx.Key("shortcut"), shortcutGame).Disabled(busy || p.version == "" || p.pending != "").OnClick(func() { p.run(shortcutGame) })
-						})
-					})
-					section(region+" · 更新与维护", func() {
-						ui.Row(ctx).Gap(8).Children(func() {
-							ui.Button(ctx.Key("update"), "检查更新").Disabled(busy || p.checking || p.toolboxChecking).OnClick(func() { p.checkUpdates(true) })
-							ui.Button(ctx.Key("verify"), verifyGame).Disabled(busy || p.version == "" || p.pending != "").OnClick(func() { p.run(verifyGame) })
-							ui.Button(ctx.Key("repair"), repairGame).Disabled(busy || !p.installed || p.pending != "").OnClick(func() { p.confirmWrite(repairGame) })
-							ui.Button(ctx.Key("uninstall"), uninstallGame).Disabled(busy || p.version == "" || p.pending != "").OnClick(func() { p.confirmWrite(uninstallGame) })
-						})
-						if p.gameUpdate != "" {
-							ui.Text(ctx, p.gameUpdate).FontSize(13)
-						}
-						if p.toolboxUpdate != "" {
-							ui.Text(ctx, p.toolboxUpdate).FontSize(13)
-						}
-						if p.releaseURL != "" {
-							ui.Button(ctx.Key("release"), "打开工具箱发布页").OnClick(func() {
-								if err := mygo.Shell.OpenExternal(p.releaseURL); err != nil {
-									p.status = "无法打开工具箱发布页。"
-									p.window.Invalidate()
-								}
+
+			ui.ScrollView().Key("settings-body").Style(style.Width(style.Fill), style.MaxHeight(func() float32 { return ctx.Size().Get().Height - 154 })).Children(func() {
+				ui.Dynamic(func() {
+					p.signals.options.Get()
+					busy := p.cancel != nil
+					ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+						// The directory and maintenance sections act on the region chosen
+						// on the launcher; the choices below them apply to both regions.
+						section(region+" · 游戏目录", func() {
+							directory := "尚未选择" + region + "游戏目录"
+							if p.directory != "" {
+								directory = p.directory
+							}
+
+							ui.Text(directory).Style(style.Width(style.Fill), style.FontSize(13), style.TextColor(t.TextMuted))
+							ui.Row().Style(style.Gap(8)).Children(func() {
+								ui.Button("选择目录").Key("directory").Disabled(busy).OnClick(p.choose)
+								ui.Button("打开目录").Key("open").Disabled(!p.folderExists).OnClick(p.openFolder)
+								ui.Button(shortcutGame).Key("shortcut").Disabled(busy || p.version == "" || p.pending != "").OnClick(func() { defer p.publish(); p.run(shortcutGame) })
 							})
+						})
+						section(region+" · 更新与维护", func() {
+							ui.Row().Style(style.Gap(8)).Children(func() {
+								ui.Button("检查更新").Key("update").Disabled(busy || p.checking || p.toolboxChecking).OnClick(func() { defer p.publish(); p.checkUpdates(true) })
+								ui.Button(verifyGame).Key("verify").Disabled(busy || p.version == "" || p.pending != "").OnClick(func() { defer p.publish(); p.run(verifyGame) })
+								ui.Button(repairGame).Key("repair").Disabled(busy || !p.installed || p.pending != "").OnClick(func() { defer p.publish(); p.confirmWrite(repairGame) })
+								ui.Button(uninstallGame).Key("uninstall").Disabled(busy || p.version == "" || p.pending != "").OnClick(func() { defer p.publish(); p.confirmWrite(uninstallGame) })
+							})
+
+							if p.gameUpdate != "" {
+								ui.Text(p.gameUpdate).Style(style.FontSize(13))
+							}
+
+							if p.toolboxUpdate != "" {
+								ui.Text(p.toolboxUpdate).Style(style.FontSize(13))
+							}
+
+							if p.releaseURL != "" {
+								ui.Button("打开工具箱发布页").Key("release").OnClick(func() {
+									defer p.publish()
+									if err := mygo.Shell.OpenExternal(p.releaseURL); err != nil {
+										p.status = "无法打开工具箱发布页。"
+									}
+								})
+							}
+						})
+
+						ui.Text("通用设置 · 国服与日服共用").Style(style.FontSize(12), style.TextColor(t.TextMuted), style.Padding(4, 4, 0, 4))
+						choice("下载限速", func() ui.Element {
+							return ui.MenuButton(speedLabel(p.rateLimit), func(menu *ui.Menu) {
+								for _, limit := range []int{0, 1, 5, 10, 25, 50} {
+
+									menu.Item(speedLabel(limit)).Checked(p.rateLimit == limit).OnClick(func() {
+										defer p.publish()
+										p.rateLimit = limit
+										if err := os.WriteFile(p.rateFile, []byte(strconv.Itoa(limit)), 0600); err != nil {
+											p.status = "无法保存限速设置，当前设置仍可使用。"
+										}
+									})
+								}
+							}).Label("下载限速，当前" + speedLabel(p.rateLimit)).Disabled(busy)
+						})
+						choice("启动方式", func() ui.Element {
+							return ui.MenuButton(launchModeLabel(p.launchMode), func(menu *ui.Menu) {
+								for _, mode := range []string{"direct", "steam"} {
+
+									menu.Item(launchModeLabel(mode)).Checked(mode == p.launchMode).OnClick(func() {
+										defer p.publish()
+										p.launchMode = mode
+										if err := saveLaunchMode(p.dataDirectory, mode); err != nil {
+											p.status = "无法保存启动方式，当前设置仍可使用。"
+										}
+									})
+								}
+							}).Label("启动方式，当前" + launchModeLabel(p.launchMode)).Disabled(busy)
+						})
+						choice("启动前校验", func() ui.Element {
+							return ui.MenuButton(checkLabel(p.launchCheck), func(menu *ui.Menu) {
+								for _, mode := range []string{"", remoteCheck, executableCheck} {
+
+									menu.Item(checkLabel(mode)).Checked(p.launchCheck == mode).OnClick(func() {
+										defer p.publish()
+										p.launchCheck = mode
+										if err := os.WriteFile(p.checkFile, []byte(mode), 0600); err != nil {
+											p.status = "无法保存启动校验设置，当前设置仍可使用。"
+										}
+									})
+								}
+							}).Label("启动前校验，当前" + checkLabel(p.launchCheck)).Disabled(busy)
+						})
+
+						ui.Show(func() bool { return p.signals.status.Get() != "" }, func() {
+							ui.Text(p.signals.status).Style(style.Width(style.Fill), style.FontSize(13), style.TextColor(t.TextMuted))
+						})
+
+						if busy && p.action == uninstallGame {
+							ui.ProgressBar(p.signals.fraction).Label("正在卸载" + region + "游戏").Style(style.Width(style.Fill))
 						}
 					})
-					ui.Text(ctx, "通用设置 · 国服与日服共用").FontSize(12).TextColor(t.TextMuted).Padding(4, 4, 0, 4)
-					choice("下载限速", func() ui.Element {
-						return ui.MenuButton(ctx, speedLabel(p.rateLimit), func(menu *ui.Menu) {
-							for _, limit := range []int{0, 1, 5, 10, 25, 50} {
-								if menu.Item(speedLabel(limit)).Checked(p.rateLimit == limit).Chosen() {
-									p.rateLimit = limit
-									if err := os.WriteFile(p.rateFile, []byte(strconv.Itoa(limit)), 0600); err != nil {
-										p.status = "无法保存限速设置，当前设置仍可使用。"
-									}
-									p.window.Invalidate()
-								}
-							}
-						}).Label("下载限速，当前" + speedLabel(p.rateLimit)).Disabled(busy)
-					})
-					choice("启动方式", func() ui.Element {
-						return ui.MenuButton(ctx, launchModeLabel(p.launchMode), func(menu *ui.Menu) {
-							for _, mode := range []string{"direct", "steam"} {
-								if menu.Item(launchModeLabel(mode)).Checked(mode == p.launchMode).Chosen() {
-									p.launchMode = mode
-									if err := saveLaunchMode(p.dataDirectory, mode); err != nil {
-										p.status = "无法保存启动方式，当前设置仍可使用。"
-									}
-									p.window.Invalidate()
-								}
-							}
-						}).Label("启动方式，当前" + launchModeLabel(p.launchMode)).Disabled(busy)
-					})
-					choice("启动前校验", func() ui.Element {
-						return ui.MenuButton(ctx, checkLabel(p.launchCheck), func(menu *ui.Menu) {
-							for _, mode := range []string{"", remoteCheck, executableCheck} {
-								if menu.Item(checkLabel(mode)).Checked(p.launchCheck == mode).Chosen() {
-									p.launchCheck = mode
-									if err := os.WriteFile(p.checkFile, []byte(mode), 0600); err != nil {
-										p.status = "无法保存启动校验设置，当前设置仍可使用。"
-									}
-									p.window.Invalidate()
-								}
-							}
-						}).Label("启动前校验，当前" + checkLabel(p.launchCheck)).Disabled(busy)
-					})
-					if p.status != "" {
-						ui.Text(ctx, p.status).FillWidth().FontSize(13).TextColor(t.TextMuted)
-					}
-					if busy && p.action == uninstallGame {
-						ui.Progress(ctx, p.fraction).Label("正在卸载" + region + "游戏").FillWidth()
-					}
 				})
 			})
 		})

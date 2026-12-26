@@ -1,13 +1,18 @@
 /build/
 /dist/
-/ss-cafe-tool
+/noyabox
 *.exe
 *.test
 /coverage.out
 # Existing local Tracker virtual environments
 /.venv-tracker/
 /.wrangler/
-/.agents/
+/.agents/*
+!/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/mygo-skills/
+/.agents/skills/mygo-skills/*
+!/.agents/skills/mygo-skills/SKILL.md
 /tools/jp-loc/
 /tools/cn-uncensor/
 __pycache__/

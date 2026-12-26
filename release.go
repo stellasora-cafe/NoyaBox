@@ -1,5 +1,5 @@
 //go:build !devbuild
 
-package portable
+package noyabox
 
 const DevBuild = false

@@ -161,8 +161,8 @@ func shortcutData(old []byte, profile regionProfile, dir, args string) ([]byte, 
 		}
 		match := samePath(storedExe, gamePath)
 		if !match && samePath(storedStartDir, filepath.Clean(dir)) {
-			// Match an existing toolbox-managed shortcut even if ss-cafe-tool.exe
-			// moved locations (e.g. from a `go run` temp build to a release exe).
+			// Match an existing toolbox-managed shortcut even if the launcher
+			// executable was renamed or moved.
 			if samePath(storedExe, path) ||
 				samePath(storedIcon, gamePath) ||
 				strings.Contains(storedLaunch, "--from-steam") {

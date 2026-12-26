@@ -22,11 +22,16 @@ func TestFeatureModalInteraction(t *testing.T) {
 		}
 	}
 	click("设置")
+	for _, label := range []string{"尘沙工具箱设置", "NoyaBox · セイナの道具箱"} {
+		if !v.HasText(label) {
+			t.Errorf("missing settings brand %q", label)
+		}
+	}
 	click(uninstallGame)
 	if !p.confirmingWrite || !p.settingsOpen {
 		t.Fatal("missing stacked confirmation")
 	}
-	v.ClickAt(2, 2)
+	v.ClickAt(ui.Point{X: 2, Y: 2})
 	v.Key(0, ui.KeyEscape)
 	if !p.confirmingWrite || !p.settingsOpen {
 		t.Fatal("background dismissed during confirmation")
@@ -37,12 +42,16 @@ func TestFeatureModalInteraction(t *testing.T) {
 	}
 	ran := false
 	p.promptGameWrite(uninstallGame, func(action string) { ran = action == uninstallGame })
+	p.publish()
 	v.Frame()
 	click("确认卸载")
 	if !ran || p.confirmingWrite || !p.settingsOpen {
 		t.Fatal("confirmation lost its action or underlying settings")
 	}
 	click("本地诊断")
+	if !v.HasText("尘沙工具箱 · 本地诊断 · 日服") {
+		t.Error("diagnostics missing product name or region")
+	}
 	click("关闭诊断")
 	click("游戏工具")
 	click("关闭游戏工具")
@@ -51,6 +60,7 @@ func TestFeatureModalInteraction(t *testing.T) {
 	}
 	p.tools, p.locPage = true, true
 	p.alertTitle, p.alertMessage = "无法从快捷方式启动", "数据目录不匹配"
+	p.publish()
 	v.Frame()
 	click("知道了")
 	if p.alertTitle != "" || !p.locPage || !p.tools {
@@ -61,10 +71,11 @@ func TestFeatureModalInteraction(t *testing.T) {
 		t.Fatal("escape left localization open")
 	}
 	click("设置")
-	v.ClickAt(2, 2)
+	v.ClickAt(ui.Point{X: 2, Y: 2})
 	if p.settingsOpen {
 		t.Fatal("backdrop did not dismiss settings")
 	}
+	checkBindings(t, v)
 }
 
 func TestProtectedLaunchChoices(t *testing.T) {
@@ -100,4 +111,59 @@ func TestProtectedLaunchChoices(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+}
+
+func checkBindings(t *testing.T, view *ui.Tester) {
+	t.Helper()
+	if reads := view.Untracked(); len(reads) != 0 {
+		t.Errorf("untracked reads: %v", reads)
+	}
+	if effects := view.StaticEffects(); len(effects) != 0 {
+		t.Errorf("static effects: %v", effects)
+	}
+}
+func TestReactiveLauncherTask(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		p := &panel{theme: func(bool) *ui.Theme {
+			if dark {
+				return ui.DarkTheme()
+			}
+			return ui.LightTheme()
+		}, region: regionJP, version: "1"}
+		view := ui.NewTester(p.view, launcherWidth, launcherHeight)
+		for range 2 {
+			if err := view.Click("设置"); err != nil {
+				t.Fatal(err)
+			}
+			if err := view.Click("关闭设置"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		canceled := false
+		p.cancel = func() { canceled = true }
+		p.action = updateGame
+		p.publish()
+		view.Frame()
+		if item, ok := view.AccessNamed("国服"); !ok || !item.Disabled {
+			t.Fatal("region enabled during transfer")
+		}
+		p.fraction = .5
+		p.status = "已下载一半"
+		p.publish()
+		view.Frame()
+		if !view.HasText(p.status) {
+			t.Fatal("progress not updated")
+		}
+		if err := view.Click("暂停"); err != nil || !canceled {
+			t.Fatal("pause failed", err)
+		}
+		p.cancel = nil
+		p.action = ""
+		p.publish()
+		view.Frame()
+		if item, ok := view.AccessNamed("国服"); !ok || item.Disabled {
+			t.Fatal("region still locked")
+		}
+		checkBindings(t, view)
+	}
 }

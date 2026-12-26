@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/stellasora-cafe/noyabox"
 )
 
 type diagnosticEvent struct {
@@ -47,7 +49,7 @@ func (p *panel) diagnosticText() string {
 		latest = "未获取"
 	}
 	var body strings.Builder
-	fmt.Fprintf(&body, "星塔工具箱 · 本地诊断 · %s\n系统 %s/%s\n本地版本 %s\n悠星最新版本 %s\n启动校验 %s\n下载限速 %s\n",
+	fmt.Fprintf(&body, noyabox.NameZH+" · 本地诊断 · %s\n系统 %s/%s\n本地版本 %s\n悠星最新版本 %s\n启动校验 %s\n下载限速 %s\n",
 		p.regionLabel(), runtime.GOOS, runtime.GOARCH, localVersion, latest, checkLabel(p.launchCheck), speedLabel(p.rateLimit))
 	if p.pending != "" {
 		fmt.Fprintf(&body, "未完成操作 %s\n", p.pending)
@@ -64,8 +66,8 @@ func (p *panel) diagnosticText() string {
 
 func (p *panel) exportDiagnostics() {
 	path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
-		Parent: p.window, Title: "导出星塔工具箱诊断",
-		DefaultPath: "星塔工具箱诊断.txt",
+		Parent: p.window, Title: "导出" + noyabox.NameZH + "诊断",
+		DefaultPath: noyabox.NameZH + "诊断.txt",
 		Filters:     []mygo.FileFilter{{Name: "文本文件", Extensions: []string{"txt"}}},
 	})
 	if p.window.IsDestroyed() || (err == nil && path == "") {
@@ -79,28 +81,32 @@ func (p *panel) exportDiagnostics() {
 	} else {
 		p.status = "诊断已导出。"
 	}
-	p.window.Invalidate()
+
+	p.publish()
 }
 
-func (p *panel) diagnosticsView(ctx *ui.Context) {
+func (p *panel) diagnosticsView() {
 	t := p.theme(true)
-	ui.Themed(ctx, t).Fill().Padding(24, 30, 24, 30).Gap(16).Background(t.Background).Children(func() {
-		ui.Row(ctx).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
-			ui.Button(ctx.Key("back"), "返回设置").OnClick(func() {
+
+	ui.Themed(t).Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24, 30, 24, 30), s.Gap(16), s.Background(t.Background)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12)).Children(func() {
+			ui.Button("返回设置").Key("back").OnClick(func() {
+				defer p.publish()
 				p.diagnostics = false
 				p.settingsOpen = true
-				p.window.Invalidate()
 			})
-			ui.Text(ctx, "本地诊断").Bold().FontSize(23)
-			ui.Box(ctx).Grow(1).Height(36).DragWindow()
-			ui.Button(ctx.Key("export"), "导出诊断").OnClick(p.exportDiagnostics)
-			ui.Button(ctx, "×").Label("关闭诊断").OnClick(func() { p.diagnostics = false })
+			ui.Text("本地诊断").Style(s.FontWeight(s.Bold), s.FontSize(23))
+			ui.Box().Style(s.Grow(1), s.Height(36)).DragWindow()
+			ui.Button("导出诊断").Key("export").OnClick(p.exportDiagnostics)
+			ui.Button("×").Label("关闭诊断").OnClick(func() { defer p.publish(); p.diagnostics = false })
 		})
-		ui.Scroll(ctx.Key("history")).FillWidth().Grow(1).MinHeight(0).Children(func() {
-			ui.Text(ctx, p.diagnosticText()).FillWidth().Selectable()
+		ui.ScrollView().Key("history").Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
+			ui.Text(p.signals.diagnostic).Style(s.Width(s.Fill)).Selectable()
 		})
-		if p.status != "" {
-			ui.Text(ctx, p.status).FillWidth().TextColor(t.TextMuted)
-		}
+
+		ui.Show(func() bool { return p.signals.status.Get() != "" }, func() {
+
+			ui.Text(p.signals.status).Style(s.Width(s.Fill), s.TextColor(t.TextMuted))
+		})
 	})
 }

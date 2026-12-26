@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/stellasora-cafe/ss-cafe-tool/jploc"
+	"github.com/stellasora-cafe/noyabox/jploc"
 )
 
 const (

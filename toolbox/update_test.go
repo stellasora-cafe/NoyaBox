@@ -107,7 +107,7 @@ func TestToolboxReleaseStatus(t *testing.T) {
 		message, link := toolboxReleaseStatus(tc.local, tc.tag)
 		wantLink := ""
 		if tc.link {
-			wantLink = "https://" + toolboxModule + "/releases/tag/" + tc.tag
+			wantLink = "https://github.com/stellasora-cafe/ss-cafe-tool/releases/tag/" + tc.tag
 		}
 		if !strings.Contains(message, tc.message) || link != wantLink {
 			t.Errorf("%s vs %s: %q, %q", tc.local, tc.tag, message, link)

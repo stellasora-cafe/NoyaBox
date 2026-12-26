@@ -6,6 +6,7 @@ package toolbox
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -30,66 +31,34 @@ func (p *panel) animated() bool {
 	return p != nil && p.window != nil
 }
 
-// slideIn fades an element in from dx, dy as it appears. Only the entrance and
-// exit move: a page growing as its data arrives keeps its layout still.
-func (p *panel) slideIn(d time.Duration, dx, dy float32) ui.ElementTransition {
+func (p *panel) slideIn(d time.Duration, dx, dy float32) s.Attr {
 	if !p.animated() {
-		return ui.ElementTransition{Duration: -1}
+		return s.Of()
 	}
-	return ui.ElementTransition{
-		Duration: d, Ease: easeOutCubic, Colors: true,
-		Enter:        &ui.Motion{Opacity: 0, X: dx, Y: dy},
-		Exit:         &ui.Motion{Opacity: 0},
-		ExitDuration: d / 2,
-	}
+	return s.Of(ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: d, Ease: easeOutCubic}, ExitDuration: d / 2}), s.Enter(s.Opacity(0), s.Translate(dx, dy)), s.Exit(s.Opacity(0)))
 }
 
-// modalTransitions fade the backdrop and lift the panel into place.
-func (p *panel) modalTransitions() (backdrop, panel ui.ElementTransition) {
-	if !p.animated() {
-		return ui.ElementTransition{Duration: -1}, ui.ElementTransition{Duration: -1}
-	}
-	backdrop = ui.ElementTransition{Duration: modalMotion, Ease: easeOutCubic, Colors: true, Enter: &ui.Motion{Opacity: 0}}
-	panel = ui.ElementTransition{Duration: modalMotion, Ease: easeOutCubic, Colors: true, Enter: &ui.Motion{Opacity: 0, Scale: .955, Y: 14}}
-	return backdrop, panel
-}
-
-// glide moves a value such as an indicator's position smoothly to target.
-func (p *panel) glide(e ui.Element, key any, target float32, d time.Duration) float32 {
-	if !p.animated() {
-		return e.Jump(key, target)
-	}
-	return e.AnimateTo(key, target, ui.Animation{Duration: d, Ease: easeOutCubic})
-}
-
-// fill animates a meter from empty the first time it shows, then from where it
-// was to each new value.
-func (p *panel) fill(e ui.Element, value float32) float32 {
-	if !p.animated() {
-		return e.Jump("fill", value)
-	}
-	shown := ui.Local(e, "fill-shown", func() bool { return false })
-	if !*shown {
-		*shown = true
-		e.Jump("fill", 0)
-	}
-	return e.AnimateTo("fill", value, ui.Animation{Duration: meterMotion, Ease: easeOutCubic, NonMotion: true})
-}
-
-// animatedModal is ui.Modal's look with an entrance: a dimmed backdrop fading in
-// under a panel that rises and settles.
-func (p *panel) animatedModal(c *ui.Context, open *bool, t *ui.Theme, fn func()) ui.Element {
-	if !*open {
-		return ui.Element{}
-	}
-	backdropMotion, panelMotion := p.modalTransitions()
-	width, height := c.Size()
-	return ui.DialogBase(c, open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(8, 12, 26, .46)).Transition(backdropMotion)
-		panel.Padding(22, 24, 20, 24).Gap(12).Radius(18).Background(t.Background).
-			MaxWidth(width-40).MaxHeight(height-40).
-			Shadow(0, 18, 48, 0, ui.RGBA(8, 12, 30, .30)).
-			Transition(panelMotion)
+func (p *panel) animatedModal(dismiss func(), t *ui.Theme, fn func()) {
+	c := ui.Current()
+	open := ui.NewSignal(true)
+	ui.Watch(open.Get, func(show, prev bool) {
+		if !show {
+			if dismiss == nil {
+				open.Set(true)
+				return
+			}
+			dismiss()
+			p.publish()
+		}
+	})
+	ui.DialogBase(open, func(backdrop, panel ui.Element) {
+		backdrop.Style(s.Background(s.RGBA(8, 12, 26, .46)), p.slideIn(modalMotion, 0, 0))
+		panel.Style(s.Padding(22, 24, 20, 24), s.Gap(12), s.Radius(18), s.Background(t.Background),
+			s.MaxWidth(func() float32 { return c.Size().Get().Width - 40 }), s.MaxHeight(func() float32 { return c.Size().Get().Height - 40 }),
+			s.Shadow(s.BoxShadow{Y: 18, Blur: 48, Color: s.RGBA(8, 12, 30, .30)}), p.slideIn(modalMotion, 0, 14))
+		if p.animated() {
+			panel.Style(s.Enter(s.Opacity(0), s.Scale(.955), s.Translate(0, 14)))
+		}
 		fn()
 	})
 }

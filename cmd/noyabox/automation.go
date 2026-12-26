@@ -1,0 +1,10 @@
+//go:build devbuild && mygo_automation
+
+// SPDX-FileCopyrightText: trekker-camp contributors
+// SPDX-License-Identifier: MIT
+
+package main
+
+// The desktop plugin auto-discovers instances even without MYGO_AUTOMATION.
+// Only tools/mygo-ui.ps1 should include it in a development build.
+import _ "github.com/egoist/mygo/plugins/automation"

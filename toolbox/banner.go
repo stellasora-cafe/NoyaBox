@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -39,8 +40,9 @@ func (b *bannerCarousel) move(count, direction int, now time.Time, offset float3
 }
 
 func (p *panel) moveBanner(direction int) {
-	if p.carousel.move(len(p.banners), direction, time.Now(), 0) && p.window != nil {
-		p.window.Invalidate()
+	if p.carousel.move(len(p.banners), direction, ui.Current().Now(), 0) {
+
+		p.signals.slide.Set(p.carousel)
 	}
 }
 
@@ -52,8 +54,8 @@ func (p *panel) rotateBanners(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case now := <-ticker.C:
-			mygo.RunOnMain(func() {
-				if ctx.Err() != nil || p.window.IsDestroyed() {
+			p.window.Update(func() {
+				if ctx.Err() != nil || p.window.IsDestroyed() || p.signals == nil {
 					return
 				}
 				b := &p.carousel
@@ -62,40 +64,59 @@ func (p *panel) rotateBanners(ctx context.Context) {
 					return
 				}
 				if !now.Before(b.due) && b.move(len(p.banners), 1, now, 0) {
-					p.window.Invalidate()
+
+					p.signals.slide.Set(p.carousel)
 				}
 			})
 		}
 	}
 }
 
-func (p *panel) bannerView(ctx *ui.Context, t *ui.Theme) {
+func (p *panel) bannerView(t *ui.Theme) {
 	b := &p.carousel
-	stage := ui.ButtonBase(ctx.Key("event")).Label("查看官方活动").FillWidth().Height(bannerHeight).Radius(12)
-	b.hovered = stage.Hovered() || stage.Pressed()
-	now := time.Now()
-	if dx, dy, dragging := stage.Dragged(); dragging && now.Sub(b.start) >= bannerSlideTime {
-		b.drag.X = max(-bannerWidth, min(bannerWidth, b.drag.X+dx))
-		b.drag.Y += dy
+	stage := ui.ButtonBase().Key("event").Label("查看官方活动").Style(s.Width(s.Fill), s.Height(bannerHeight), s.Radius(12))
+
+	if p.signals == nil {
+		p.bindView()
 	}
-	_, _, released := stage.DragEnded()
-	if released {
-		if abs(b.drag.X) > 40 && abs(b.drag.X) > abs(b.drag.Y) {
-			dir := 1
-			if b.drag.X > 0 {
-				dir = -1
-			}
-			b.move(len(p.banners), dir, now, abs(b.drag.X))
+	v := p.signals
+	banners := p.banners
+	region := p.region
+	clock := ui.Current()
+	var start ui.Point
+	var pressed, dragged bool
+	stage.OnHover(func(over bool) { b.hovered = over || pressed })
+	stage.OnPointer(func(ev ui.PointerEvent) {
+		if p.region != region {
+			return
 		}
-		b.drag = ui.Point{}
-	} else if !stage.Pressed() {
-		b.drag = ui.Point{}
-	}
-	// Published banners are only appended or replaced. MyGo can keep drawing
-	// this frame after a region switch has reset the panel's carousel.
-	banners, frame := p.banners, *b
+		now := clock.Now()
+		switch ev.Kind {
+		case ui.PointerPress:
+			pressed, dragged, b.hovered = true, false, true
+			start = ui.Point{X: ev.X, Y: ev.Y}
+		case ui.PointerMove:
+			if pressed && now.Sub(b.start) >= bannerSlideTime {
+				b.drag = ui.Point{X: max(-bannerWidth, min(bannerWidth, ev.X-start.X)), Y: ev.Y - start.Y}
+				dragged = dragged || abs(b.drag.X) > 5 || abs(b.drag.Y) > 5
+			}
+		case ui.PointerRelease, ui.PointerCancel:
+			if pressed && ev.Kind == ui.PointerRelease && abs(b.drag.X) > 40 && abs(b.drag.X) > abs(b.drag.Y) {
+				dir := 1
+				if b.drag.X > 0 {
+					dir = -1
+				}
+				b.move(len(banners), dir, now, abs(b.drag.X))
+			}
+			pressed = false
+			b.hovered = ev.Kind == ui.PointerRelease && ev.X >= 0 && ev.X < bannerWidth && ev.Y >= 0 && ev.Y < bannerHeight
+			b.drag = ui.Point{}
+		}
+		v.slide.Set(*b)
+	})
+	frame := *b
 	stage.OnClick(func() {
-		if released || frame.index < 0 || frame.index >= len(banners) {
+		if dragged || p.region != region || frame.index < 0 || frame.index >= len(banners) {
 			return
 		}
 		if link := banners[frame.index].URL; link != "" {
@@ -104,7 +125,18 @@ func (p *panel) bannerView(ctx *ui.Context, t *ui.Theme) {
 	})
 	stage.OnShortcut(0, ui.KeyLeft, func() { p.moveBanner(-1) })
 	stage.OnShortcut(0, ui.KeyRight, func() { p.moveBanner(1) })
-	progress := 1 - abs(stage.AnimateWith("banner-slide", frame.toggle, bannerSlideTime, ui.EaseOut)-frame.toggle)
+
+	slide := ui.AnimateTo(func() float32 { return v.slide.Get().toggle }, ui.Animation{Duration: bannerSlideTime, Ease: ui.EaseOut})
+	progress := float32(1)
+	ui.Effect(func() {
+		current := v.slide.Get()
+		pos := slide.Get()
+		if region == v.region.Get() {
+			frame = current
+			progress = 1 - abs(pos-frame.toggle)
+			stage.Repaint()
+		}
+	})
 	stage.Draw(func(canvas *ui.Painter, bounds ui.Rect) {
 		canvas.Clip(bounds, 12, func() {
 			canvas.Fill(bounds, t.Background, 0)

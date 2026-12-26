@@ -633,7 +633,7 @@ func probeBestCFHTTP(ctx context.Context, conn net.Conn, host string) bool {
 	if deadline, ok := ctx.Deadline(); ok {
 		_ = conn.SetDeadline(deadline)
 	}
-	req := "HEAD / HTTP/1.1\r\nHost: " + host + "\r\nUser-Agent: ss-cafe-tool\r\nConnection: close\r\n\r\n"
+	req := "HEAD / HTTP/1.1\r\nHost: " + host + "\r\nUser-Agent: NoyaBox\r\nConnection: close\r\n\r\n"
 	if _, err := io.WriteString(conn, req); err != nil {
 		return false
 	}

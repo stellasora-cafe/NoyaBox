@@ -18,10 +18,11 @@ import (
 
 	"github.com/egoist/mygo"
 	_ "github.com/egoist/mygo/locales/zh-Hans"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	portable "github.com/stellasora-cafe/ss-cafe-tool"
-	"github.com/stellasora-cafe/ss-cafe-tool/toolbox"
+	"github.com/stellasora-cafe/noyabox"
+	"github.com/stellasora-cafe/noyabox/toolbox"
 )
 
 const instanceStateName = ".stella-instance-state"
@@ -61,7 +62,7 @@ func resolveDataDir(dataDir, workingDir string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return portable.DefaultDataDir(executable)
+		return noyabox.DefaultDataDir(executable)
 	} else if workingDir != "" && filepath.VolumeName(dataDir) == "" && !filepath.IsAbs(dataDir) {
 		dataDir = filepath.Join(workingDir, dataDir)
 	}
@@ -98,7 +99,7 @@ func writeInstanceState(dataDir string, underSteam bool) func() {
 
 func run(dataDir string, launchOnOpen bool, region string, protected, fromSteam bool) error {
 	if runtime.GOOS != "windows" {
-		return errors.New("星塔工具箱支持 Windows")
+		return errors.New(noyabox.NameZH + "仅支持 Windows")
 	}
 	if fromSteam {
 		toolbox.DetachConsole()
@@ -114,7 +115,6 @@ func run(dataDir string, launchOnOpen bool, region string, protected, fromSteam 
 		return nil
 	}
 
-	mygo.App.SetName("星塔工具箱")
 	mygo.App.SetLanguages("zh-CN")
 	mygo.App.SetPath(mygo.PathUserData, dataDir)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -125,7 +125,7 @@ func run(dataDir string, launchOnOpen bool, region string, protected, fromSteam 
 	var showAlert func(string, string)
 	var requestGameLaunch func(string, bool, bool)
 	mygo.App.OnSecondInstance(func(args []string, workingDir string) {
-		requestedDir, launch, region, protected, secondFromSteam, err := parseLauncherArgs(flag.NewFlagSet("ss-cafe-tool", flag.ContinueOnError), args)
+		requestedDir, launch, region, protected, secondFromSteam, err := parseLauncherArgs(flag.NewFlagSet(noyabox.ID, flag.ContinueOnError), args)
 		mygo.App.WhenReady(func() {
 			if window == nil || window.IsDestroyed() {
 				return
@@ -160,6 +160,9 @@ func run(dataDir string, launchOnOpen bool, region string, protected, fromSteam 
 			requestGameLaunch(region, launch, protected)
 		})
 	})
+	// MyGo keys the lock by app name. Keep sharing it with older launchers
+	// that can still be started by a desktop or Steam shortcut.
+	mygo.App.SetName("星塔工具箱")
 	if !mygo.App.RequestSingleInstanceLock() {
 		// When launched from Steam while a non-Steam toolbox was open, wait
 		// briefly for it to yield the single-instance lock so we remain inside
@@ -174,6 +177,7 @@ func run(dataDir string, launchOnOpen bool, region string, protected, fromSteam 
 		return nil
 	}
 acquired:
+	mygo.App.SetName(noyabox.NameZH)
 	clearInstanceState := writeInstanceState(dataDir, underSteam)
 	defer clearInstanceState()
 
@@ -185,18 +189,21 @@ acquired:
 }
 
 func toolboxTheme(dark bool) *ui.Theme {
+	if noyabox.DevBuild && os.Getenv("MYGO_AUTOMATION") != "" && os.Getenv("SS_CAFE_UI_THEME") == "light" {
+		dark = false
+	}
 	t := ui.LightTheme()
 	if dark {
 		t = ui.DarkTheme()
-		t.Background, t.Text, t.TextMuted = ui.Hex("#252733"), ui.Hex("#e5e7f0"), ui.Hex("#a2abc7")
-		t.Surface, t.SurfaceHover, t.SurfacePressed = ui.Hex("#363b4d"), ui.Hex("#41475c"), ui.Hex("#303548")
+		t.Background, t.Text, t.TextMuted = s.Hex("#252733"), s.Hex("#e5e7f0"), s.Hex("#a2abc7")
+		t.Surface, t.SurfaceHover, t.SurfacePressed = s.Hex("#363b4d"), s.Hex("#41475c"), s.Hex("#303548")
 	} else {
-		t.Background, t.Text, t.TextMuted = ui.Hex("#ffffff"), ui.Hex("#4b578c"), ui.Hex("#8991b3")
-		t.Surface, t.SurfaceHover, t.SurfacePressed = ui.Hex("#edf0f7"), ui.Hex("#e2e7f2"), ui.Hex("#d8e0ef")
+		t.Background, t.Text, t.TextMuted = s.Hex("#ffffff"), s.Hex("#4b578c"), s.Hex("#8991b3")
+		t.Surface, t.SurfaceHover, t.SurfacePressed = s.Hex("#edf0f7"), s.Hex("#e2e7f2"), s.Hex("#d8e0ef")
 	}
-	t.Accent, t.AccentHover, t.AccentPressed = ui.Hex("#00a9b5"), ui.Hex("#08bac5"), ui.Hex("#0096a1")
-	t.AccentText, t.InactiveAccent, t.Focus = ui.Hex("#ffffff"), t.Accent, t.Accent.Alpha(.65)
-	t.Border, t.Radius, t.FontSize = ui.Transparent, 22, 14
+	t.Accent, t.AccentHover, t.AccentPressed = s.Hex("#00a9b5"), s.Hex("#08bac5"), s.Hex("#0096a1")
+	t.AccentText, t.InactiveAccent, t.Focus = s.Hex("#ffffff"), t.Accent, t.Accent.Alpha(.65)
+	t.Border, t.Radius, t.FontSize = s.Transparent, 22, 14
 	t.Font = "MiSans, Microsoft YaHei, sans-serif"
 	return t
 }

@@ -17,7 +17,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/stellasora-cafe/ss-cafe-tool/jploc"
+	"github.com/stellasora-cafe/noyabox/jploc"
 )
 
 func TestLocSettingsPersistence(t *testing.T) {
@@ -196,6 +196,7 @@ func TestLocMaintenanceLaunchAndStatus(t *testing.T) {
 
 			p.locPage, p.tools = true, true
 			p.locStatus = locSnapshot{region: tc.region, dir: dir, probe: probe}
+			p.publish()
 			v.Frame()
 			for _, label := range []string{"服务器维护中", probe.Detail} {
 				if _, ok := v.Find(label); !ok {
