@@ -25,6 +25,9 @@ import (
 
 // The launcher catalog uses a public, per-request checksum for its GET protocol.
 func (profile regionProfile) catalogRequest(ctx context.Context, resource string, data any) error {
+	if profile.api == "" {
+		return errors.New("请使用对应的官方启动器管理游戏")
+	}
 	head := struct {
 		Tag     string `json:"game_tag"`
 		Time    int64  `json:"time"`
@@ -170,8 +173,8 @@ func (profile regionProfile) officialManifest(ctx context.Context, version, basi
 	query.Set("nocache", strconv.FormatInt(time.Now().UnixMilli(), 10))
 	u.RawQuery = query.Encode()
 	err = getJSON(ctx, u.String(), "", &catalog)
-	if err != nil && ctx.Err() == nil && profile.id == regionJP && u.Host == jpPackageHost {
-		u.Host = jpBackupHost
+	if err != nil && ctx.Err() == nil && len(profile.images) >= 2 && u.Host == profile.images[0] {
+		u.Host = profile.images[1]
 		err = getJSON(ctx, u.String(), "", &catalog)
 	}
 	if err != nil {
@@ -407,7 +410,11 @@ send:
 	if err := context.Cause(ctx); err != nil {
 		return stats, err
 	}
-	config := gameConfig{Tag: r.profile.tag, Name: r.profile.gameName, Version: r.Version, VC: validationCode(r.profile.tag, r.profile.gameName, r.Version)}
+	config := gameConfig{Tag: r.profile.tag, Name: r.profile.gameName, Version: r.Version}
+	if r.profile.id == regionTW {
+		config.Params, config.UninstallScript = &[]string{}, new(string)
+	}
+	config.VC = config.checksum()
 	if err := r.manifest.save(root, manifestName); err != nil {
 		return stats, err
 	}

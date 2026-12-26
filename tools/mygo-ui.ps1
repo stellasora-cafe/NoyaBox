@@ -1,7 +1,7 @@
 #Requires -Version 7.0
 [CmdletBinding()]
 param([scriptblock]$Scenario, [switch]$Light, [switch]$Compact,
-    [ValidateSet('Empty','Single','Pair','PausedJP')][string]$Installed = 'Pair')
+    [ValidateSet('Empty','Single','Pair','All','PausedJP')][string]$Installed = 'Pair')
 $ErrorActionPreference = 'Stop'
 Push-Location (Split-Path $PSScriptRoot)
 $id = 'noyabox-' + [guid]::NewGuid().ToString('N').Substring(0,12)
@@ -61,7 +61,7 @@ try {
     $env:CGO_ENABLED = '0'
     $exe = "$run/noyabox-dev-build.exe"
     # MyGo keys its single-instance lock by app name and package identifier, independently of the data directory.
-    go build -tags 'devbuild,mygo_automation' -trimpath -ldflags="-s -w -H=windowsgui -linkmode=internal -X github.com/egoist/mygo.packageIdentifier=cafe.stellasora.noyabox.$id" -o $exe ./cmd/noyabox
+    go build -tags 'devbuild,mygo_automation' -trimpath -ldflags="-s -w -H=windowsgui -linkmode=internal -X github.com/egoist/mygo.packageIdentifier=cafe.stellasora.noyabox.$id -X 'github.com/stellasora-cafe/noyabox/toolbox.isolatedInstallRoot=$run'" -o $exe ./cmd/noyabox
     if ($LASTEXITCODE) { throw 'devbuild failed' }
     foreach ($entry in @{'stella-install-path'='StellaSora_CN'; 'stella-install-path-jp'='StellaSora_JP'}.GetEnumerator()) {
         $folder = New-Item -ItemType Directory -Path "$run/$($entry.Value)"
@@ -69,6 +69,20 @@ try {
     }
     if ($Installed -in 'Single','Pair') { Write-MyGoFixture "$run/StellaSora_CN" 'StellaSora_CN' 'xtlr' '2.0.0' }
     if ($Installed -eq 'Pair') { Write-MyGoFixture "$run/StellaSora_JP" 'StellaSora_JP' 'StellaSora' '2.3.0' }
+    if ($Installed -eq 'All') {
+        foreach ($region in 'CN','JP','TW','EN','KR') {
+            $parent = if ($region -eq 'TW') { 'StargazerGames' } else { 'YostarGames' }
+            $game = if ($region -eq 'CN') { 'xtlr' } else { 'StellaSora' }
+            $folder = New-Item -ItemType Directory -Force -Path "$run/$parent/StellaSora_$region"
+            Write-MyGoFixture $folder.FullName "StellaSora_$region" $game '2.0.0'
+            $null = New-Item -ItemType File -Path "$folder/$game.exe"
+        }
+        $bili = "$run/bilibili Game/StellaSora/StellaSora Game"
+        $null = New-Item -ItemType Directory -Force -Path "$bili/xtlr_Data"
+        $null = New-Item -ItemType File -Path "$bili/xtlr.exe"
+        Set-Content "$bili/xtlr_Data/app.info" -Value "RoamingStar`nxtlr_bilibili" -NoNewline
+        Set-Content "$bili/pc_package_info.txt" -Value '{"game_version":"2.0.0.0"}'
+    }
     if ($Installed -eq 'PausedJP') {
         $jp = "$run/StellaSora_JP"
         $parts = New-Item -ItemType Directory -Path "$jp/.camp-stella-downloads"
@@ -101,6 +115,38 @@ try {
     Invoke-MyGoUI wait key=settings --settle --timeout 2s | Out-Null
     Save-MyGoScreen launcher
     if ($Scenario) { & $Scenario }
+    elseif ($Installed -eq 'All') {
+        Invoke-MyGoUI wait key=local-games --settle | Out-Null
+        Invoke-MyGoButton key=local-games
+        Invoke-MyGoUI wait key=local-kr --settle | Out-Null
+        Save-MyGoScreen six-games
+        Invoke-MyGoButton key=local-bili
+        Invoke-MyGoUI wait --text '星塔旅人 · B服' --settle | Out-Null
+        Invoke-MyGoButton key=region-patch
+        Invoke-MyGoUI wait --text '国服反和谐' --settle | Out-Null
+        Save-MyGoScreen bili-patch
+        Invoke-MyGoButton key=back
+        Invoke-MyGoButton key=settings
+        Invoke-MyGoUI wait key=bili-launcher --settle | Out-Null
+        Save-MyGoScreen bili-settings
+        Invoke-MyGoButton key=settings-home
+        Save-MyGoScreen six-preferences
+        Invoke-MyGoButton key=dismiss
+        foreach ($client in 'tw','intl','kr') {
+            Invoke-MyGoButton key=local-games
+            Invoke-MyGoButton "key=local-$client"
+            Invoke-MyGoUI wait --gone key=region-patch --timeout 2s --settle | Out-Null
+            Save-MyGoScreen "home-$client"
+        }
+        Invoke-MyGoButton key=downloads
+        Save-MyGoScreen six-downloads
+        Invoke-MyGoButton key=detect-games
+        Invoke-MyGoUI wait key=installed-list --settle | Out-Null
+        Save-MyGoScreen detected
+        if ((Select-String -LiteralPath "$run/detected.txt" -Pattern 'key=use-(cn|jp|bili|tw|intl|kr)\b').Count -ne 6) {
+            throw 'Expected six detected clients'
+        }
+    }
     elseif ($Installed -eq 'PausedJP') {
         Invoke-MyGoUI wait --text '继续下载' --settle --timeout 3s | Out-Null
         Invoke-MyGoButton key=settings

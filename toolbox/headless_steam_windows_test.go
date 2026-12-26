@@ -27,6 +27,14 @@ func TestShellExecuteInfoStructSize(t *testing.T) {
 	}
 }
 
+func TestHeadlessBiliRejectsUnsignedProgram(t *testing.T) {
+	dir := writeTestBiliInstall(t)
+	launched, err := biliProfile.launchGameAndWait(t.Context(), dir, nil)
+	if launched || err == nil || !strings.Contains(err.Error(), "数字签名") {
+		t.Fatalf("unsigned Bilibili executable result = (%v, %v)", launched, err)
+	}
+}
+
 // TestHeadlessHelperChild acts as a fake game binary when invoked by
 // TestLaunchGameAndWaitBlocksUntilExit.
 func TestHeadlessHelperChild(t *testing.T) {

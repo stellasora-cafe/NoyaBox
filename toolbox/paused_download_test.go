@@ -48,6 +48,9 @@ func TestPausedInstall(t *testing.T) {
 		{"JP offline removal", jpProfile, false},
 		{"CN offline removal", cnProfile, false},
 		{"JP resume", jpProfile, true},
+		{"TW resume", twProfile, true},
+		{"EN resume", enProfile, true},
+		{"KR resume", krProfile, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			profile := tc.profile
@@ -139,6 +142,26 @@ func TestPausedInstall(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestPausedInstallRejectsForeignSnapshot(t *testing.T) {
+	root, m := pausedFixture(t, krProfile)
+	m.Name = enProfile.tag
+	if err := m.save(root, downloadManifest); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.WriteFile(pendingName, []byte(installGame), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if local := krProfile.inspectLocal(root.Name()); local.installed || local.pending != "" {
+		t.Fatal("treated an EN download as KR")
+	}
+	if _, err := krProfile.selectedDirectory(root.Name()); err == nil {
+		t.Fatal("allowed importing a renamed download")
+	}
+	if err := krProfile.verifyInstallTarget(root); err == nil || errors.Is(err, errInstallResidue) {
+		t.Fatal("foreign download can be overwritten")
 	}
 }
 

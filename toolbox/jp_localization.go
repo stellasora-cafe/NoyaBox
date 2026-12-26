@@ -41,9 +41,9 @@ type patchMeta struct {
 }
 
 func patchMetaFor(region launcherRegion) patchMeta {
-	if region == regionCN {
-		return patchMeta{
-			region:           regionCN,
+	if region.isCN() {
+		meta := patchMeta{
+			region:           region,
 			profile:          jploc.CNUncensorProfile(),
 			pageTitle:        "国服反和谐",
 			noun:             "反和谐",
@@ -53,6 +53,17 @@ func patchMetaFor(region launcherRegion) patchMeta {
 			configName:       cnLocConfigName,
 			backupFolderName: "cn-uncensor-backups",
 		}
+		if region == regionBili {
+			meta.profile = jploc.BiliUncensorProfile()
+			meta.configName = "stella-bili-uncensor.json"
+			meta.backupFolderName = "bili-uncensor-backups"
+			meta.regionName = "B服"
+			meta.originalName = "B服原版"
+		}
+		return meta
+	}
+	if region != regionJP {
+		return patchMeta{region: region}
 	}
 	return patchMeta{
 		region:           regionJP,
@@ -83,6 +94,9 @@ func (s locSettings) bestCFEnabled() bool {
 func boolPtr(v bool) *bool { return &v }
 
 func defaultPatchSettings(region launcherRegion) locSettings {
+	if !region.supportsPatch() {
+		return locSettings{}
+	}
 	meta := patchMetaFor(region)
 	defaults := locSettings{
 		JPLocProtectedLaunch: true,
@@ -102,7 +116,7 @@ func loadLocSettings(dir string) locSettings {
 func loadPatchSettings(dir string, region launcherRegion) locSettings {
 	meta := patchMetaFor(region)
 	defaults := defaultPatchSettings(region)
-	if dir == "" {
+	if dir == "" || !region.supportsPatch() {
 		return defaults
 	}
 	b, err := os.ReadFile(filepath.Join(dir, meta.configName))
@@ -125,6 +139,9 @@ func (s locSettings) save(dir string) error {
 }
 
 func (s locSettings) saveForRegion(dir string, region launcherRegion) error {
+	if !region.supportsPatch() {
+		return errors.New("此区服不支持补丁")
+	}
 	b, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return err
@@ -220,7 +237,7 @@ func protectLocLaunch(ctx context.Context, m locGuard, region launcherRegion, en
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	if !enabled || (region != regionJP && region != regionCN) {
+	if !enabled || !region.supportsPatch() {
 		return "", nil
 	}
 	meta := patchMetaFor(region)
@@ -287,7 +304,11 @@ func protectLocLaunch(ctx context.Context, m locGuard, region launcherRegion, en
 		}
 		var body strings.Builder
 		fmt.Fprintf(&body, "%s已发布新的热更新%s，但当前目录有 %d 个%s文件缺少本工具箱备份，暂时无法一键自动还原。\n\n", meta.regionName, verNote, missing, meta.noun)
-		fmt.Fprintf(&body, "您可以前往「%s」导入旧版备份还原或使用修复功能，也可以直接启动游戏在游戏内完成资源更新。", meta.pageTitle)
+		if region == regionBili {
+			fmt.Fprintf(&body, "您可以前往「%s」导入旧版备份，也可以通过哔哩哔哩启动器修复游戏。", meta.pageTitle)
+		} else {
+			fmt.Fprintf(&body, "您可以前往「%s」导入旧版备份还原或使用修复功能，也可以直接启动游戏在游戏内完成资源更新。", meta.pageTitle)
+		}
 		return "", &launchDecision{
 			kind:         decisionHotfixMissingBackup,
 			title:        "检测到" + meta.regionName + "热更新",
@@ -352,6 +373,9 @@ func isLocAction(action string) bool {
 }
 
 func runLocAction(ctx context.Context, m *jploc.Manager, region launcherRegion, s locSettings, dir, action, path string, rate *downloadRate, progress func(string, int, int)) (string, error) {
+	if !region.supportsPatch() {
+		return "", errors.New("此区服不支持补丁")
+	}
 	meta := patchMetaFor(region)
 	if action == locExternal {
 		progress("正在校验外部备份文件", 0, 1)
@@ -406,6 +430,12 @@ func runLocAction(ctx context.Context, m *jploc.Manager, region launcherRegion, 
 }
 
 func reportVerification(region launcherRegion, files, damaged []gameFile, s jploc.InstallStatus) (string, error) {
+	if !region.supportsPatch() {
+		if len(damaged) != 0 {
+			return "", fmt.Errorf("有 %d 个游戏文件与官方清单不符", len(damaged))
+		}
+		return "所有游戏文件已通过 CRC64 校验。", nil
+	}
 	meta := patchMetaFor(region)
 	status := map[string]string{}
 	for _, f := range files {
@@ -425,7 +455,7 @@ func reportVerification(region launcherRegion, files, damaged []gameFile, s jplo
 		count[kind]++
 	}
 	bad := count["missing"] + count["modified_unknown"]
-	if region == regionCN && !s.HasKnownManifests && count["patched"] == 0 {
+	if region.isCN() && !s.HasKnownManifests && count["patched"] == 0 {
 		if bad > 0 {
 			return "", fmt.Errorf("有 %d 个游戏文件与官方清单不符", bad)
 		}

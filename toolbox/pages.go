@@ -175,8 +175,7 @@ func (p *panel) railHeading(t *ui.Theme, title string, narrow func() bool) {
 	})
 }
 
-// A region may offer several independent packages. Only a connected package
-// has a client. Never ask for a profile for an empty client (it defaults to CN).
+// A region may offer several independent packages.
 type regionSlot struct {
 	key, label string
 	client     launcherRegion
@@ -188,15 +187,21 @@ type regionGroup struct {
 }
 
 var primaryRegions = [...]regionGroup{
-	{"国服", []regionSlot{{"cn", "官服", regionCN}, {"bili", "B服", ""}}},
-	{"台服", []regionSlot{{"tw", "台服", ""}}},
+	{"国服", []regionSlot{{"cn", "官服", regionCN}, {"bili", "B服", regionBili}}},
+	{"台服", []regionSlot{{"tw", "台服", regionTW}}},
 	{"日服", []regionSlot{{"jp", "日服", regionJP}}},
 }
-var otherRegions = [...]regionSlot{{"intl", "国际服", ""}, {"kr", "韩服", ""}}
+var otherRegions = [...]regionSlot{{"intl", "国际服", regionEN}, {"kr", "韩服", regionKR}}
 
 func (p *panel) regionsPage() {
 	v := p.signals
 	importAction := func() {
+		ui.Show(v.scanning, func() {
+			actionButton("检测中…").Key("scanning").Disabled(true)
+		}, func() {
+			actionButton("自动检测").Key("detect-games").Disabled(p.downloadLocked).
+				Tooltip("检查本机磁盘上的常用目录和官方启动器记录").OnClick(func() { p.discoverGames(false, true) })
+		})
 		actionButton("导入已有游戏").Key("import").Disabled(p.downloadLocked).OnClick(p.importGame)
 	}
 	p.showSection(section{
@@ -245,18 +250,14 @@ func (p *panel) packageButton(t *ui.Theme, draft *ui.Signal[downloadDraft], slot
 		}
 		return h
 	}
-	available := slot.client != ""
-	active := func() bool { return available && draft.Get().region == slot.client }
+	active := func() bool { return draft.Get().region == slot.client }
 	ink := t.Text
-	if !available {
-		ink = t.TextMuted
-	}
 	label := slot.label
 	if tall {
 		label += "客户端"
 	}
 	button := ui.ButtonBase().Label(label).Key("slot-"+slot.key).AccessSelected(active).DimDisabled(false).
-		Disabled(func() bool { return !available || p.downloadLocked() }).
+		Disabled(p.downloadLocked).
 		Style(s.Width(s.Fill), s.Height(height), s.Radius(cardRadius), s.Padding(13, 18), s.Gap(6), s.Align(s.Center), s.Justify(s.Start))
 	smoothControl(button, func() (s.Color, s.Color) {
 		if active() {
@@ -265,7 +266,7 @@ func (p *panel) packageButton(t *ui.Theme, draft *ui.Signal[downloadDraft], slot
 		return t.Surface.Alpha(.48), t.Text.Alpha(.10)
 	}, t.Surface.Alpha(.92), t.SurfaceHover).
 		OnClick(func() {
-			if !available || !p.canSwitchRegion() || p.launchRequested {
+			if !p.canSwitchRegion() || p.launchRequested {
 				return
 			}
 			if draft.Peek().region != slot.client {
@@ -283,16 +284,15 @@ func (p *panel) packageButton(t *ui.Theme, draft *ui.Signal[downloadDraft], slot
 				ui.Text(slot.label).Style(s.FontSize(15), s.FontWeight(s.Medium), s.TextColor(ink))
 			}
 			ui.Text(func() string {
-				if !available {
-					return "暂未接入"
+				info := v.games.Get().client(slot.client)
+				if slot.client == regionBili && !info.local() {
+					return "通过哔哩哔哩安装"
 				}
-				return packageStatus(v.games.Get().client(slot.client))
+				return packageStatus(info)
 			}).Style(s.TextColor(t.TextMuted), s.FontSize(13), s.SingleLine(true), s.Ellipsis("…"))
 		})
 		ui.Show(active, func() { symbol(iconCheck, 20, t.Accent) }, func() {
-			if available {
-				symbol(iconNext, 18, t.TextMuted)
-			}
+			symbol(iconNext, 18, t.TextMuted)
 		})
 	})
 }

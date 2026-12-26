@@ -5,6 +5,7 @@ package toolbox
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 
 	"github.com/egoist/mygo"
@@ -66,7 +67,38 @@ func (v *viewSignals) uninstallDisabled() bool {
 	c := g.current
 	installed := c.pending == "" && c.version != ""
 	paused := c.pending == installGame && c.version == ""
-	return v.locked.Get() || g.waiting || c.running || !(installed || paused)
+	return v.region.Get() == regionBili || v.locked.Get() || g.waiting || c.running || !(installed || paused)
+}
+
+const biliLauncher = "打开B服启动器"
+
+func (p *panel) openBiliLauncher() {
+	if p.region != regionBili || !p.canSwitchRegion() || p.launchRequested || p.directory == "" {
+		return
+	}
+	ctx, dir := p.regionCtx, p.directory
+	go func() {
+		launcher := filepath.Join(filepath.Dir(dir), "StellaSora.exe")
+		info, err := os.Lstat(launcher)
+		uninstaller, uninstallErr := os.Lstat(filepath.Join(filepath.Dir(dir), "StellaSoraUninst.exe"))
+		if err == nil && info.Mode().IsRegular() && uninstallErr == nil && uninstaller.Mode().IsRegular() &&
+			biliProfile.inspectLocal(dir).version != "" {
+			err = verifyBiliProgram(launcher)
+		} else {
+			err = fmt.Errorf("未在游戏目录上一级找到哔哩哔哩启动器，请手动打开启动器进行更新或修复。")
+		}
+		p.render(ctx, func() {
+			if p.directory != dir || !p.canSwitchRegion() || p.launchRequested {
+				return
+			}
+			if err == nil {
+				err = mygo.Shell.OpenPath(launcher)
+			}
+			if err != nil {
+				p.alertTitle, p.alertMessage = "无法打开B服启动器", err.Error()
+			}
+		})
+	}()
 }
 
 func (p *panel) promptGameWrite(action string, run func(string)) {
@@ -83,9 +115,20 @@ func (p *panel) promptGameWrite(action string, run func(string)) {
 		if action == updateGame {
 			detail = fmt.Sprintf("将下载并应用最新客户端更新。若已安装%s，会先安全还原有备份的文件，更新后再重新启用即可。", meta.pageTitle)
 		}
+		if !region.supportsPatch() {
+			detail = "将核对游戏安装清单并从官方服务器下载缺失或变更的文件。"
+		}
 		if action == uninstallGame {
 			title, confirm = "确认卸载"+p.regionLabel()+"游戏吗？", "确认卸载"
 			detail = fmt.Sprintf("将删除下方目录中属于游戏清单的文件（含已%s资源），并清理当前 Windows 用户的游戏配置，清单外的个人文件会保留。卸载后需重新下载游戏。", meta.noun)
+			if !region.supportsPatch() {
+				detail = "将删除下方目录中属于游戏清单的文件，保留清单外的个人文件。"
+				if p.profile().registry == "" {
+					detail += "国际服和韩服共用的 Windows 设置会保留。"
+				} else {
+					detail += "同时清理当前 Windows 用户的游戏设置。"
+				}
+			}
 			if pending == installGame {
 				title = "清除" + p.regionLabel() + "未完成的下载吗？"
 				detail = "将清除已下载的游戏文件，保留登录信息、游戏设置和其他文件。下次安装需要从头下载。"

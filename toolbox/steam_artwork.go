@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"golang.org/x/image/draw"
@@ -24,10 +25,10 @@ import (
 )
 
 func (p regionProfile) steamBackground(ctx context.Context, dir string) image.Image {
-	path := filepath.Join(dir, "stella-background")
-	if p.id == regionJP {
-		path += "-jp"
+	if p.id == regionBili {
+		p = cnProfile
 	}
+	path := p.backgroundPath(dir)
 	load := func() image.Image {
 		f, err := os.Open(path)
 		if err != nil {
@@ -44,7 +45,7 @@ func (p regionProfile) steamBackground(ctx context.Context, dir string) image.Im
 		img, _, _ := image.Decode(f)
 		return img
 	}
-	if img := load(); img != nil {
+	if img := load(); img != nil || p.api == "" {
 		return img
 	}
 	fetch, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -77,15 +78,12 @@ func steamTypeface() (*opentype.Font, bool, error) {
 
 func drawSteamTitle(img *image.RGBA, face *opentype.Font, chinese bool, profile regionProfile, size, x, y int) error {
 	title, sub := "星塔旅人", "STELLA SORA"
-	if profile.id == regionJP {
-		sub += "   /   日服"
+	if profile.id != regionCN {
+		sub += "   /   " + profile.label
 	}
 	if !chinese {
 		title = "STELLA SORA"
-		sub = "CN"
-		if profile.id == regionJP {
-			sub = "JP"
-		}
+		sub = strings.ToUpper(string(profile.id))
 		size = size * 72 / 100
 	}
 	line := func(text string, px, baseline int, ink color.RGBA) error {

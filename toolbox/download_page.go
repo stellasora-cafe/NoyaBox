@@ -76,7 +76,11 @@ func (p *panel) importGame() {
 // Empty folders are download drafts. Keep the current copy playable until
 // the player confirms the download and a new install or resume marker exists.
 func (p *panel) chooseLocation(d downloadDraft) {
-	p.folderDialog("选择"+packageName(d.region)+"游戏目录或新安装的位置", d.directory, func(path string) error {
+	title := "选择" + packageName(d.region) + "游戏目录或新安装的位置"
+	if d.region == regionBili {
+		title = "选择已有的 B服游戏目录"
+	}
+	p.folderDialog(title, d.directory, func(path string) error {
 		return p.selectLocation(d.region, path)
 	})
 }
@@ -109,6 +113,7 @@ func (p *panel) selectLocation(r launcherRegion, path string) error {
 // Only accept a recognised package. An empty folder is a download destination,
 // never a reason to create an entry in the installed-game picker.
 func (p *panel) importDirectory(path string) error {
+	var match downloadDraft
 	for _, r := range launcherRegions {
 		dir, err := r.profile().selectedDirectory(path)
 		if err != nil {
@@ -118,18 +123,24 @@ func (p *panel) importDirectory(path string) error {
 		if local.version == "" && local.pending == "" {
 			continue
 		}
-		if p.games().client(r).local() && !sameDirectory(p.games().client(r).directory, dir) {
-			return errors.New("已关联" + r.profile().label + "游戏。请在「本机游戏」中选择「更改位置」。")
+		if match.region != "" {
+			return errors.New("这个文件夹中有多个区服，请直接选择游戏子目录，或用「自动检测」一次关联多个区服。")
 		}
-		p.switchRegion(r)
-		if p.region != r {
-			return errors.New("当前无法切换游戏。")
-		}
-		p.useDirectory(dir)
-		p.regionsOpen = false
-		return nil
+		match = downloadDraft{r, dir}
 	}
-	return errors.New("未找到可导入的游戏。请选择包含游戏配置和清单的国服官服或日服目录。")
+	if match.region == "" {
+		return errors.New("未找到可导入的游戏。请选择包含游戏配置和清单的目录，B服请选择包含 xtlr.exe 的 StellaSora Game 目录。")
+	}
+	if current := p.games().client(match.region); current.local() && !sameDirectory(current.directory, match.directory) {
+		return errors.New("已关联" + match.region.profile().label + "游戏。请在「本机游戏」中选择「更改位置」。")
+	}
+	if !p.canSwitchRegion() || p.launchRequested {
+		return errors.New("当前无法切换游戏。")
+	}
+	p.switchRegion(match.region)
+	p.useDirectory(match.directory)
+	p.regionsOpen = false
+	return nil
 }
 
 func sameDirectory(a, b string) bool {
@@ -157,6 +168,9 @@ func packageStatus(c clientInfo) string {
 func packageName(r launcherRegion) string {
 	if r == regionCN {
 		return "国服 · 官服"
+	}
+	if r == regionBili {
+		return "国服 · B服"
 	}
 	return r.profile().label
 }
@@ -245,7 +259,9 @@ func (p *panel) downloadFooter(t *ui.Theme, draft *ui.Signal[downloadDraft]) {
 				if current {
 					dir = info.directory
 				}
-				if dir == "" {
+				if d.region == regionBili && !current {
+					dir = "使用哔哩哔哩启动器安装，安装后可自动检测"
+				} else if dir == "" {
 					dir = "选择游戏的安装位置"
 				}
 				ui.Text(dir).Style(s.Width(s.Fill), s.TextColor(t.TextMuted), s.FontSize(13), s.SingleLine(true), s.Ellipsis("…")).Tooltip(dir)
@@ -254,6 +270,14 @@ func (p *panel) downloadFooter(t *ui.Theme, draft *ui.Signal[downloadDraft]) {
 			case current:
 				actionButton("更改位置").Key("pick-folder").Disabled(p.downloadLocked).OnClick(choose)
 				p.useInstalledGame(d.region, "use-game")
+			case d.region == regionBili:
+				actionButton("选择已有目录").Key("pick-folder").Disabled(p.downloadLocked).OnClick(choose)
+				primaryButton("前往下载").Key("bili-download").Disabled(p.downloadLocked).OnClick(func() {
+					if err := mygo.Shell.OpenExternal(biliProfile.site); err != nil {
+						p.alertTitle, p.alertMessage = "无法打开下载页", err.Error()
+						p.publish()
+					}
+				})
 			case d.directory == "":
 				primaryButton("选择安装目录").Key("pick-folder").Disabled(p.downloadLocked).OnClick(choose)
 			default:
@@ -271,7 +295,7 @@ func (p *panel) installDraft(d downloadDraft) {
 	if !p.canSwitchRegion() || p.launchRequested || !p.regionsOpen || p.signals == nil || p.signals.download.Peek() != d {
 		return
 	}
-	if d.region != regionCN && d.region != regionJP {
+	if !d.region.valid() || d.region.profile().api == "" {
 		return
 	}
 	defer p.publish()

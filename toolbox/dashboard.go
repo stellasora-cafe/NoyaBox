@@ -26,7 +26,7 @@ func readAppearance(dir string) (v launcherAppearance) {
 	if err != nil || json.Unmarshal(raw, &v) != nil {
 		return launcherAppearance{}
 	}
-	if v.Home != regionCN && v.Home != regionJP {
+	if !v.Home.valid() {
 		v.Home = ""
 	}
 	return v
@@ -49,34 +49,7 @@ func (p *panel) saveAppearance() {
 
 func (p *panel) skin() *ui.Theme { return p.theme(p.appearance.Dark) }
 
-// This is the list of packages with a working launcher backend. A reserved
-// slot in the download catalogue must never resolve to the CN profile.
-var launcherRegions = [...]launcherRegion{regionCN, regionJP}
-
 type gamePaths [len(launcherRegions)]string
-
-// Inspect inactive installations without fetching remote files. Do not
-// override an explicit shortcut or a choice made during discovery.
-func (p *panel) discoverGames(autoSelect bool) {
-	selected, dir, ctx := p.regionCtx, p.dataDirectory, p.parent
-	for _, r := range launcherRegions {
-		if r == p.region {
-			continue
-		}
-		go func() {
-			profile := r.profile()
-			local := profile.inspectLocal(resolveInstallDirectory(dir, profile))
-			p.render(ctx, func() {
-				if p.regionCache[r] == nil && local.directory != "" {
-					p.regionCache[r] = &regionCacheEntry{local: local}
-				}
-				if autoSelect && selected == p.regionCtx && !p.regionsOpen && !p.tools && !p.settingsOpen && !p.diagnostics {
-					p.preferLocalGame()
-				}
-			})
-		}()
-	}
-}
 
 type clientInfo struct {
 	directory, version, pending, latest   string

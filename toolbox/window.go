@@ -118,7 +118,7 @@ func OpenLauncherWithAlerts(parent context.Context, dataDirectory string, theme 
 	})
 	selected := p.appearance.startRegion(dataDirectory, region)
 	p.switchRegion(selected)
-	p.discoverGames(region == "" && !launchOnOpen)
+	p.discoverGames(region == "" && !launchOnOpen, false)
 	if launchOnOpen {
 		p.requestLaunch(protected)
 	}
@@ -127,6 +127,9 @@ func OpenLauncherWithAlerts(parent context.Context, dataDirectory string, theme 
 				p.switchRegion(launcherRegion(region))
 			}
 			if launch && (region == "" || launcherRegion(region) == p.region) {
+				if !p.games().current.local() {
+					p.discoverGames(false, false)
+				}
 				p.requestLaunch(protected)
 			}
 		}, func(title, message string) {
@@ -141,7 +144,7 @@ func initialRegion(dataDirectory, region string) launcherRegion {
 		saved, _ := os.ReadFile(filepath.Join(dataDirectory, "stella-launcher-region"))
 		selected = launcherRegion(saved)
 	}
-	if selected != regionJP {
+	if !selected.valid() {
 		selected = regionCN
 	}
 	return selected
@@ -157,12 +160,9 @@ func readLaunchCheck(dataDirectory string) string {
 	return ""
 }
 
-func resolveInstallDirectory(dataDirectory string, profile regionProfile) string {
+func savedInstallDirectory(dataDirectory string, profile regionProfile) string {
 	if saved, err := os.ReadFile(filepath.Join(dataDirectory, profile.pathFile)); err == nil && filepath.IsAbs(string(saved)) {
 		return string(saved)
-	}
-	if dirs := profile.detectInstallations(); len(dirs) == 1 {
-		return dirs[0]
 	}
 	return ""
 }
@@ -226,11 +226,11 @@ func (p *panel) switchRegion(region launcherRegion) {
 }
 
 func (p *panel) selectRegion(region launcherRegion) bool {
-	if !p.canSwitchRegion() || region == p.region || (region != regionCN && region != regionJP) {
+	if !p.canSwitchRegion() || region == p.region || !region.valid() {
 		return false
 	}
 	if p.regionCache == nil {
-		p.regionCache = make(map[launcherRegion]*regionCacheEntry, 2)
+		p.regionCache = make(map[launcherRegion]*regionCacheEntry, len(launcherRegions))
 	}
 	if p.region != "" {
 		entry := p.regionCache[p.region]
@@ -244,7 +244,11 @@ func (p *panel) selectRegion(region launcherRegion) bool {
 			p.saveLocalState()
 		}
 	}
-	p.stopLocRefresh()
+	if p.tools {
+		p.closeTools()
+	} else {
+		p.stopLocRefresh()
+	}
 	p.locBestCF = jploc.BestCFStatus{}
 	p.locBestCFErr = ""
 	if p.cancelRegion != nil {
@@ -278,7 +282,7 @@ func (p *panel) selectRegion(region launcherRegion) bool {
 	p.installed, p.folderExists, p.modified = local.installed, local.folderExists, local.modified
 	p.settings = filepath.Join(p.dataDirectory, profile.pathFile)
 	if !local.loaded {
-		p.directory = resolveInstallDirectory(p.dataDirectory, profile)
+		p.directory = savedInstallDirectory(p.dataDirectory, profile)
 		p.refresh()
 	}
 	if err := os.WriteFile(filepath.Join(p.dataDirectory, "stella-launcher-region"), []byte(region), 0600); err != nil {
@@ -314,6 +318,11 @@ func (p *panel) publishRegionResult(apply func()) {
 func (p *panel) refreshRegion(now time.Time, publish func(func())) {
 	profile := p.profile()
 	entry := p.regionCache[profile.id]
+	// Bilibili carries the CN content, but has its own package and updater.
+	presentationProfile := profile
+	if profile.id == regionBili {
+		presentationProfile = cnProfile
+	}
 	ctx := p.parent
 	if !entry.wallpaperLoading && now.Sub(entry.wallpaperAt) >= presentationTTL {
 		entry.wallpaperLoading = true
@@ -325,7 +334,7 @@ func (p *panel) refreshRegion(now time.Time, publish func(func())) {
 					p.background, p.noticeHTML = wallpaper.bitmap, wallpaper.notice
 				}
 			}
-			wallpaper, ok := profile.loadBackground(ctx, dataDirectory, current, func(cached wallpaperPresentation) {
+			wallpaper, ok := presentationProfile.loadBackground(ctx, dataDirectory, current, func(cached wallpaperPresentation) {
 				publish(func() { apply(cached) })
 			})
 			publish(func() {
@@ -340,7 +349,7 @@ func (p *panel) refreshRegion(now time.Time, publish func(func())) {
 	if !entry.operationsLoading && now.Sub(entry.operationsAt) >= presentationTTL {
 		entry.operationsLoading = true
 		go func() {
-			presentation, err := profile.loadNews(ctx, func(news []announcementGroup) {
+			presentation, err := presentationProfile.loadNews(ctx, func(news []announcementGroup) {
 				publish(func() {
 					active := p.region == profile.id
 					if active {
@@ -399,6 +408,14 @@ func (entry *regionCacheEntry) applyNews(news []announcementGroup) {
 func (p *panel) checkRegionVersion(interactive bool, publish func(func())) {
 	profile, ctx := p.profile(), p.parent
 	entry := p.regionCache[profile.id]
+	if profile.api == "" {
+		if interactive {
+			p.refresh()
+			entry.gameUpdate = "B服游戏请通过哔哩哔哩启动器检查更新。"
+			p.gameUpdate = entry.gameUpdate
+		}
+		return
+	}
 	if entry.versionLoading {
 		return
 	}
@@ -454,6 +471,7 @@ func gameVersionStatus(label, remote, local string) string {
 }
 
 type panel struct {
+	scanning                            bool
 	animateUI                           bool
 	receipt                             launchReceipt
 	outcome                             actionNotice
@@ -466,6 +484,7 @@ type panel struct {
 	launchDecision                      *launchDecision
 	locSettings                         locSettings
 	cnLocSettings                       locSettings
+	biliLocSettings                     locSettings
 	locPage                             bool
 	locStatus                           locSnapshot
 	locBestCF                           jploc.BestCFStatus
@@ -543,6 +562,14 @@ func (p *panel) requestLaunch(protected bool) {
 	if p.cancel != nil {
 		return
 	}
+	// A shortcut can arrive before the background scan has finished.
+	// Reuse the pending-launch state so the same Cancel button works.
+	if p.scanning && !p.games().current.local() {
+		p.protectedRequested = protected || (p.launchRequested && p.protectedRequested)
+		p.launchRequested = true
+		p.status = "正在检测游戏目录…"
+		return
+	}
 	p.refresh()
 	switch {
 	case p.pending != "":
@@ -584,13 +611,21 @@ func (profile regionProfile) inspectLocal(directory string) (local regionLocalSt
 	}
 	defer root.Close()
 	local.folderExists = true
-	_, err = root.Stat(configName)
-	local.installed = err == nil
-	if errors.Is(err, fs.ErrNotExist) {
-		_, err := profile.savedManifest(root)
-		local.installed = err == nil
-	} else if m, err := profile.localManifest(root); err == nil {
-		local.version = m.Version
+	if profile.id == regionBili {
+		if m, err := profile.localManifest(root); err == nil {
+			local.version, local.installed = m.Version, true
+		}
+		return
+	}
+	if m, err := profile.localManifest(root); err == nil {
+		local.version, local.installed = m.Version, true
+	} else {
+		match, err := profile.matchingInstallMetadata(root)
+		if err != nil {
+			return
+		}
+		_, cfgErr := root.Stat(configName)
+		local.installed = match || cfgErr == nil
 	}
 	if marker, err := root.ReadFile(pendingName); err == nil {
 		local.pending = string(marker)
@@ -638,6 +673,23 @@ func (profile regionProfile) selectedDirectory(path string) (string, error) {
 	if profile.otherInstallTag(filepath.Base(filepath.Clean(path))) {
 		return "", errors.New("所选目录属于其他区服，请选择" + profile.label + "游戏目录")
 	}
+	if profile.id == regionBili {
+		for _, dir := range []string{path, filepath.Join(path, profile.tag), filepath.Join(path, "StellaSora", profile.tag)} {
+			if profile.inspectLocal(dir).version != "" {
+				return dir, nil
+			}
+		}
+		return "", errors.New("请选择含 xtlr.exe 的 B服游戏目录，或它的启动器目录。")
+	}
+	if _, err := os.Stat(filepath.Join(path, "xtlr_Data", "app.info")); err == nil {
+		if root, err := os.OpenRoot(path); err == nil {
+			bili := jploc.IsBiliApp(root)
+			root.Close()
+			if bili {
+				return "", errors.New("所选目录属于 B服，请选择" + profile.label + "游戏目录")
+			}
+		}
+	}
 	_, cfgErr := os.Stat(filepath.Join(path, configName))
 	_, manifestErr := os.Stat(filepath.Join(path, manifestName))
 	if errors.Is(cfgErr, fs.ErrNotExist) && errors.Is(manifestErr, fs.ErrNotExist) && !strings.EqualFold(filepath.Base(path), profile.tag) {
@@ -651,14 +703,14 @@ func (profile regionProfile) selectedDirectory(path string) (string, error) {
 		return "", err
 	}
 	defer root.Close()
+	match, err := profile.matchingInstallMetadata(root)
+	if err != nil {
+		return "", err
+	}
 	_, cfgErr = root.Stat(configName)
 	_, manifestErr = root.Stat(manifestName)
 	if errors.Is(cfgErr, fs.ErrNotExist) && errors.Is(manifestErr, fs.ErrNotExist) {
 		return path, nil
-	}
-	match, err := profile.matchingInstallMetadata(root)
-	if err != nil {
-		return "", err
 	}
 	if !match {
 		return "", errors.New("所选目录缺少有效的" + profile.label + "游戏配置或清单")
@@ -831,6 +883,12 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 		return "", errors.New("游戏目录名称与所选区服不匹配")
 	}
 	writeGame := action == installGame || action == repairGame || action == updateGame
+	if !profile.id.valid() || (profile.api == "" && (writeGame || action == uninstallGame || action == discardDownload)) {
+		return "", errors.New("请使用对应的官方启动器管理游戏")
+	}
+	if isLocAction(action) && !profile.id.supportsPatch() {
+		return "", errors.New("当前区服不支持补丁")
+	}
 	if (writeGame || action == launchGameAction || action == confirmPatchAction) && profile.gameRunning(directory) {
 		return "", errors.New("星塔旅人正在运行，请先关闭游戏。")
 	}
@@ -848,7 +906,10 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 		return profile.removeDownload(ctx, root, func() bool { return profile.gameRunning(directory) }, progress)
 	}
 	meta := patchMetaFor(profile.id)
-	manager := newPatchManager(dataDir, profile.id, settings, selector)
+	var manager *jploc.Manager
+	if profile.id.supportsPatch() {
+		manager = newPatchManager(dataDir, profile.id, settings, selector)
+	}
 	if isLocAction(action) {
 		if _, err := root.Stat(pendingName); !errors.Is(err, fs.ErrNotExist) {
 			return "", errors.New("请先完成游戏维护")
@@ -877,8 +938,10 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 	if action == uninstallGame {
 		message, err := profile.uninstall(ctx, root, func() bool { return profile.gameRunning(directory) }, progress)
 		if err == nil {
-			if e := manager.ClearActiveStateForDir(directory); e != nil {
-				return message, e
+			if manager != nil {
+				if e := manager.ClearActiveStateForDir(directory); e != nil {
+					return message, e
+				}
 			}
 			if err := profile.clearGameSettings(); err != nil {
 				message += "清理本机游戏设置失败。"
@@ -888,7 +951,7 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 	}
 	if writeGame {
 		targetErr := profile.verifyInstallTarget(root)
-		if targetErr != nil && (action != installGame || !strings.EqualFold(filepath.Base(directory), profile.tag)) {
+		if targetErr != nil && (!errors.Is(targetErr, errInstallResidue) || action != installGame || !strings.EqualFold(filepath.Base(directory), profile.tag)) {
 			return "", targetErr
 		}
 		release, err := profile.latestRelease(ctx)
@@ -920,7 +983,7 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 				return "", err
 			}
 		}
-		if action == updateGame || action == repairGame {
+		if manager != nil && (action == updateGame || action == repairGame) {
 			if err := prepareMaintenance(); err != nil {
 				return "", err
 			}
@@ -939,7 +1002,7 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 		if err != nil {
 			return "", err
 		}
-		if action == repairGame || action == updateGame {
+		if manager != nil && (action == repairGame || action == updateGame) {
 			if err := manager.FinishRepair(directory); err != nil {
 				return "", err
 			}
@@ -951,7 +1014,7 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 			_ = root.Remove(downloadManifest)
 		}
 		summary := fmt.Sprintf("%s完成：基础包共校验 %d 个文件，下载修复 %d 个（%s）。", action, stats.CheckedFiles, stats.DownloadedFiles, formatBytes(stats.DownloadedBytes))
-		if action == repairGame {
+		if action == repairGame && manager != nil {
 			r, e := manager.RepairPersistentFromOfficialCDN(ctx, directory, jploc.RepairPersistentOptions{Progress: progress, RateLimit: func(ctx context.Context, n int) error { rate.bytes.Add(int64(n)); return rate.wait(ctx, n) }})
 			if r != nil && (len(r.RepairedFiles) > 0 || len(r.DiffOnlyRemaining) > 0 || len(r.UnindexedRemaining) > 0) {
 				summary += fmt.Sprintf("\n热更层直接修复 %d 个文件（%s）。", len(r.RepairedFiles), formatBytes(r.BytesDownloaded))
@@ -1006,26 +1069,39 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 			}
 		}()
 	}
-	if action != verifyGame && checkMode == remoteCheck {
+	if action != verifyGame && checkMode == remoteCheck && profile.api != "" {
 		m, _, err = profile.officialManifest(ctx, m.Version, m.Basis)
 		if err != nil {
 			return "", fmt.Errorf("无法加载当前版本的官方清单，可在设置中切换为本地清单：%w", err)
 		}
 	}
 	if action == verifyGame {
+		if profile.id == regionBili {
+			if err := verifyBiliProgram(filepath.Join(directory, profile.executable)); err != nil {
+				return "", err
+			}
+			return "B服渠道、版本和启动程序数字签名已通过检查。完整文件校验请使用哔哩哔哩启动器。", nil
+		}
 		damaged, err := findDamaged(ctx, root, m.Files, true, func(done, total int) {
 			progress("正在校验游戏", done, total)
 		})
 		if err != nil {
 			return "", err
 		}
-		s, e := manager.InspectCatalog(ctx, directory)
-		if e != nil {
-			return "", e
+		var s jploc.InstallStatus
+		if manager != nil {
+			s, err = manager.InspectCatalog(ctx, directory)
+			if err != nil {
+				return "", err
+			}
 		}
 		return reportVerification(profile.id, m.Files, damaged, s)
 	}
-	if err := profile.verifyLaunchManifest(ctx, root, m, checkMode, directory, action == confirmPatchAction, manager.Inspect, func(done, total int) {
+	var inspect func(string) (jploc.InstallStatus, error)
+	if manager != nil {
+		inspect = manager.Inspect
+	}
+	if err := profile.verifyLaunchManifest(ctx, root, m, checkMode, directory, action == confirmPatchAction, inspect, func(done, total int) {
 		progress("正在校验游戏", done, total)
 	}); err != nil {
 		return "", err
@@ -1051,6 +1127,13 @@ func (profile regionProfile) verifyLaunchManifest(
 	inspect func(string) (jploc.InstallStatus, error),
 	progress func(int, int),
 ) error {
+	if profile.id == regionBili {
+		version, err := jploc.BiliVersion(root)
+		if err != nil || version != m.Version || m.Name != profile.tag {
+			return errors.New("B服游戏目录或版本已变化，请重新选择游戏目录")
+		}
+		return ctx.Err()
+	}
 	if progress == nil {
 		progress = func(int, int) {}
 	}
@@ -1071,7 +1154,7 @@ func (profile regionProfile) verifyLaunchManifest(
 			break
 		}
 	}
-	if len(damaged) > 0 {
+	if len(damaged) > 0 && inspect != nil && profile.id.supportsPatch() {
 		status, err := inspect(directory)
 		if err != nil {
 			return err
@@ -1113,6 +1196,9 @@ func (e modifiedAssetsError) Error() string {
 }
 
 func (profile regionProfile) checkModifiedAssets(root *os.Root, damaged []gameFile, confirmed bool) error {
+	if len(damaged) > 0 && !profile.id.supportsPatch() {
+		return fmt.Errorf("有 %d 个游戏文件与官方清单不符，请先修复游戏", len(damaged))
+	}
 	for _, file := range damaged {
 		if strings.HasPrefix(strings.ToLower(file.name()), profile.dataPrefix+"/streamingassets/") {
 			info, err := root.Stat(filepath.FromSlash(file.name()))
@@ -1129,6 +1215,14 @@ func (profile regionProfile) checkModifiedAssets(root *os.Root, damaged []gameFi
 }
 
 func (profile regionProfile) matchingInstallMetadata(root *os.Root) (bool, error) {
+	if jploc.IsBiliApp(root) {
+		return false, errors.New("所选目录属于 B服，请切换区服")
+	}
+	// A paused first install can have only a download manifest. Never
+	// replace it with another region's package, even after a folder rename.
+	if _, err := profile.readManifest(root, downloadManifest); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false, fmt.Errorf("下载清单无效或区服不符，已保留下载进度：%w", err)
+	}
 	match := false
 	if data, err := root.ReadFile(configName); err == nil {
 		var config gameConfig
@@ -1150,6 +1244,8 @@ func (profile regionProfile) matchingInstallMetadata(root *os.Root) (bool, error
 	return match, nil
 }
 
+var errInstallResidue = errors.New("请选择空目录或已有的星塔旅人安装目录")
+
 func (profile regionProfile) verifyInstallTarget(root *os.Root) error {
 	if match, err := profile.matchingInstallMetadata(root); match || err != nil {
 		return err
@@ -1165,7 +1261,7 @@ func (profile regionProfile) verifyInstallTarget(root *os.Root) error {
 	if _, err := dir.Readdirnames(1); errors.Is(err, io.EOF) {
 		return nil
 	}
-	return errors.New("请选择空目录或已有的星塔旅人" + profile.label + "安装目录")
+	return errInstallResidue
 }
 
 // An official uninstall leaves files outside the manifest in place.

@@ -115,9 +115,16 @@ func (p *panel) regionSettings(t *ui.Theme) {
 		trackerRow(func() {
 			primaryButton("检查更新").Key("update").Disabled(busy || p.checking || p.toolboxChecking).OnClick(func() { defer p.publish(); p.checkUpdates(true) })
 			actionButton(verifyGame).Key("verify").Disabled(unavailable).OnClick(func() { defer p.publish(); p.run(verifyGame) })
+			if p.region == regionBili {
+				actionButton(biliLauncher).Key("bili-launcher").Disabled(unavailable).OnClick(p.openBiliLauncher)
+				return
+			}
 			actionButton(repairGame).Key("repair").Disabled(busy || !p.installed || p.pending != "").OnClick(func() { p.confirmWrite(repairGame) })
 			actionButton(uninstallGame).Key("uninstall").Disabled(p.signals.uninstallDisabled).OnClick(func() { p.confirmWrite(uninstallGame) })
 		})
+		if p.region == regionBili {
+			ui.Text("B服启动前检查渠道、版本和程序数字签名。更新和完整修复请使用哔哩哔哩启动器。").Style(s.Width(s.Fill), s.FontSize(13), s.TextColor(t.TextMuted))
+		}
 		for _, line := range []string{p.gameUpdate, p.toolboxUpdate} {
 			if line != "" {
 				ui.Text(line).Style(s.Width(s.Fill), s.FontSize(13))
@@ -138,18 +145,28 @@ func (p *panel) regionSettings(t *ui.Theme) {
 }
 
 func (p *panel) homeSettings(t *ui.Theme) {
-	ui.Show(func() bool { return p.signals.games.Get().multiple() }, func() {
+	local := ui.NewMemo(func() (installed [len(launcherRegions)]bool) {
+		for i, c := range p.signals.games.Get().clients {
+			installed[i] = c.local()
+		}
+		return
+	})
+	ui.Dynamic(func() {
+		installed := local.Get()
+		homes := []launcherRegion{""}
+		labels := []string{"上次使用"}
+		for i, ok := range installed {
+			if ok {
+				r := launcherRegions[i]
+				homes = append(homes, r)
+				labels = append(labels, r.profile().label)
+			}
+		}
+		if len(homes) < 3 {
+			return
+		}
 		settingCard(t, iconRegions, "区服偏好", func() {
 			settingLine("默认区服", "从区服快捷方式打开时，优先使用快捷方式指定的区服。", func() {
-				homes := []launcherRegion{""}
-				labels := []string{"上次使用"}
-				for i, c := range p.signals.games.Peek().clients {
-					if c.local() {
-						r := launcherRegions[i]
-						homes = append(homes, r)
-						labels = append(labels, r.profile().label)
-					}
-				}
 				index := 0
 				for i, r := range homes {
 					if p.appearance.Home == r {
@@ -157,7 +174,11 @@ func (p *panel) homeSettings(t *ui.Theme) {
 					}
 				}
 				value := ui.NewSignal(index)
-				segments(value, labels...).Key("default-region").Label("默认区服").OnChange(func() {
+				width := float32(82)
+				if len(labels) > 5 {
+					width = 66
+				}
+				glassSegments(value, width, 30, labels).Key("default-region").Label("默认区服").OnChange(func() {
 					p.appearance.Home = homes[value.Peek()]
 					p.saveAppearance()
 				})

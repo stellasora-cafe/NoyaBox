@@ -14,7 +14,8 @@ import (
 )
 
 func TestGameShortcutTargetsLauncherAndNotifiesAfterSave(t *testing.T) {
-	for _, profile := range []regionProfile{cnProfile, jpProfile} {
+	for _, region := range launcherRegions {
+		profile := region.profile()
 		t.Run(string(profile.id), func(t *testing.T) {
 			root := t.TempDir()
 			game := filepath.Join(root, "星塔旅人", profile.executable)

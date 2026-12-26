@@ -20,6 +20,9 @@ const uninstallGame = "卸载游戏"
 const discardDownload = "清除未完成的下载"
 
 func (profile regionProfile) checkUninstallTarget(ctx context.Context, root *os.Root, running func() bool) (string, error) {
+	if profile.api == "" {
+		return "", errors.New("请使用对应的官方启动器卸载游戏")
+	}
 	path := root.Name()
 	if !filepath.IsAbs(path) {
 		return "", errors.New("请选择游戏安装目录的绝对路径")

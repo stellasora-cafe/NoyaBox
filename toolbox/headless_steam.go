@@ -65,7 +65,7 @@ func TryHeadlessSteamLaunch(ctx context.Context, dataDir, region string, protect
 }
 
 func tryHeadlessSteamLaunch(ctx context.Context, dataDir, region string, protected bool, deps headlessLaunchDeps) bool {
-	if ctx.Err() != nil {
+	if ctx.Err() != nil || (region != "" && !ValidRegion(region)) {
 		return false
 	}
 	profile := initialRegion(dataDir, region).profile()
@@ -99,35 +99,41 @@ func tryHeadlessSteamLaunch(ctx context.Context, dataDir, region string, protect
 	}
 
 	var params []string
-	versionCtx, cancelVersion := context.WithTimeout(ctx, headlessVersionTimeout)
-	remote, versionErr := deps.latestGame(versionCtx, profile)
-	cancelVersion()
-	if ctx.Err() != nil {
-		return false
-	}
-	if versionErr == nil {
-		if newerVersion(remote.Version, m.Version) {
+	if profile.api != "" {
+		versionCtx, cancelVersion := context.WithTimeout(ctx, headlessVersionTimeout)
+		remote, versionErr := deps.latestGame(versionCtx, profile)
+		cancelVersion()
+		if ctx.Err() != nil {
 			return false
 		}
-		params = remote.Params
+		if versionErr == nil {
+			if newerVersion(remote.Version, m.Version) {
+				return false
+			}
+			params = remote.Params
+		}
 	}
 
-	settings := loadPatchSettings(dataDir, profile.id)
-	cloud := newCloudNetwork(dataDir)
-	manager := deps.newManager(dataDir, profile.id, settings, cloud.selector)
-	if _, err := protectLocLaunch(ctx, manager, profile.id, protected || settings.JPLocProtectedLaunch, directory); err != nil {
-		return false
+	var inspect func(string) (jploc.InstallStatus, error)
+	if profile.id.supportsPatch() {
+		settings := loadPatchSettings(dataDir, profile.id)
+		cloud := newCloudNetwork(dataDir)
+		manager := deps.newManager(dataDir, profile.id, settings, cloud.selector)
+		if _, err := protectLocLaunch(ctx, manager, profile.id, protected || settings.JPLocProtectedLaunch, directory); err != nil {
+			return false
+		}
+		inspect = manager.Inspect
 	}
 
 	checkMode := readLaunchCheck(dataDir)
-	if checkMode == remoteCheck {
+	if checkMode == remoteCheck && profile.api != "" {
 		official, err := deps.officialManifest(ctx, profile, m.Version, m.Basis)
 		if err != nil {
 			return false
 		}
 		m = official
 	}
-	if err := profile.verifyLaunchManifest(ctx, root, m, checkMode, directory, false, manager.Inspect, nil); err != nil {
+	if err := profile.verifyLaunchManifest(ctx, root, m, checkMode, directory, false, inspect, nil); err != nil {
 		return false
 	}
 

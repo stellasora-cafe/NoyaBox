@@ -94,12 +94,9 @@ func WaitForPIDExit(pid int, timeout time.Duration) bool {
 	return err == nil && state == windows.WAIT_OBJECT_0
 }
 
-func (profile regionProfile) detectInstallations() []string {
-	drives, err := windows.GetLogicalDrives()
-	if err != nil {
-		return nil
-	}
-	var candidates []string
+func fixedVolumes() []string {
+	drives, _ := windows.GetLogicalDrives()
+	var volumes []string
 	for i := range 26 {
 		if drives&(1<<i) == 0 {
 			continue
@@ -109,24 +106,15 @@ func (profile regionProfile) detectInstallations() []string {
 		if windows.GetDriveType(ptr) != windows.DRIVE_FIXED {
 			continue
 		}
-		directory := filepath.Join(volume, "YostarGames", profile.tag)
-		if root, err := os.OpenRoot(directory); err == nil {
-			_, err := profile.localManifest(root)
-			root.Close()
-			if err == nil {
-				candidates = append(candidates, directory)
-			}
-		}
+		volumes = append(volumes, volume)
 	}
-	if len(candidates) == 0 && profile.id == regionJP {
-		if directory := profile.officialInstallPath(); directory != "" {
-			candidates = append(candidates, directory)
-		}
-	}
-	return candidates
+	return volumes
 }
 
 func (profile regionProfile) clearGameSettings() error {
+	if profile.registry == "" {
+		return nil
+	}
 	key, err := registry.OpenKey(registry.CURRENT_USER, profile.registry, registry.QUERY_VALUE|registry.SET_VALUE)
 	if errors.Is(err, registry.ErrNotExist) {
 		return nil
@@ -165,6 +153,10 @@ func (profile regionProfile) matchGameProcess(directory string, assumeOnError bo
 		if strings.EqualFold(windows.UTF16ToString(entry.ExeFile[:]), profile.executable) {
 			process, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, entry.ProcessID)
 			if err != nil {
+				if errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
+					// The process exited after the snapshot.
+					continue
+				}
 				if assumeOnError {
 					return true
 				}
@@ -180,20 +172,26 @@ func (profile regionProfile) matchGameProcess(directory string, assumeOnError bo
 				}
 				continue
 			}
-			running, err := os.Stat(windows.UTF16ToString(buffer[:size]))
-			selected, selectedErr := os.Stat(filepath.Join(directory, profile.executable))
-			if err != nil || selectedErr != nil {
-				if assumeOnError {
-					return true
-				}
-				continue
-			}
-			if os.SameFile(running, selected) {
+			if matchesGameFile(windows.UTF16ToString(buffer[:size]), filepath.Join(directory, profile.executable), assumeOnError) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+func matchesGameFile(runningPath, selectedPath string, assumeOnError bool) bool {
+	running, err := os.Stat(runningPath)
+	selected, selectedErr := os.Stat(selectedPath)
+	if err == nil && selectedErr == nil {
+		return os.SameFile(running, selected)
+	}
+	// A missing executable is normal for fresh installations and repairs.
+	// Other regions may be running an identically named binary.
+	if err == nil && os.IsNotExist(selectedErr) {
+		return sameDirectory(filepath.Dir(runningPath), filepath.Dir(selectedPath))
+	}
+	return assumeOnError
 }
 
 // launchGame starts the game as a direct child process via CreateProcessW so
@@ -205,6 +203,11 @@ func (profile regionProfile) launchGame(ctx context.Context, directory string, p
 		return err
 	}
 	exePath := filepath.Join(directory, profile.executable)
+	if profile.id == regionBili {
+		if err := verifyBiliProgram(exePath); err != nil {
+			return err
+		}
+	}
 	cmd := exec.Command(exePath, params...)
 	cmd.Dir = directory
 	if err := cmd.Start(); err != nil {
@@ -226,6 +229,11 @@ func (profile regionProfile) launchGameAndWait(ctx context.Context, directory st
 		return false, err
 	}
 	exePath := filepath.Join(directory, profile.executable)
+	if profile.id == regionBili {
+		if err := verifyBiliProgram(exePath); err != nil {
+			return false, err
+		}
+	}
 	cmd := exec.Command(exePath, params...)
 	cmd.Dir = directory
 	if err := cmd.Start(); err != nil {
@@ -316,9 +324,43 @@ func shellExecuteGame(ctx context.Context, exePath, directory string, params []s
 	return launchErr
 }
 
+// The Bilibili package has no per-file launcher manifest. Use the embedded
+// Windows signature for the executable, including offline Steam launches.
+func verifyBiliProgram(path string) error {
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return err
+	}
+	file := windows.WinTrustFileInfo{Size: uint32(unsafe.Sizeof(windows.WinTrustFileInfo{})), FilePath: name}
+	data := windows.WinTrustData{
+		Size: uint32(unsafe.Sizeof(windows.WinTrustData{})), UIChoice: windows.WTD_UI_NONE,
+		UnionChoice: windows.WTD_CHOICE_FILE, StateAction: windows.WTD_STATEACTION_VERIFY,
+		ProvFlags: windows.WTD_CACHE_ONLY_URL_RETRIEVAL, FileOrCatalogOrBlobOrSgnrOrCert: unsafe.Pointer(&file),
+	}
+	err = windows.WinVerifyTrustEx(windows.InvalidHWND, &windows.WINTRUST_ACTION_GENERIC_VERIFY_V2, &data)
+	data.StateAction = windows.WTD_STATEACTION_CLOSE
+	_ = windows.WinVerifyTrustEx(windows.InvalidHWND, &windows.WINTRUST_ACTION_GENERIC_VERIFY_V2, &data)
+	if err != nil {
+		return errors.New("B服程序数字签名校验失败，请通过哔哩哔哩启动器修复游戏")
+	}
+	return nil
+}
+
 // Chromium stores the JSON downloadPath setting as a length-prefixed
 // DOMString. Read available records without opening or locking its database.
 func (profile regionProfile) officialInstallPath() string {
+	if profile.id == regionBili {
+		key, err := registry.OpenKey(registry.CURRENT_USER, `Software\StellaSora`, registry.QUERY_VALUE)
+		if err != nil {
+			return ""
+		}
+		defer key.Close()
+		dir, _, _ := key.GetStringValue("GameInstallPath")
+		if filepath.IsAbs(dir) && profile.inspectLocal(dir).version != "" {
+			return filepath.Clean(dir)
+		}
+		return ""
+	}
 	base, err := os.UserConfigDir()
 	if err != nil {
 		return ""

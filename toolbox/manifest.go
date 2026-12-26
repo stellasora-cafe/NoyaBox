@@ -19,6 +19,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/stellasora-cafe/noyabox/jploc"
 )
 
 const manifestName = "manifest.json"
@@ -42,10 +44,21 @@ type manifest struct {
 }
 
 type gameConfig struct {
-	Tag     string `json:"tag"`
-	Name    string `json:"name"`
-	Version string `json:"version"`
-	VC      string `json:"vc,omitempty"`
+	Tag             string    `json:"tag"`
+	Name            string    `json:"name"`
+	Params          *[]string `json:"params,omitempty"`
+	Version         string    `json:"version"`
+	UninstallScript *string   `json:"gameUninstallScript,omitempty"`
+	VC              string    `json:"vc,omitempty"`
+}
+
+// Launcher 1.8 includes two more fields in the local checksum. These are
+// metadata only. Never run a script or accept arguments from a local file.
+func (c gameConfig) checksum() string {
+	if c.Params != nil && c.UninstallScript != nil {
+		return validationCode(c.Tag, c.Name, strings.Join(*c.Params, ","), c.Version, *c.UninstallScript)
+	}
+	return validationCode(c.Tag, c.Name, c.Version)
 }
 
 func validationCode(parts ...string) string {
@@ -77,6 +90,13 @@ func (m manifest) validate(profile regionProfile) error {
 }
 
 func (profile regionProfile) localManifest(root *os.Root) (manifest, error) {
+	if profile.id == regionBili {
+		version, err := jploc.BiliVersion(root)
+		return manifest{Name: profile.tag, Version: version}, err
+	}
+	if jploc.IsBiliApp(root) {
+		return manifest{}, errors.New("所选目录属于 B服，请切换区服")
+	}
 	m, err := profile.savedManifest(root)
 	if err != nil {
 		return m, err
@@ -92,7 +112,7 @@ func (profile regionProfile) localManifest(root *os.Root) (manifest, error) {
 	if config.Tag != profile.tag || config.Name != profile.gameName || config.Version != m.Version {
 		return m, errors.New("游戏配置与本地清单不匹配")
 	}
-	if config.VC != validationCode(config.Tag, config.Name, config.Version) {
+	if (config.Params == nil) != (config.UninstallScript == nil) || config.VC != config.checksum() {
 		return m, errors.New("游戏配置校验失败")
 	}
 	return m, nil

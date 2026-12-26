@@ -56,6 +56,7 @@ type ProbeClient struct {
 	HTTPClient                                     *http.Client
 	UseBestCF                                      bool
 	BestCF                                         *BestCFSelector
+	bili                                           bool
 }
 
 func fields(b []byte) map[string]string {
@@ -83,7 +84,7 @@ func localPrefs(dir string) (i LocalInfo, err error) {
 	}
 	return i, e
 }
-func localInfo(dir string) (LocalInfo, error) {
+func localInfo(dir string, bili bool) (LocalInfo, error) {
 	i, e := localPrefs(dir)
 	if e != nil {
 		return i, e
@@ -95,6 +96,21 @@ func localInfo(dir string) (LocalInfo, error) {
 	m := fields(b)
 	i.ResVer = m["$RES_VER"]
 	i.GameVersion = m["$GAME_VER"]
+	if bili {
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			return i, err
+		}
+		defer root.Close()
+		v, err := BiliVersion(root)
+		if err != nil {
+			return i, err
+		}
+		// Bilibili adds a package revision to the three-part client version.
+		i.LauncherVersion = strings.Join(strings.Split(v, ".")[:3], ".")
+		i.Tag = "StellaSora_CN"
+		return i, nil
+	}
 	b, e = os.ReadFile(filepath.Join(dir, "game-launcher-config.json"))
 	if e != nil {
 		return i, e
@@ -191,8 +207,12 @@ func version(s string) ([4]int, error) {
 	}
 	return v, nil
 }
-func checkRule(m map[uint64]field, client string) error {
-	if m[7].number == 0 || (m[1].number != 0 && m[1].number != 3) || (len(m[2].data) > 0 && string(m[2].data) != "Official" && string(m[2].data) != "ALL") {
+func (p ProbeClient) checkRule(m map[uint64]field, client string) error {
+	channel := "Official"
+	if p.bili {
+		channel = "Bilibili"
+	}
+	if m[7].number == 0 || (m[1].number != 0 && m[1].number != 3) || (len(m[2].data) > 0 && !strings.EqualFold(string(m[2].data), channel) && string(m[2].data) != "ALL") {
 		return nil
 	}
 	a, e := version(client)
@@ -390,7 +410,7 @@ func (p ProbeClient) direct(ctx context.Context, dir string, r *ProbeResult, res
 						return errors.New("unknown rule field")
 					}
 				}
-				return checkRule(m, r.Local.ClientVersion)
+				return p.checkRule(m, r.Local.ClientVersion)
 			}
 			for id := range m {
 				if id > 4 {
@@ -438,7 +458,7 @@ func (p ProbeClient) direct(ctx context.Context, dir string, r *ProbeResult, res
 		}
 		return nil
 	}
-	r.Local, e = localInfo(dir)
+	r.Local, e = localInfo(dir, p.bili)
 	if e != nil {
 		return e
 	}

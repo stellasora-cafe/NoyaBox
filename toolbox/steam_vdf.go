@@ -104,10 +104,10 @@ func shortcutGameID(appID uint32) uint64 {
 }
 
 func steamTitle(p regionProfile) string {
-	if p.id == regionJP {
-		return "星塔旅人 · 日服"
+	if p.id == regionCN {
+		return "星塔旅人"
 	}
-	return "星塔旅人"
+	return "星塔旅人 · " + p.label
 }
 
 func shortcutData(old []byte, profile regionProfile, dir, args string) ([]byte, uint32, uint64, error) {
@@ -128,7 +128,11 @@ func shortcutData(old []byte, profile regionProfile, dir, args string) ([]byte, 
 	if err != nil {
 		return nil, 0, 0, err
 	}
-	args = strings.TrimSpace(fmt.Sprintf("--region %s --launch-protected --from-steam %s", profile.id, args))
+	launch := "--launch-game"
+	if profile.id.supportsPatch() {
+		launch = "--launch-protected"
+	}
+	args = strings.TrimSpace(fmt.Sprintf("--region %s %s --from-steam %s", profile.id, launch, args))
 	exe := "\"" + path + "\""
 	name := steamTitle(profile)
 	var entry *vdfField
@@ -158,6 +162,11 @@ func shortcutData(old []byte, profile regionProfile, dir, args string) ([]byte, 
 				return false
 			}
 			return a == b || runtime.GOOS == "windows" && strings.EqualFold(a, b)
+		}
+		// A different server may now occupy the same installation directory.
+		// Preserve its Steam ID and artwork, even for a shared executable name.
+		if fields := strings.Fields(storedLaunch); len(fields) >= 2 && fields[0] == "--region" && fields[1] != string(profile.id) {
+			continue
 		}
 		match := samePath(storedExe, gamePath)
 		if !match && samePath(storedStartDir, filepath.Clean(dir)) {

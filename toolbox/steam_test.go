@@ -35,6 +35,42 @@ func TestSteamShortcutIDs(t *testing.T) {
 	}
 }
 
+func TestSteamShortcutsKeepSeparateRegions(t *testing.T) {
+	// Reusing a path for a different package must not change its old entry.
+	dir := t.TempDir()
+	var old []byte
+	ids := make(map[uint32]launcherRegion)
+	for _, r := range launcherRegions {
+		profile := r.profile()
+		data, id, _, err := shortcutData(old, profile, dir, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if other, duplicate := ids[id]; duplicate {
+			t.Fatalf("%s and %s share Steam app ID %d", r, other, id)
+		}
+		ids[id] = r
+		if old != nil && !bytes.HasPrefix(data, old[:len(old)-2]) {
+			t.Fatalf("%s changed a different server's shortcut", r)
+		}
+		launch := "--launch-game"
+		if r == regionCN || r == regionJP || r == regionBili {
+			launch = "--launch-protected"
+		}
+		want := "LaunchOptions\x00--region " + string(r) + " " + launch + " --from-steam\x00"
+		if !bytes.Contains(data, []byte(want)) {
+			t.Fatalf("%s is missing %q", r, want)
+		}
+		old = data
+	}
+	for id, r := range ids {
+		data, again, _, err := shortcutData(old, r.profile(), dir, "")
+		if err != nil || again != id || !bytes.Equal(old, data) {
+			t.Fatalf("%s registration changed on refresh, id=%d want=%d: %v", r, again, id, err)
+		}
+	}
+}
+
 func TestSteamShortcutRawVDF(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, cnProfile.executable)
@@ -217,6 +253,30 @@ func TestSteamArtwork(t *testing.T) {
 	data, _ := os.ReadFile(path)
 	if string(data) != "custom" {
 		t.Fatal("replaced user artwork")
+	}
+}
+
+func TestSteamBackgroundMatchesLauncher(t *testing.T) {
+	dir := t.TempDir()
+	widths := make(map[launcherRegion]int)
+	for i, r := range launcherRegions {
+		if r == regionBili {
+			continue
+		}
+		widths[r] = i + 1
+		img := image.NewRGBA(image.Rect(0, 0, widths[r], 1))
+		var b bytes.Buffer
+		if err := png.Encode(&b, img); err != nil {
+			t.Fatal(err)
+		}
+		steamFixtureFile(t, r.profile().backgroundPath(dir), b.Bytes())
+	}
+	widths[regionBili] = widths[regionCN]
+	for _, r := range launcherRegions {
+		got := r.profile().steamBackground(t.Context(), dir)
+		if got == nil || got.Bounds().Dx() != widths[r] {
+			t.Errorf("wrong %s background", r)
+		}
 	}
 }
 

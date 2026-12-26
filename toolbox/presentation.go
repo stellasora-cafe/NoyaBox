@@ -65,11 +65,16 @@ type wallpaperPresentation struct {
 	notice string
 }
 
-func (profile regionProfile) loadBackground(ctx context.Context, dataDir string, current wallpaperPresentation, show func(wallpaperPresentation)) (wallpaperPresentation, bool) {
+func (profile regionProfile) backgroundPath(dataDir string) string {
 	cache := filepath.Join(dataDir, "stella-background")
-	if profile.id == regionJP {
-		cache += "-jp"
+	if profile.id != regionCN {
+		cache += "-" + string(profile.id)
 	}
+	return cache
+}
+
+func (profile regionProfile) loadBackground(ctx context.Context, dataDir string, current wallpaperPresentation, show func(wallpaperPresentation)) (wallpaperPresentation, bool) {
+	cache := profile.backgroundPath(dataDir)
 	hash := func(b []byte) string { return strconv.FormatUint(crc64.Checksum(b, checksumTable), 10) }
 	if current.bitmap == nil {
 		data, _ := os.ReadFile(cache)

@@ -12,7 +12,18 @@ func TestLauncherRegionArguments(t *testing.T) {
 		launch  bool
 		invalid bool
 	}{
-		{nil, "", false, false}, {[]string{"--launch-game"}, "cn", true, false}, {[]string{"--region=jp", "--launch-game"}, "jp", true, false}, {[]string{"--region", "jp"}, "jp", false, false}, {[]string{"--region=xx"}, "xx", false, true},
+		{nil, "", false, false},
+		{[]string{"--launch-game"}, "cn", true, false},
+		{[]string{"--region=jp", "--launch-game"}, "jp", true, false},
+		{[]string{"--region", "jp"}, "jp", false, false},
+		{[]string{"--region", "bili"}, "bili", false, false},
+		{[]string{"--region=tw", "--launch-game"}, "tw", true, false},
+		{[]string{"--region", "intl", "--from-steam"}, "intl", true, false},
+		{[]string{"--region=en", "--launch-game"}, "intl", true, false},
+		{[]string{"--region=kr", "--from-steam"}, "kr", true, false},
+		{[]string{"--region="}, "", false, true},
+		{[]string{"--region=", "--from-steam"}, "", true, true},
+		{[]string{"--region=xx"}, "xx", false, true},
 	} {
 		_, launch, region, _, _, err := parseLauncherArgs(flag.NewFlagSet("test", flag.ContinueOnError), tc.args)
 		if region != tc.region || launch != tc.launch || (err != nil) != tc.invalid {

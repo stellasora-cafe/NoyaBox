@@ -18,11 +18,26 @@ type externalRow struct {
 	Patch    string `json:"patch_sha256"`
 }
 
-func backupRows(b []byte) ([]externalRow, error) {
-	var journal struct{ Files json.RawMessage }
-	if e := json.Unmarshal(bytes.TrimPrefix(b, []byte{0xef, 0xbb, 0xbf}), &journal); e != nil {
-		return nil, e
+type externalJournal struct {
+	GameDir string          `json:"game_dir"`
+	GameTag string          `json:"game_tag"`
+	Files   json.RawMessage `json:"files"`
+}
+
+func readJournal(path string) (externalJournal, []externalRow, error) {
+	var journal externalJournal
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return journal, nil, err
 	}
+	if err := json.Unmarshal(bytes.TrimPrefix(b, []byte{0xef, 0xbb, 0xbf}), &journal); err != nil {
+		return journal, nil, err
+	}
+	rows, err := journal.rows()
+	return journal, rows, err
+}
+
+func (journal externalJournal) rows() ([]externalRow, error) {
 	var rows []externalRow
 	if len(journal.Files) > 0 && journal.Files[0] == '[' {
 		if e := json.Unmarshal(journal.Files, &rows); e != nil {
@@ -55,8 +70,45 @@ func backupRows(b []byte) ([]externalRow, error) {
 	return rows, nil
 }
 
+func (p Profile) checkBackupChannel(j externalJournal, dir string) error {
+	if j.GameTag != "" {
+		if !strings.EqualFold(j.GameTag, p.channelTag()) {
+			return errors.New("备份与当前区服不匹配，请选择对应区服的备份")
+		}
+		return nil
+	}
+	// Older journals only identify the source by its former path. On a
+	// migrated installation that path may be gone. Never require equality,
+	// or follow an untrusted UNC/device path from an imported journal.
+	old := filepath.Clean(j.GameDir)
+	if sameDir(old, dir) || !filepath.IsAbs(old) {
+		return nil
+	}
+	if p.otherChannel(filepath.Base(old)) {
+		return errors.New("备份的原游戏目录属于其他区服")
+	}
+	vol := filepath.VolumeName(old)
+	if len(vol) > 2 {
+		return nil
+	}
+	base, err := os.OpenRoot(vol + string(filepath.Separator))
+	if err != nil {
+		return nil
+	}
+	defer base.Close()
+	root, err := base.OpenRoot(old[len(vol)+1:])
+	if err != nil {
+		return nil
+	}
+	defer root.Close()
+	if err := p.checkChannel(root); err != nil {
+		return fmt.Errorf("无法确认备份来源区服：%w", err)
+	}
+	return nil
+}
+
 func journalPath(dir string) (string, error) {
-	for _, n := range []string{"manifest.json", "backup_manifest.json"} {
+	for _, n := range []string{"backup_manifest.json", "manifest.json"} {
 		p := filepath.Join(dir, n)
 		real, e := filepath.EvalSymlinks(p)
 		if os.IsNotExist(e) {
@@ -100,11 +152,11 @@ func selectJournal(dir string) (string, error) {
 		if p == "" {
 			continue
 		}
-		b, err := os.ReadFile(p)
-		if err != nil {
-			return "", err
-		}
-		if _, err = backupRows(b); err != nil {
+		if _, _, err := readJournal(p); err != nil {
+			var pathErr *os.PathError
+			if errors.As(err, &pathErr) {
+				return "", err
+			}
 			continue
 		}
 		key := ""
@@ -128,26 +180,25 @@ func selectJournal(dir string) (string, error) {
 func (m *Manager) RestoreFromExternalBackup(ctx context.Context, gameDir, backupDir string) (*RestoreResult, error) {
 	engineMu.Lock()
 	defer engineMu.Unlock()
-	dir, e := gameRootFor(gameDir, m.effectiveProfile().Executable)
+	dir, e := m.effectiveProfile().gameRoot(gameDir)
 	if e != nil {
 		return nil, e
 	}
 	if e = checkStoppedFor(dir, m.effectiveProfile().Executable); e != nil {
 		return nil, e
 	}
-	if e = m.recoverPending(dir); e != nil {
-		return nil, e
-	}
 	journal, e := selectJournal(backupDir)
 	if e != nil {
 		return nil, e
 	}
-	b, e := os.ReadFile(journal)
+	origin, rows, e := readJournal(journal)
 	if e != nil {
 		return nil, e
 	}
-	rows, e := backupRows(b)
-	if e != nil {
+	if e = m.effectiveProfile().checkBackupChannel(origin, dir); e != nil {
+		return nil, e
+	}
+	if e = m.recoverPending(dir); e != nil {
 		return nil, e
 	}
 	var changes []change

@@ -160,7 +160,9 @@ func (p *panel) dockControls(t *ui.Theme) {
 		ui.Show(local, func() {
 			dockButton(iconDownload, func() string { return "下载游戏" }).Key("downloads").Disabled(locked).OnClick(p.openDownloads)
 			ui.Box().Style(s.Width(1), s.Height(20), s.Background(t.Text.Alpha(.18)))
-			dockButton(iconPatch, func() string { return patchMetaFor(v.region.Get()).pageTitle }).Key("region-patch").OnClick(p.openLoc)
+			ui.Show(func() bool { return v.region.Get().supportsPatch() }, func() {
+				dockButton(iconPatch, func() string { return patchMetaFor(v.region.Get()).pageTitle }).Key("region-patch").OnClick(p.openLoc)
+			})
 		}, func() {
 			dockButton(iconFolder, func() string { return "导入已有游戏" }).Key("import").Disabled(locked).OnClick(p.importGame)
 			ui.Box().Style(s.Width(1), s.Height(20), s.Background(t.Text.Alpha(.18)))

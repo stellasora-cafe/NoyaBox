@@ -6,6 +6,7 @@ import (
 	"golang.org/x/sys/windows"
 	"path/filepath"
 	"strings"
+	"time"
 	"unsafe"
 )
 
@@ -19,6 +20,17 @@ func isReparsePoint(path string) (bool, error) {
 }
 func checkStopped(dir string) error { return checkStoppedFor(dir, "StellaSora.exe") }
 func checkStoppedFor(dir, executable string) error {
+	err := checkStoppedSnapshot(dir, executable)
+	// A same-named client in another installation can exit between the
+	// snapshot and the image query. Recheck once after Windows has finished
+	// closing the process. Persistent access errors still prevent writes.
+	if errors.Is(err, windows.ERROR_INVALID_PARAMETER) || errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+		time.Sleep(25 * time.Millisecond)
+		return checkStoppedSnapshot(dir, executable)
+	}
+	return err
+}
+func checkStoppedSnapshot(dir, executable string) error {
 	snap, e := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if e != nil {
 		return e

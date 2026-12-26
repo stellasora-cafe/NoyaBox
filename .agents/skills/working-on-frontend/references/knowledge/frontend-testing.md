@@ -27,7 +27,7 @@ go test ./toolbox -run 'Test(NewsButton|TitleBar|TitleDrag|MoreMenu|GlassSegment
 ./tools/mygo-ui.ps1 -Light
 ```
 
-按场景追加验证。`-Installed Empty` 检查首次导入与下载，`Single` 检查单服无下拉，默认 `Pair` 检查双服切换，`PausedJP` 用模拟分片验证撤销和清理后仍保留 `notes.txt`。`-Compact` 检查最小布局。指定 `-Scenario` 会替换默认操作序列。
+按场景追加验证。`-Installed Empty` 检查首次导入与下载，`Single` 检查单服无下拉，默认 `Pair` 检查双服切换，`All` 检查六服自动检测、切换和补丁入口，`PausedJP` 用模拟分片验证撤销和清理后仍保留 `notes.txt`。`-Compact` 检查最小布局。指定 `-Scenario` 会替换默认操作序列。
 
 首页图标使用 [悬停对照脚本](../../scripts/check-home-hover.ps1)。用普通宽窗，在铃铛、更多和切换游戏之间依次验证。脚本从控件快照计算坐标，不点击游戏启动区域。
 

@@ -58,6 +58,7 @@ type filters struct {
 	character        int
 }
 type viewSignals struct {
+	scanning                                           *ui.Signal[bool]
 	receipt                                            *ui.Signal[launchReceipt]
 	outcome                                            *ui.Signal[actionNotice]
 	speed                                              *ui.Signal[string]
@@ -132,6 +133,7 @@ func (p *panel) publish() {
 		return
 	}
 	bind(&v.region, p.region)
+	bind(&v.scanning, p.scanning)
 	bind(&v.receipt, p.receipt)
 	bind(&v.outcome, p.outcome)
 	bind(&v.speed, p.speed)

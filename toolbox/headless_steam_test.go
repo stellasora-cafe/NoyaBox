@@ -329,11 +329,105 @@ func TestHeadlessSteamLaunchRemoteAndExecutableCheckModes(t *testing.T) {
 	})
 }
 
+func TestHeadlessSteamLaunchAdditionalRegions(t *testing.T) {
+	for _, r := range []launcherRegion{regionBili, regionTW, regionEN, regionKR} {
+		t.Run(string(r), func(t *testing.T) {
+			profile := r.profile()
+			dataDir := t.TempDir()
+			var dir string
+			var local manifest
+			if r == regionBili {
+				dir = writeTestBiliInstall(t)
+			} else {
+				dir, local = writeTestGameInstall(t, profile, "2.0.0", map[string][]byte{
+					profile.executable: []byte("valid"),
+					"UnityPlayer.dll":  []byte("library"),
+				})
+			}
+			steamFixtureFile(t, filepath.Join(dataDir, "stella-launch-check"), []byte(remoteCheck))
+			mgr := &fakeHeadlessPatchManager{}
+			launched := 0
+			deps := headlessLaunchDeps{
+				resolveDir: func(_ string, p regionProfile) string {
+					if p.id != r {
+						t.Fatalf("wrong region %s", p.id)
+					}
+					return dir
+				},
+				gameRunning: func(regionProfile, string) bool { return false },
+				latestGame: func(_ context.Context, p regionProfile) (gameVersion, error) {
+					if p.api == "" || p.id != r {
+						t.Fatalf("unexpected version request for %s", p.id)
+					}
+					return gameVersion{Version: local.Version}, nil
+				},
+				officialManifest: func(_ context.Context, p regionProfile, _, _ string) (manifest, error) {
+					if p.api == "" || p.id != r {
+						t.Fatalf("unexpected manifest request for %s", p.id)
+					}
+					return local, nil
+				},
+				newManager: func(_ string, region launcherRegion, _ locSettings, _ *jploc.BestCFSelector) headlessPatchManager {
+					if r != regionBili || region != r {
+						t.Fatalf("unexpected patch manager for %s", region)
+					}
+					return mgr
+				},
+				launchAndWait: func(_ context.Context, p regionProfile, directory string, _ []string) (bool, error) {
+					if p.id != r || directory != dir {
+						t.Fatalf("wrong game %s at %q", p.id, directory)
+					}
+					launched++
+					return true, nil
+				},
+			}
+			launch := func() bool { return tryHeadlessSteamLaunch(t.Context(), dataDir, string(r), true, deps) }
+			if !launch() || launched != 1 {
+				t.Fatal("valid game did not launch")
+			}
+			if r == regionBili && (!mgr.protectCalled || mgr.lastReq.GameDir != dir) {
+				t.Fatal("Bilibili did not check its own patch state")
+			}
+			path := filepath.Join(dir, profile.executable)
+			if r == regionBili {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				steamFixtureFile(t, path, []byte("wrong"))
+			}
+			if launch() || launched != 1 {
+				t.Fatal("launched with a missing or damaged executable")
+			}
+			if r != regionBili {
+				steamFixtureFile(t, path, []byte("valid"))
+				if err := os.Remove(filepath.Join(dir, "UnityPlayer.dll")); err != nil {
+					t.Fatal(err)
+				}
+				if launch() || launched != 1 {
+					t.Fatal("launched with a missing library")
+				}
+			}
+		})
+	}
+}
+
 func TestHeadlessSteamLaunchFallbackCases(t *testing.T) {
 	cases := []struct {
 		name  string
 		setup func(t *testing.T, dataDir string) (context.Context, string, headlessLaunchDeps)
 	}{
+		{
+			name: "unknown region cannot fall back to CN",
+			setup: func(t *testing.T, _ string) (context.Context, string, headlessLaunchDeps) {
+				return context.Background(), "wrong", headlessLaunchDeps{
+					resolveDir: func(string, regionProfile) string {
+						t.Fatal("attempted to resolve an unknown region")
+						return ""
+					},
+				}
+			},
+		},
 		{
 			name: "missing install directory",
 			setup: func(t *testing.T, _ string) (context.Context, string, headlessLaunchDeps) {

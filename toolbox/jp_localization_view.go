@@ -35,20 +35,33 @@ type locSnapshot struct {
 	localErr, remoteErr error
 }
 
+func (p *panel) patchSettingsSlot(region launcherRegion) *locSettings {
+	switch region {
+	case regionCN:
+		return &p.cnLocSettings
+	case regionBili:
+		return &p.biliLocSettings
+	case regionJP:
+		return &p.locSettings
+	}
+	return nil
+}
+
 func (p *panel) patchSettingsFor(region launcherRegion) locSettings {
-	if region == regionCN {
-		if p.cnLocSettings.JPLocBaseURL == "" && p.cnLocSettings.JPLocBestCF == nil && p.cnLocSettings.JPLocEnabledModules == nil {
-			p.cnLocSettings = loadPatchSettings(p.dataDirectory, regionCN)
-		}
-		return p.cnLocSettings
+	s := p.patchSettingsSlot(region)
+	if s == nil {
+		return locSettings{}
 	}
-	if p.locSettings.JPLocBaseURL == "" && p.locSettings.JPLocBestCF == nil && p.locSettings.JPLocEnabledModules == nil {
-		p.locSettings = loadPatchSettings(p.dataDirectory, regionJP)
+	if s.JPLocBaseURL == "" && s.JPLocBestCF == nil && s.JPLocEnabledModules == nil {
+		*s = loadPatchSettings(p.dataDirectory, region)
 	}
-	return p.locSettings
+	return *s
 }
 
 func (p *panel) openLoc() {
+	if !p.region.supportsPatch() {
+		return
+	}
 	p.locPage, p.tools = true, true
 	if p.tracker != nil && p.tracker.session == nil {
 		p.tracker.start()
@@ -122,7 +135,7 @@ func (p *panel) refreshBestCF(force bool) {
 func (p *panel) rotateBestCF() {
 	region := p.region
 	settings := p.patchSettingsFor(region)
-	if !settings.bestCFEnabled() {
+	if !settings.bestCFEnabled() || settings.JPLocBaseURL == "" {
 		return
 	}
 	m := newPatchManager(p.dataDirectory, region, settings, p.cloud.selector)
@@ -140,7 +153,7 @@ func (p *panel) rotateBestCF() {
 }
 
 func (p *panel) refreshLoc() {
-	if p.region != regionJP && p.region != regionCN {
+	if !p.region.supportsPatch() {
 		return
 	}
 	p.locEpoch++
@@ -225,10 +238,8 @@ func (p *panel) savePatchSettings(region launcherRegion, settings locSettings) {
 	meta := patchMetaFor(region)
 	if err := settings.saveForRegion(p.dataDirectory, region); err != nil {
 		p.status = fmt.Sprintf("保存%s设置失败：%s", meta.noun, err.Error())
-	} else if region == regionCN {
-		p.cnLocSettings = settings
-	} else {
-		p.locSettings = settings
+	} else if slot := p.patchSettingsSlot(region); slot != nil {
+		*slot = settings
 	}
 
 	p.publish()
@@ -277,7 +288,7 @@ func displayVersion(v string) string {
 }
 
 func moduleTitle(region launcherRegion, mod jploc.Module) string {
-	if region == regionCN {
+	if region.isCN() {
 		switch mod.ID {
 		case "disc":
 			return "静态秘纹插画"
@@ -297,7 +308,7 @@ func moduleTitle(region launcherRegion, mod jploc.Module) string {
 }
 
 func moduleSubtitle(region launcherRegion, id string) string {
-	if region == regionCN {
+	if region.isCN() {
 		switch id {
 		case "disc":
 			return "还原国服被修改的秘纹卡面插画与完整资源"
@@ -447,6 +458,8 @@ func (p *panel) locContent(importOpen, maintenanceOpen *ui.Signal[bool]) {
 			if known && s.localErr == nil && hasPatched {
 				if s.local.BackupComplete {
 					backupHint = "原版备份完整，随时可一键无损还原"
+				} else if region == regionBili {
+					backupHint = "部分文件缺少备份，可在「更多维护」导入旧备份或通过哔哩哔哩启动器修复"
 				} else {
 					backupHint = "部分外部" + meta.noun + "文件缺少备份，可在「更多维护」导入旧备份或通过修复恢复"
 				}

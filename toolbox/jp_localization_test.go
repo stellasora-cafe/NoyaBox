@@ -97,6 +97,13 @@ func (g *canceledProbe) PrepareProtectedLaunch(ctx context.Context, r jploc.Prot
 
 func TestLocProtectedLaunchCanceledProbe(t *testing.T) {
 	for _, region := range launcherRegions {
+		if !region.supportsPatch() {
+			g := &guardResult{}
+			if msg, err := protectLocLaunch(t.Context(), g, region, true, "game"); err != nil || msg != "" || g.request != nil {
+				t.Fatalf("unexpected patch check for %s", region)
+			}
+			continue
+		}
 		ctx, cancel := context.WithCancel(t.Context())
 		g := &canceledProbe{cancel: cancel}
 		g.decision = jploc.ProtectedLaunchDecision{
@@ -136,6 +143,8 @@ func TestLocProtectedLaunch(t *testing.T) {
 		{"cn-match", regionCN, true, true, true, jploc.ProtectedLaunchDecision{AllowLaunch: true, Probe: jploc.ProbeResult{Status: jploc.ProbeMatch}}, "", 0},
 		{"cn-update-ask-restore-synced", regionCN, true, true, false, jploc.ProtectedLaunchDecision{HasCompleteBackup: true, PatchedCount: 135, CloudMatchedRemote: true, CloudLatestResVer: "2611262000", Probe: jploc.ProbeResult{Status: jploc.ProbeUpdate, Remote: jploc.RemoteInfo{ResVer: "2611262000"}}}, "最新版反和谐也已同步上线", decisionHotfixAskRestore},
 		{"cn-disabled", regionCN, false, false, true, jploc.ProtectedLaunchDecision{}, "", 0},
+		{"bili-update", regionBili, true, true, false, jploc.ProtectedLaunchDecision{HasCompleteBackup: true, PatchedCount: 6, Probe: jploc.ProbeResult{Status: jploc.ProbeUpdate}}, "是否先一键还原为B服原版", decisionHotfixAskRestore},
+		{"bili-missing-backup", regionBili, true, true, false, jploc.ProtectedLaunchDecision{PatchedCount: 1, MissingBackupCount: 1, Probe: jploc.ProbeResult{Status: jploc.ProbeUpdate}}, "哔哩哔哩启动器修复", decisionHotfixMissingBackup},
 		{"disabled", regionJP, false, false, true, jploc.ProtectedLaunchDecision{}, "", 0},
 		{"match", regionJP, true, true, true, jploc.ProtectedLaunchDecision{AllowLaunch: true, Warning: "备份缺失", Probe: jploc.ProbeResult{Status: jploc.ProbeMatch}}, "备份缺失", 0},
 		{"update-without-known-patched-files", regionJP, true, true, false, jploc.ProtectedLaunchDecision{Probe: jploc.ProbeResult{Status: jploc.ProbeUpdate, Remote: jploc.RemoteInfo{ResVer: "2612041400"}}}, "您可以启动游戏，在游戏内完成资源更新", decisionHotfix},
@@ -197,6 +206,7 @@ func TestLocMaintenanceLaunchAndStatus(t *testing.T) {
 		notice                  string
 	}{
 		{regionCN, "国服服务器维护中", "国服反和谐", "反和谐文件", "服务器维护中，预计结束时间： 2026-12-04 17:00:00"},
+		{regionBili, "B服服务器维护中", "国服反和谐", "反和谐文件", "服务器维护中，预计结束时间： 2026-12-04 17:00:00"},
 		{regionJP, "日服服务器维护中", "日服汉化", "汉化文件", "メンテナンス中です。終了予定は17:00です。"},
 	} {
 		t.Run(string(tc.region), func(t *testing.T) {
@@ -323,6 +333,67 @@ func TestCNUncensorViewPersistsCheckboxChanges(t *testing.T) {
 	if slices.Contains(s.JPLocEnabledModules, "disc") || s.JPLocProtectedLaunch {
 		t.Fatal(s)
 	}
+}
+
+func TestBiliPatchSettingsAndVerification(t *testing.T) {
+	dir := t.TempDir()
+	p := &panel{region: regionBili, locPage: true, tools: true, dataDirectory: dir, window: &mygo.Window{}, theme: func(bool) *ui.Theme { return ui.LightTheme() }}
+	v := ui.NewTester(p.view, launcherWidth, launcherHeight)
+	for _, label := range []string{"静态秘纹插画", "启动B服前自动检测热更新（推荐）"} {
+		clickDashboard(t, v, label)
+	}
+	checkBindings(t, v)
+	bili := loadPatchSettings(dir, regionBili)
+	cn := loadPatchSettings(dir, regionCN)
+	if bili.JPLocBaseURL != cn.JPLocBaseURL || slices.Contains(bili.JPLocEnabledModules, "disc") || bili.JPLocProtectedLaunch ||
+		!slices.Contains(cn.JPLocEnabledModules, "disc") || !cn.JPLocProtectedLaunch {
+		t.Fatalf("Bilibili settings leaked: %+v, %+v", bili, cn)
+	}
+	if launcherPatchBackupDir(dir, regionBili) == launcherPatchBackupDir(dir, regionCN) {
+		t.Fatal("Bilibili backup directory must be separate")
+	}
+	for _, r := range []launcherRegion{regionTW, regionKR, regionEN} {
+		if patchMetaFor(r).pageTitle != "" || p.patchSettingsFor(r).JPLocBaseURL != "" {
+			t.Fatalf("%s inherited patch settings", r)
+		}
+		if _, err := reportVerification(r, nil, []gameFile{{Path: "game.exe"}}, jploc.InstallStatus{Files: map[string]string{"game.exe": "patched"}}); err == nil {
+			t.Fatalf("%s accepted damaged executable as patched", r)
+		}
+	}
+}
+
+func TestBiliPatchImportAndRestore(t *testing.T) {
+	dir, data, pkg := writeTestBiliInstall(t), t.TempDir(), t.TempDir()
+	path := "Persistent_Store/AssetBundles/disc.unity3d"
+	original, patched := []byte("original"), []byte("patched")
+	steamFixtureFile(t, filepath.Join(dir, "prefs.dat"), []byte("LOCAL_SERVER_RESOURCE_VERSION:158\nLOCAL_CLIENT_VERSION:2.0.0\nLOCAL_GAME_VERSION:2.3.0\nLOCAL_BIN_DIFF_PATCH_RESOURCE_VERSION:18"))
+	steamFixtureFile(t, filepath.Join(dir, "Persistent_Store/ss_win.mani"), []byte("$RES_VER:2612241439\n$GAME_VER:2.3.0"))
+	steamFixtureFile(t, filepath.Join(dir, path), original)
+	manifest, err := json.Marshal(jploc.Manifest{
+		ManifestVersion: 1, ResVer: "2612241439", GameVersion: "2.3.0",
+		Files: []jploc.File{{Path: path, Layer: "disc", PatchedSize: int64(len(patched)),
+			OriginalSHA256: fmt.Sprintf("%x", sha256.Sum256(original)), PatchedSHA256: fmt.Sprintf("%x", sha256.Sum256(patched))}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	steamFixtureFile(t, filepath.Join(pkg, "manifest.json"), manifest)
+	steamFixtureFile(t, filepath.Join(pkg, "payload", path), patched)
+	settings := defaultPatchSettings(regionBili)
+	manager := newPatchManager(data, regionBili, settings, nil)
+	manager.BackupDir = t.TempDir()
+	run := func(action string, want []byte) {
+		t.Helper()
+		if _, err := runLocAction(t.Context(), manager, regionBili, settings, dir, action, pkg, &downloadRate{}, func(string, int, int) {}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(filepath.Join(dir, path))
+		if err != nil || !slices.Equal(got, want) {
+			t.Fatalf("%s: got %q, %v", action, got, err)
+		}
+	}
+	run(locImport, patched)
+	run(locRestore, original)
 }
 
 func TestVerifyLeavesCNUncensorResourceInPlace(t *testing.T) {

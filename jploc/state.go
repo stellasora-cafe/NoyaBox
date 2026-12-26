@@ -1,10 +1,12 @@
 package jploc
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -71,6 +73,7 @@ func NewManagerWithBestCF(dataDir string, profile Profile, selector *BestCFSelec
 			BestCF:    selector,
 		},
 		ProbeClient: ProbeClient{
+			bili:        profile.bili,
 			ExpectedTag: profile.GameTag,
 			MetaAESKey:  profile.MetaAESKey,
 			UpstreamURL: profile.UpstreamURL,
@@ -141,14 +144,14 @@ func (m *Manager) backupSearchRoots() []string {
 	return []string{active, legacy}
 }
 func gameRoot(dir string) (string, error) {
-	return gameRootFor(dir, JPProfile().Executable)
+	return JPProfile().gameRoot(dir)
 }
-func gameRootFor(dir, executable string) (string, error) {
-	abs, e := repairRoot(dir)
+func (p Profile) gameRoot(dir string) (string, error) {
+	abs, e := p.repairRoot(dir)
 	if e != nil {
 		return "", e
 	}
-	s, e := os.Stat(filepath.Join(abs, executable))
+	s, e := os.Stat(filepath.Join(abs, p.Executable))
 	if e != nil {
 		return "", e
 	}
@@ -156,6 +159,100 @@ func gameRootFor(dir, executable string) (string, error) {
 		return "", errors.New("无效的游戏程序")
 	}
 	return abs, nil
+}
+
+func (p Profile) repairRoot(dir string) (string, error) {
+	abs, e := repairRoot(dir)
+	if e != nil {
+		return "", e
+	}
+	root, err := os.OpenRoot(abs)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	if p.bili && !IsBiliApp(root) {
+		return "", errors.New("请选择包含 B 服客户端的游戏目录")
+	}
+	if err := p.checkChannel(root); err != nil {
+		return "", err
+	}
+	return abs, nil
+}
+
+// The two CN channels have the same resource tag but separate installations.
+func (p Profile) channelTag() string {
+	if p.bili {
+		return biliChannelTag
+	}
+	return p.GameTag
+}
+
+func (p Profile) otherChannel(tag string) bool {
+	switch strings.ToLower(tag) {
+	case biliChannelTag, "stellasora game":
+		return !p.bili
+	case "stellasora_jp", "stellasora_cn", "stellasora_tw", "stellasora_en", "stellasora_kr":
+		return !strings.EqualFold(tag, p.channelTag())
+	}
+	return false
+}
+
+// Missing launcher metadata is normal during repairs. Positive evidence of
+// another channel must block recovery before any transaction is replayed.
+func (p Profile) checkChannel(root *os.Root) error {
+	if !p.bili && IsBiliApp(root) {
+		return errors.New("检测到 B 服客户端，请切换到 B 服")
+	}
+	for _, meta := range []struct{ name, field string }{
+		{"game-launcher-config.json", "tag"}, {"manifest.json", "name"},
+	} {
+		tag, err := launcherTag(root, meta.name, meta.field)
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		if p.otherChannel(tag) {
+			return errors.New("游戏目录与当前区服不匹配")
+		}
+	}
+	return nil
+}
+
+// The official manifest starts with its name followed by a large file list.
+// Stop as soon as the top-level identifier has been read. A damaged JSON
+// document without an identifiable channel must still be repairable.
+func launcherTag(root *os.Root, name, field string) (string, error) {
+	f, err := root.Open(name)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	r := bufio.NewReader(io.LimitReader(f, 16<<20))
+	if prefix, _ := r.Peek(3); string(prefix) == "\ufeff" {
+		_, _ = r.Discard(3)
+	}
+	d := json.NewDecoder(r)
+	if token, err := d.Token(); err != nil || token != json.Delim('{') {
+		return "", nil
+	}
+	for d.More() {
+		k, err := d.Token()
+		if err != nil {
+			break
+		}
+		if key, ok := k.(string); ok && strings.EqualFold(key, field) {
+			var tag string
+			if d.Decode(&tag) == nil {
+				return tag, nil
+			}
+			break
+		}
+		var skip json.RawMessage
+		if err := d.Decode(&skip); err != nil {
+			break
+		}
+	}
+	return "", nil
 }
 func repairRoot(dir string) (string, error) {
 	if dir == "" {
@@ -206,13 +303,14 @@ func (m *Manager) backup(f InstalledFile) string {
 
 type backupManifest struct {
 	GameDir string            `json:"game_dir"`
+	GameTag string            `json:"game_tag,omitempty"`
 	Files   map[string]string `json:"files"`
 }
 
 func (m *Manager) verifiedBackup(dir string, f InstalledFile) (string, error) {
 	var failures []error
 	for _, root := range m.backupSearchRoots() {
-		backup, err := verifiedBackupIn(filepath.Join(root, f.BackupResVer, f.BackupTxID), dir, f.Path, f.OriginalSHA256)
+		backup, err := m.verifiedBackupIn(filepath.Join(root, f.BackupResVer, f.BackupTxID), dir, f.Path, f.OriginalSHA256)
 		if err == nil {
 			return backup, nil
 		}
@@ -221,7 +319,7 @@ func (m *Manager) verifiedBackup(dir string, f InstalledFile) (string, error) {
 	return "", errors.Join(failures...)
 }
 
-func verifiedBackupIn(backupDir, gameDir, path, sha string) (string, error) {
+func (m *Manager) verifiedBackupIn(backupDir, gameDir, path, sha string) (string, error) {
 	var j backupManifest
 	b, e := os.ReadFile(filepath.Join(backupDir, "backup_manifest.json"))
 	if e == nil {
@@ -230,7 +328,7 @@ func verifiedBackupIn(backupDir, gameDir, path, sha string) (string, error) {
 	if e != nil {
 		return "", e
 	}
-	if !sameDir(gameDir, j.GameDir) || j.Files[path] != sha {
+	if !sameDir(gameDir, j.GameDir) || j.Files[path] != sha || j.GameTag != "" && !strings.EqualFold(j.GameTag, m.effectiveProfile().channelTag()) {
 		return "", fmt.Errorf("备份校验失败 %s", path)
 	}
 	p := filepath.Join(backupDir, "files", filepath.FromSlash(path))
@@ -275,7 +373,7 @@ func unlinkedPath(dir, p string) (string, error) {
 func (m *Manager) Inspect(dir string) (InstallStatus, error) {
 	engineMu.Lock()
 	defer engineMu.Unlock()
-	dir, e := gameRootFor(dir, m.effectiveProfile().Executable)
+	dir, e := m.effectiveProfile().gameRoot(dir)
 	if e != nil {
 		return InstallStatus{}, e
 	}
@@ -288,7 +386,7 @@ func (m *Manager) inspect(dir string) (s InstallStatus, err error) {
 
 	// A clean installation can start, and verified backups can be restored,
 	// even while the official launcher is rebuilding local metadata.
-	s.Local, _ = localInfo(dir)
+	s.Local, _ = localInfo(dir, m.effectiveProfile().bili)
 	state, e := m.state()
 	if e != nil {
 		return s, e
@@ -422,7 +520,7 @@ type RepairPrepResult struct {
 func (m *Manager) InspectCatalog(ctx context.Context, dir string) (InstallStatus, error) {
 	engineMu.Lock()
 	defer engineMu.Unlock()
-	root, e := repairRoot(dir)
+	root, e := m.effectiveProfile().repairRoot(dir)
 	if e != nil {
 		return InstallStatus{}, e
 	}
@@ -450,7 +548,7 @@ func (m *Manager) PrepareProtectedLaunch(ctx context.Context, req ProtectedLaunc
 	engineMu.Lock()
 	defer engineMu.Unlock()
 	profile := m.effectiveProfile()
-	dir, e := gameRootFor(req.GameDir, profile.Executable)
+	dir, e := profile.gameRoot(req.GameDir)
 	if e != nil {
 		return nil, e
 	}
@@ -517,7 +615,7 @@ func (m *Manager) PrepareProtectedLaunch(ctx context.Context, req ProtectedLaunc
 func (m *Manager) PrepareForRepair(ctx context.Context, dir string) (*RepairPrepResult, error) {
 	engineMu.Lock()
 	defer engineMu.Unlock()
-	root, e := repairRoot(dir)
+	root, e := m.effectiveProfile().repairRoot(dir)
 	if e != nil {
 		return nil, e
 	}
@@ -597,7 +695,7 @@ func (m *Manager) FinishRepair(dir string) error {
 	return m.finishRepair(dir)
 }
 func (m *Manager) finishRepair(dir string) error {
-	root, err := repairRoot(dir)
+	root, err := m.effectiveProfile().repairRoot(dir)
 	if err != nil {
 		return err
 	}

@@ -148,7 +148,11 @@ func accountLabel(a tracker.Account) string {
 
 func (p *panel) toolsView() {
 	s, v := p.tracker, p.signals
-	items := []sectionItem{{key: "patch-nav", title: patchMetaFor(p.region).pageTitle, icon: iconPatch, body: p.locView}}
+	var items []sectionItem
+	if p.region.supportsPatch() {
+		items = append(items, sectionItem{key: "patch-nav", title: patchMetaFor(p.region).pageTitle, icon: iconPatch, body: p.locView})
+	}
+	offset := len(items)
 	icons := [...]*ui.SVG{iconGrid, iconRecords, iconRoster, iconHeart, iconCalendar, iconFolder, iconAccount}
 	for i, title := range trackerTabs {
 		items = append(items, sectionItem{key: "nav-" + title, title: title, icon: icons[i], body: p.trackerView,
@@ -162,10 +166,10 @@ func (p *panel) toolsView() {
 			if nav.patch {
 				return 0
 			}
-			return nav.tab + 1
+			return nav.tab + offset
 		},
 		selectItem: func(i int) {
-			if i == 0 {
+			if i < offset {
 				p.openLoc()
 				return
 			}
@@ -174,8 +178,8 @@ func (p *panel) toolsView() {
 			}
 			p.stopLocRefresh()
 			p.locPage = false
-			if s.tab != i-1 {
-				s.tab = i - 1
+			if s.tab != i-offset {
+				s.tab = i - offset
 				s.reload()
 			}
 			p.publish()

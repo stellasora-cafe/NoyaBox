@@ -145,7 +145,7 @@ func (p ProbeClient) repairResource(ctx context.Context, profile Profile, dir, d
 func (m *Manager) RepairPersistentFromOfficialCDN(ctx context.Context, gameDir string, opts RepairPersistentOptions) (r *PersistentRepairResult, err error) {
 	engineMu.Lock()
 	defer engineMu.Unlock()
-	dir, e := gameRootFor(gameDir, m.effectiveProfile().Executable)
+	dir, e := m.effectiveProfile().gameRoot(gameDir)
 	if e != nil {
 		return nil, e
 	}

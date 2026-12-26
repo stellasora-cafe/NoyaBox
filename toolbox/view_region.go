@@ -66,6 +66,8 @@ func (p *panel) gameTitle(t *ui.Theme) {
 func (p *panel) localPicker(t *ui.Theme) {
 	v := p.signals
 	open := ui.NewSignal(false)
+	c := ui.Current()
+	height := ui.NewMemo(func() float32 { return min(52, 40+(c.Size().Get().Height-launcherMinHeight)/12) })
 	locked := func() bool { return v.locked.Get() || v.games.Get().waiting }
 	b := iconButton(iconDown, "切换游戏").Key("local-games").Disabled(locked).DimDisabled(false).
 		Style(s.Width(30), s.Height(30), s.Radius(15), controlMotion()).
@@ -95,7 +97,7 @@ func (p *panel) localPicker(t *ui.Theme) {
 					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Radius(paneRadius-7)).
 						OnHover(over.Set).MaterialFunc(func() ui.Material { return smoothFill(t.Text.Alpha(shade.Get())) }).Children(func() {
 						ui.ButtonBase().Label(label).Key("local-"+string(r)).AccessSelected(active).Disabled(locked).
-							Style(s.Grow(1), s.MinWidth(0), s.Height(52), s.Justify(s.Start), s.Align(s.Center), s.Padding(0, 10), s.Gap(10), s.Radius(rowRadius), s.Pressed(s.Scale(.98))).
+							Style(s.Grow(1), s.MinWidth(0), s.Height(height), s.Justify(s.Start), s.Align(s.Center), s.Padding(0, 10), s.Gap(10), s.Radius(rowRadius), s.Pressed(s.Scale(.98))).
 							OnClick(func() { open.Set(false); p.selectLocalGame(r, false) }).Children(func() {
 							ui.Box().Style(s.Width(16)).Children(func() { ui.Show(active, func() { symbol(iconCheck, 16, t.Accent) }) })
 							ui.Text(label).Style(s.FontWeight(s.Medium), s.FontSize(15))
@@ -119,7 +121,7 @@ func (p *panel) localPicker(t *ui.Theme) {
 						ui.Show(func() bool { return !v.appearance.Get().HideQuick && info().ready() }, func() {
 							quick := ui.NewSignal(false)
 							ui.ButtonBase().Label("启动"+label).Key("quick-"+string(r)).Disabled(locked).
-								Style(s.Width(46), s.Height(52), s.NoShrink(true), s.Radius(rowRadius), s.Pressed(s.Scale(.9))).
+								Style(s.Width(46), s.Height(height), s.NoShrink(true), s.Radius(rowRadius), s.Pressed(s.Scale(.9))).
 								OnHover(quick.Set).OnClick(func() { open.Set(false); p.selectLocalGame(r, true) }).Children(func() {
 								symbol(iconPlay, 18, t.Text).Style(s.When(quick, s.TextColor(t.Accent), s.Scale(1.12)),
 									ui.Animate(&ui.Transition{Colors: true, Pose: true, Animation: ui.Animation{Duration: 110 * time.Millisecond, Ease: easeOutCubic}}))

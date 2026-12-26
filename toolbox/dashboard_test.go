@@ -58,7 +58,7 @@ func TestDownloadCatalogueDoesNotChangeGame(t *testing.T) {
 	clickDashboard(t, view, "下载游戏")
 	for _, label := range []string{"官服", "B服", "台服客户端", "日服客户端", "国际服", "韩服"} {
 		item, ok := view.AccessNamed(label)
-		if !ok || item.Disabled != (label != "官服" && label != "日服客户端") {
+		if !ok || item.Disabled {
 			t.Errorf("%s: invalid availability, %v %+v", label, ok, item)
 		}
 	}

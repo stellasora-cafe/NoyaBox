@@ -18,6 +18,30 @@ func TestLiveJPLauncher(t *testing.T) {
 		t.Skip("requires official JP services and a local JP installation")
 	}
 	profile := jpProfile
+	checkLiveInstallation(t, profile, directory)
+}
+
+// Opt-in. Read existing installations and public catalogue responses only.
+func TestLiveMultiRegionLauncher(t *testing.T) {
+	volume := os.Getenv("STELLA_LIVE_VOLUME")
+	if volume == "" {
+		t.Skip("requires six installed clients and official services")
+	}
+	result := systemInstallSearch().scan(t.Context(), t.TempDir(), gameOverview{})
+	for i, r := range launcherRegions {
+		t.Run(string(r), func(t *testing.T) {
+			profile := r.profile()
+			dir := profile.defaultInstallDir(volume)
+			if local := result.found[i]; !sameDirectory(local.directory, dir) || local.version == "" {
+				t.Fatalf("unexpected discovery: %+v", local)
+			}
+			checkLiveInstallation(t, profile, dir)
+		})
+	}
+}
+
+func checkLiveInstallation(t *testing.T, profile regionProfile, directory string) {
+	t.Helper()
 	if !slices.Contains(profile.detectInstallations(), directory) {
 		t.Fatal("installation not detected", directory)
 	}
@@ -34,6 +58,18 @@ func TestLiveJPLauncher(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("detected %s version %s, validated %d manifest records", directory, m.Version, len(m.Files))
+	if profile.id == regionBili {
+		for _, exe := range []string{filepath.Join(directory, profile.executable), filepath.Join(filepath.Dir(directory), "StellaSora.exe")} {
+			if err := verifyBiliProgram(exe); err != nil {
+				t.Fatal(exe, err)
+			}
+		}
+		t.Log("verified game and launcher signatures")
+		return
+	}
+	if err := profile.verifyLaunchManifest(t.Context(), root, m, executableCheck, directory, false, nil, nil); err != nil {
+		t.Fatal(err)
+	}
 	for _, path := range []string{"base/config", "operations/resource"} {
 		var d map[string]any
 		if err := profile.catalogRequest(t.Context(), "/api/launcher/"+path, &d); err != nil || len(d) == 0 {
@@ -93,5 +129,25 @@ func TestOfficialCustomInstallPath(t *testing.T) {
 	}
 	if got := jpProfile.officialInstallPath(); got != dir {
 		t.Fatalf("custom install %q, want %q", got, dir)
+	}
+}
+
+func TestSameNamedProcessDoesNotBlockAnotherClient(t *testing.T) {
+	for _, pair := range [][2]regionProfile{{jpProfile, krProfile}, {biliProfile, cnProfile}} {
+		exe := filepath.Join(t.TempDir(), pair[0].executable)
+		if err := os.WriteFile(exe, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Join(t.TempDir(), pair[1].tag)
+		other := filepath.Join(dir, pair[1].executable)
+		if !matchesGameFile(exe, exe, true) || matchesGameFile(exe, other, true) {
+			t.Fatal("wrong running status for new installation")
+		}
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if matchesGameFile(exe, other, true) {
+			t.Fatal("repair blocked by different client")
+		}
 	}
 }

@@ -178,7 +178,7 @@ func (m *Manager) rollbackFile(dir, txID string, f pendingFile, undo, dest strin
 			if !version.IsDir() || !digits.MatchString(version.Name()) {
 				continue
 			}
-			backup, err := verifiedBackupIn(filepath.Join(root, version.Name(), txID), dir, f.Path, f.Before)
+			backup, err := m.verifiedBackupIn(filepath.Join(root, version.Name(), txID), dir, f.Path, f.Before)
 			if err != nil {
 				continue
 			}
@@ -292,7 +292,7 @@ func (m *Manager) Reapply(ctx context.Context, req ApplyRequest) (*ApplyResult, 
 	return m.apply(ctx, req, true)
 }
 func (m *Manager) apply(ctx context.Context, req ApplyRequest, fresh bool) (*ApplyResult, error) {
-	dir, e := gameRootFor(req.GameDir, m.effectiveProfile().Executable)
+	dir, e := m.effectiveProfile().gameRoot(req.GameDir)
 	if e != nil {
 		return nil, e
 	}
@@ -331,12 +331,15 @@ func (m *Manager) apply(ctx context.Context, req ApplyRequest, fresh bool) (*App
 	if !validSegment(rel.ID) {
 		return nil, errors.New("invalid release ID")
 	}
-	l, e := localInfo(dir)
+	l, e := localInfo(dir, m.effectiveProfile().bili)
 	if e != nil {
 		return nil, e
 	}
 	if l.Tag != m.effectiveProfile().GameTag {
 		return nil, fmt.Errorf("请选择%s游戏目录", regionName(m.effectiveProfile().GameTag))
+	}
+	if m.effectiveProfile().bili && (l.LauncherVersion != l.ClientVersion || l.PrefsGameVersion != l.GameVersion || l.GameVersion != rel.Manifest.GameVersion) {
+		return nil, errors.New("B 服客户端、游戏资源与补丁版本不一致，请完成游戏内更新后重试")
 	}
 	if fresh {
 		p := m.ProbeClient.Probe(ctx, dir)
@@ -392,7 +395,7 @@ func (m *Manager) apply(ctx context.Context, req ApplyRequest, fresh bool) (*App
 	var downloads []File
 	var issues []string
 	missingExternal := 0
-	backup := backupManifest{dir, map[string]string{}}
+	backup := backupManifest{GameDir: dir, GameTag: m.effectiveProfile().channelTag(), Files: map[string]string{}}
 	for _, p := range paths {
 		if e = ctx.Err(); e != nil {
 			return nil, e
@@ -497,6 +500,11 @@ func (m *Manager) apply(ctx context.Context, req ApplyRequest, fresh bool) (*App
 	if e = checkStoppedFor(dir, m.effectiveProfile().Executable); e != nil {
 		return nil, e
 	}
+	if m.effectiveProfile().bili {
+		if current, err := localInfo(dir, true); err != nil || current != l {
+			return nil, errors.New("安装期间 B 服客户端或资源版本发生变化，请完成游戏更新后重试")
+		}
+	}
 	e = m.transaction(ctx, dir, changes, next, len(next.Files) == 0, func() error {
 		if len(next.Files) == 0 {
 			return m.clear()
@@ -518,7 +526,7 @@ func (m *Manager) clear() error {
 func (m *Manager) Restore(ctx context.Context, dir string) (*RestoreResult, error) {
 	engineMu.Lock()
 	defer engineMu.Unlock()
-	dir, e := gameRootFor(dir, m.effectiveProfile().Executable)
+	dir, e := m.effectiveProfile().gameRoot(dir)
 	if e != nil {
 		return nil, e
 	}
@@ -532,7 +540,7 @@ func (m *Manager) Restore(ctx context.Context, dir string) (*RestoreResult, erro
 	return m.restore(ctx, dir, s)
 }
 func (m *Manager) restore(ctx context.Context, dir string, s InstallStatus) (*RestoreResult, error) {
-	dir, e := gameRootFor(dir, m.effectiveProfile().Executable)
+	dir, e := m.effectiveProfile().gameRoot(dir)
 	if e != nil {
 		return nil, e
 	}

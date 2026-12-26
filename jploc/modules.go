@@ -20,6 +20,7 @@ type Profile struct {
 	AllowedExts                                                  []string
 	UpstreamURL, MetaAESKey, DefaultBaseURL                      string
 	Modules                                                      []Module
+	bili                                                         bool
 }
 
 func JPProfile() Profile {

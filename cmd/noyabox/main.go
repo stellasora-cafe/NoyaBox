@@ -40,17 +40,23 @@ func main() {
 func parseLauncherArgs(flags *flag.FlagSet, args []string) (string, bool, string, bool, bool, error) {
 	dataDir := flags.String("data-dir", "", "工具箱数据目录")
 	launch := flags.Bool("launch-game", false, "打开工具箱并启动游戏")
-	region := flags.String("region", "", "游戏区服（cn / jp）")
-	protected := flags.Bool("launch-protected", false, "直接保护启动游戏（自动检测热更）")
+	const choices = "cn / bili / tw / jp / intl / kr，国际服也可用 en"
+	region := flags.String("region", "", "游戏区服（"+choices+"）")
+	protected := flags.Bool("launch-protected", false, "启动游戏并检查补丁热更（仅国服官服、B服、日服）")
 	fromSteam := flags.Bool("from-steam", false, "由 Steam 快捷方式拉起（保留 Steam 覆盖层）")
 	err := flags.Parse(args)
 	if *protected || *fromSteam {
 		*launch = true
 	}
-	if *region != "" && *region != "cn" && *region != "jp" {
-		err = errors.New("区服必须为 cn 或 jp")
+	if *region == "en" {
+		*region = "intl"
 	}
-	if *launch && *region == "" {
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "region" && !toolbox.ValidRegion(*region) {
+			err = errors.New("区服必须为 " + choices)
+		}
+	})
+	if err == nil && *launch && *region == "" {
 		*region = "cn"
 	}
 	return *dataDir, *launch, *region, *protected, *fromSteam, err
