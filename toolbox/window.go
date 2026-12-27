@@ -82,6 +82,7 @@ func OpenLauncherWithAlerts(parent context.Context, dataDirectory string, theme 
 			p.rateLimit = rate
 		}
 	}
+	p.limiter.setLimit(p.rateLimit)
 	p.launchMode = readLaunchMode(dataDirectory)
 	p.checkFile = filepath.Join(dataDirectory, "stella-launch-check")
 	p.launchCheck = readLaunchCheck(dataDirectory)
@@ -103,11 +104,8 @@ func OpenLauncherWithAlerts(parent context.Context, dataDirectory string, theme 
 	window.OnUnmaximize(func() { p.maximized = false; p.publish() })
 	p.maximized = window.IsMaximized()
 	window.OnClose(func(event *mygo.CloseEvent) {
-		if p.cancel != nil {
+		if p.stopGameActions() {
 			event.PreventDefault()
-			if p.action != uninstallGame {
-				p.cancel()
-			}
 		} else if p.tracker.stopBeforeClose() {
 			event.PreventDefault()
 		}
@@ -117,7 +115,7 @@ func OpenLauncherWithAlerts(parent context.Context, dataDirectory string, theme 
 	})
 	selected := p.appearance.startRegion(dataDirectory, region)
 	p.switchRegion(selected)
-	p.discoverGames(region == "" && !launchOnOpen, false)
+	p.loadGames(region == "" && !launchOnOpen, false, p.publishRegionResult)
 	if launchOnOpen {
 		p.requestLaunch(protected)
 	}
@@ -126,9 +124,6 @@ func OpenLauncherWithAlerts(parent context.Context, dataDirectory string, theme 
 				p.switchRegion(launcherRegion(region))
 			}
 			if launch && (region == "" || launcherRegion(region) == p.region) {
-				if !p.games().current.local() {
-					p.discoverGames(false, false)
-				}
 				p.requestLaunch(protected)
 			}
 		}, func(title, message string) {
@@ -179,6 +174,8 @@ const (
 
 // The UI thread owns both the active view and the cached regional state.
 type regionCacheEntry struct {
+	locationRevision  uint64
+	transferNotice    actionNotice
 	patchLaunchMode   string
 	wallpaper         wallpaperPresentation
 	wallpaperAt       time.Time
@@ -265,7 +262,7 @@ func (p *panel) selectRegion(region launcherRegion) bool {
 		p.regionCache[region] = entry
 	}
 	p.phase, p.action, p.speed, p.fraction, p.launchRequested = "", "", "", 0, false
-	p.outcome = actionNotice{}
+	p.outcome, entry.transferNotice = entry.transferNotice, actionNotice{}
 	p.background, p.noticeHTML = entry.wallpaper.bitmap, entry.wallpaper.notice
 	p.banners, p.carousel, p.news, p.newsAt = entry.banners, entry.carousel, entry.news, entry.newsAt
 	p.carousel.drag, p.carousel.hovered = ui.Point{}, false
@@ -460,7 +457,10 @@ func gameVersionStatus(label, remote, local string) string {
 }
 
 type panel struct {
+	transfers                           map[launcherRegion]*gameTransfer
+	limiter                             downloadLimiter
 	scanning                            bool
+	gameLoadID                          uint64
 	animateUI                           bool
 	receipt                             launchReceipt
 	outcome                             actionNotice
@@ -537,15 +537,12 @@ type panel struct {
 
 func (p *panel) requestGameLaunch() { p.requestLaunch(false) }
 func (p *panel) requestLaunch(protected bool) {
-	if p.confirmingWrite {
+	if !p.canRunAction() {
 		return
 	}
 	p.closeTools()
 	p.diagnostics, p.settingsOpen, p.regionsOpen = false, false, false
 	defer p.publish()
-	if p.cancel != nil {
-		return
-	}
 	// A shortcut can arrive before the background scan has finished.
 	// Reuse the pending-launch state so the same Cancel button works.
 	if p.scanning && !p.games().current.local() {
@@ -621,16 +618,12 @@ func (profile regionProfile) inspectLocal(directory string) (local regionLocalSt
 }
 
 func (p *panel) choose() {
-	start := p.directory
-	if start == "" {
-		if candidates := p.profile().detectInstallations(); len(candidates) != 0 {
-			start = candidates[0]
-		}
-	}
-	p.chooseLocation(downloadDraft{p.region, start})
+	p.chooseLocation(p.region)
 }
 
 func (p *panel) useDirectory(directory string) {
+	// Choosing even the same empty path supersedes an in-flight search.
+	p.regionCache[p.region].locationRevision++
 	p.outcome = actionNotice{}
 	p.modified = false
 	p.directory = directory
@@ -706,11 +699,13 @@ func (profile regionProfile) selectedDirectory(path string) (string, error) {
 func (p *panel) run(action string) { p.runWithSource(action, "") }
 
 func (p *panel) runWithSource(action, source string) {
-	p.runAt(action, source, p.directory)
-}
-
-func (p *panel) runAt(action, source, directory string) {
-	if !p.canSwitchRegion() {
+	if !p.canRunAction() {
+		return
+	}
+	directory := p.directory
+	if err := p.transferConflict(p.region, directory); err != nil {
+		p.alertTitle, p.alertMessage = "目录正在使用", err.Error()
+		p.publish()
 		return
 	}
 	mode := p.launchMode
@@ -729,12 +724,19 @@ func (p *panel) runAt(action, source, directory string) {
 		}
 	}
 	ctx, cancel := context.WithCancel(p.parent)
-	p.cancel = cancel
 	p.outcome = actionNotice{}
 	p.modified = false
-	p.status, p.phase, p.action, p.fraction, p.speed = action+"…", "", action, 0, ""
+	var transfer *gameTransfer
+	if action == installGame || action == repairGame || action == updateGame {
+		p.action, p.phase, p.speed, p.fraction = "", "", "", 0
+		transfer = p.beginTransfer(action, cancel)
+	} else {
+		p.cancel = cancel
+		p.status, p.phase, p.action, p.fraction, p.speed = action+"…", "", action, 0, ""
+	}
 	p.publish()
 	profile, params := p.profile(), p.params
+	settingsPath := p.settings
 	// A paused install may share its region's login data with another copy.
 	// Keep the requested cleanup distinct from a full uninstall even if the
 	// on-disk marker changes before the worker opens the directory.
@@ -744,9 +746,9 @@ func (p *panel) runAt(action, source, directory string) {
 	}
 	settings := p.patchSettingsFor(p.region)
 	checkMode := p.launchCheck
-	rate := &downloadRate{limit: p.rateLimit}
-	if action == installGame || action == repairGame || action == updateGame {
-		go p.watchTransfer(ctx, rate)
+	rate := &downloadRate{limiter: &p.limiter}
+	if transfer != nil {
+		go p.watchTransfer(ctx, rate, transfer)
 	}
 	go func() {
 		var mu sync.Mutex
@@ -766,18 +768,20 @@ func (p *panel) runAt(action, source, directory string) {
 			if action == uninstallGame {
 				status = fmt.Sprintf("%s（%d%%）", next, (100*done+total/2)/total)
 			}
-			p.window.Update(func() {
-				if !p.window.IsDestroyed() {
-					p.status = status
-					p.phase = next
-					p.fraction = float64(done) / float64(total)
-					p.publish()
+			p.render(ctx, func() {
+				fraction := float64(done) / float64(total)
+				if transfer != nil {
+					if p.transfers[profile.id] == transfer {
+						transfer.status, transfer.phase, transfer.fraction = status, next, fraction
+					}
+				} else {
+					p.status, p.phase, p.fraction = status, next, fraction
 				}
 			})
 		}
 		message, err := profile.runGameAction(ctx, params, directory, workerAction, checkMode, mode, p.dataDirectory, rate, progress, settings, source)
 		if err == nil && action == uninstallGame {
-			if err := os.Remove(p.settings); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			if err := os.Remove(settingsPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				message += "清除已保存的安装路径失败。"
 			}
 		}
@@ -786,16 +790,16 @@ func (p *panel) runAt(action, source, directory string) {
 			if p.window.IsDestroyed() {
 				return
 			}
+			if transfer != nil && !p.finishTransfer(transfer, message, err) {
+				p.publish()
+				return
+			}
 			p.cancel = nil
 			p.speed = ""
 			if err == nil && action == uninstallGame {
 				p.directory = ""
 			}
-			if action == installGame && directory != p.directory {
-				p.finishCopy(directory)
-			} else {
-				p.refresh()
-			}
+			p.refresh()
 			// A cancel can arrive after the worker has posted its result.
 			// A successful handoff, on the other hand, has already started the game.
 			if startsGame(action) && err != nil && ctx.Err() != nil {
@@ -1150,7 +1154,7 @@ func (profile regionProfile) verifyLaunchManifest(
 	return ctx.Err()
 }
 
-func (p *panel) watchTransfer(ctx context.Context, rate *downloadRate) {
+func (p *panel) watchTransfer(ctx context.Context, rate *downloadRate, t *gameTransfer) {
 	const interval = 500 * time.Millisecond
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -1164,8 +1168,8 @@ func (p *panel) watchTransfer(ctx context.Context, rate *downloadRate) {
 			n := total - previous
 			previous = total
 			p.render(ctx, func() {
-				if p.phase == "正在下载并校验文件" || p.phase == "正在修复热更资源" {
-					p.speed = fmt.Sprintf(" · %.1f MiB/s", float64(n)/mebibyte/interval.Seconds())
+				if p.transfers[t.region] == t && (t.phase == "正在下载并校验文件" || t.phase == "正在修复热更资源") {
+					t.speed = fmt.Sprintf(" · %.1f MiB/s", float64(n)/mebibyte/interval.Seconds())
 				}
 			})
 		}

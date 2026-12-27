@@ -157,9 +157,11 @@ func (p *panel) dockControls(t *ui.Theme) {
 				ui.Text(label).Style(s.FontSize(14), s.FontWeight(s.Bold), s.SingleLine(true))
 			})
 		}
-		ui.Show(local, func() {
+		ui.Show(func() bool { return local() || v.games.Get().current.installTarget() }, func() {
 			dockButton(iconDownload, func() string { return "下载游戏" }).Key("downloads").Disabled(locked).OnClick(p.openDownloads)
 			ui.Box().Style(s.Width(1), s.Height(20), s.Background(t.Text.Alpha(.18)))
+		})
+		ui.Show(local, func() {
 			ui.Show(func() bool { return v.region.Get().supportsPatch() }, func() {
 				dockButton(iconPatch, func() string { return patchMetaFor(v.region.Get()).pageTitle }).Key("region-patch").OnClick(p.openLoc)
 			})
@@ -175,7 +177,7 @@ func (p *panel) dockControls(t *ui.Theme) {
 			p.publish()
 		})
 		ui.Show(local, func() {
-			p.moreMenu(locked)
+			p.moreMenu(func() bool { return locked() || v.launch.Get().busy })
 		}, func() {
 			iconButton(iconRecords, "本地诊断").Key("diagnostics").OnClick(func() { p.diagnostics = true; p.publish() })
 		})
@@ -198,7 +200,7 @@ func versionLine(g clientInfo) string {
 }
 
 func (p *panel) startPrimary() {
-	if !p.canSwitchRegion() || p.games().current.running || p.launchRequested {
+	if !p.canRunAction() || p.games().current.running || p.launchRequested {
 		return
 	}
 	defer p.publish()

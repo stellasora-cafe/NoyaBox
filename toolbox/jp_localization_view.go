@@ -188,7 +188,7 @@ func (p *panel) pickLoc(folder bool, action string) {
 		opts.Filters = []mygo.FileFilter{{Name: meta.pageTitle + "离线包 (ZIP)", Extensions: []string{"zip"}}}
 	}
 	paths, err := mygo.Dialog.Open(opts)
-	if p.window.IsDestroyed() || selection != p.regionCtx || !p.canSwitchRegion() {
+	if p.window.IsDestroyed() || selection != p.regionCtx || !p.canRunAction() {
 		return
 	}
 	if err != nil {
@@ -300,7 +300,7 @@ func (p *panel) locContent(importOpen, maintenanceOpen *ui.Signal[bool]) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	pal := paletteOf(t)
-	busy := !p.canSwitchRegion()
+	busy := !p.canRunAction()
 	region := p.region
 	meta := patchMetaFor(region)
 	settings := p.patchSettingsFor(region)

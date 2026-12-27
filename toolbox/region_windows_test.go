@@ -42,7 +42,7 @@ func TestLiveMultiRegionLauncher(t *testing.T) {
 
 func checkLiveInstallation(t *testing.T, profile regionProfile, directory string) {
 	t.Helper()
-	if !slices.Contains(profile.detectInstallations(), directory) {
+	if !slices.ContainsFunc(systemInstallSearch().candidates(profile), func(c regionLocalState) bool { return sameDirectory(c.directory, directory) }) {
 		t.Fatal("installation not detected", directory)
 	}
 	if path := profile.officialInstallPath(); path != "" {

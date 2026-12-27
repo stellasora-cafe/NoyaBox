@@ -26,8 +26,12 @@ type diagnosticEvent struct {
 const historyLimit = 80
 
 func (p *panel) record(action, outcome string) {
+	p.recordRegion(p.region, action, outcome)
+}
+
+func (p *panel) recordRegion(region launcherRegion, action, outcome string) {
 	message := []rune(outcome)
-	event := diagnosticEvent{time.Now(), p.regionLabel() + " · " + action, string(message[:min(512, len(message))])}
+	event := diagnosticEvent{time.Now(), region.profile().label + " · " + action, string(message[:min(512, len(message))])}
 	p.history = append(p.history, event)
 	if len(p.history) > historyLimit {
 		p.history = p.history[len(p.history)-historyLimit:]

@@ -64,12 +64,12 @@ func (v *viewSignals) uninstallDisabled() bool {
 	c := g.current
 	installed := c.pending == "" && c.version != ""
 	paused := c.pending == installGame && c.version == ""
-	return v.locked.Get() || g.waiting || c.running || !(installed || paused)
+	return v.locked.Get() || g.waiting || c.transfer != "" || c.running || !(installed || paused)
 }
 
 func (p *panel) promptGameWrite(action string, run func(string)) {
 	defer p.publish()
-	if !p.canSwitchRegion() {
+	if !p.canRunAction() {
 		return
 	}
 	switch action {
@@ -116,7 +116,7 @@ func (p *panel) promptGameWrite(action string, run func(string)) {
 		p.answerWrite = func(yes bool) {
 			p.confirmingWrite = false
 			p.answerWrite = nil
-			if yes && p.region == region && p.directory == directory && p.pending == pending && p.cancel == nil && (p.window == nil || !p.window.IsDestroyed()) {
+			if yes && p.region == region && p.directory == directory && p.pending == pending && p.canRunAction() && (p.window == nil || !p.window.IsDestroyed()) {
 				run(action)
 			}
 		}

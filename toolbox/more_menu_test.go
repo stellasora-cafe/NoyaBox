@@ -20,12 +20,13 @@ func TestPausedDownloadUninstallControls(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(p.directory, pendingName), []byte(installGame), 0600); err != nil {
 		t.Fatal(err)
 	}
-	p.action, p.fraction = installGame, .5
-	p.cancel = func() {
-		p.cancel = nil
+	var job *gameTransfer
+	job = p.beginTransfer(installGame, func() {
+		p.finishTransfer(job, "", nil)
 		p.refresh()
 		p.publish()
-	}
+	})
+	job.fraction = .5
 	p.animateUI = true
 	v := ui.NewTester(p.view, launcherWidth, launcherHeight)
 	v.Advance(500 * time.Millisecond)

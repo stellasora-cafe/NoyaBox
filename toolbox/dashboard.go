@@ -53,10 +53,15 @@ type gamePaths [len(launcherRegions)]string
 
 type clientInfo struct {
 	directory, version, pending, latest   string
+	transfer                              string
 	installed, modified, running, started bool
+	locationRevision                      uint64
 }
 
-func (c clientInfo) local() bool { return c.installed || c.version != "" || c.pending != "" }
+func (c clientInfo) local() bool {
+	return c.installed || c.version != "" || c.pending != "" || c.transfer != ""
+}
+func (c clientInfo) installTarget() bool { return c.directory != "" && !c.local() }
 
 type gameOverview struct {
 	current clientInfo
@@ -74,7 +79,12 @@ func (g gameOverview) client(region launcherRegion) clientInfo {
 }
 
 func (g gameOverview) multiple() bool {
+	// An empty destination is not in the picker. Still let the user get
+	// back to the one client already installed or downloading.
 	n := 0
+	if !g.current.local() {
+		n++
+	}
 	for _, c := range g.clients {
 		if c.local() {
 			n++
@@ -92,6 +102,12 @@ func (p *panel) games() gameOverview {
 		} else if e := p.regionCache[r]; e != nil {
 			l := e.local
 			c = clientInfo{directory: l.directory, version: l.version, pending: l.pending, latest: e.remote.Version, installed: l.installed, modified: l.modified}
+		}
+		if e := p.regionCache[r]; e != nil {
+			c.locationRevision = e.locationRevision
+		}
+		if t := p.transfers[r]; t != nil {
+			c.transfer = t.action
 		}
 		c.started = c.directory != "" && p.receipt == (launchReceipt{r, c.directory})
 		c.running = c.started || c.directory != "" && p.running[i] == c.directory
@@ -117,7 +133,7 @@ func (p *panel) preferLocalGame() {
 }
 
 func (c clientInfo) ready() bool {
-	return c.version != "" && c.pending == "" && !c.modified && !c.running && !newerVersion(c.latest, c.version)
+	return c.transfer == "" && c.version != "" && c.pending == "" && !c.modified && !c.running && !newerVersion(c.latest, c.version)
 }
 
 func (p *panel) selectLocalGame(target launcherRegion, launch bool) {

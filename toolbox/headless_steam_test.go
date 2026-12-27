@@ -122,7 +122,7 @@ func TestHeadlessSteamLaunchHappyPath(t *testing.T) {
 	var launchedDir string
 	var launchedParams []string
 	deps := headlessLaunchDeps{
-		resolveDir:  resolveInstallDirectory,
+		resolveDir:  savedInstallDirectory,
 		gameRunning: func(regionProfile, string) bool { return false },
 		latestGame: func(context.Context, regionProfile) (gameVersion, error) {
 			return gameVersion{Version: "2.0.0", Params: []string{"-popupwindow", "-screen-fullscreen", "0"}}, nil
@@ -189,7 +189,7 @@ func TestHeadlessSteamLaunchExcludesManagedLocalizedAssets(t *testing.T) {
 	}
 	launched := false
 	deps := headlessLaunchDeps{
-		resolveDir:  resolveInstallDirectory,
+		resolveDir:  savedInstallDirectory,
 		gameRunning: func(regionProfile, string) bool { return false },
 		latestGame: func(context.Context, regionProfile) (gameVersion, error) {
 			return gameVersion{Version: "2.0.0"}, nil
@@ -226,7 +226,7 @@ func TestHeadlessSteamLaunchOfflineLatestGameAllowed(t *testing.T) {
 	var launchedParams []string
 	launched := false
 	deps := headlessLaunchDeps{
-		resolveDir:  resolveInstallDirectory,
+		resolveDir:  savedInstallDirectory,
 		gameRunning: func(regionProfile, string) bool { return false },
 		latestGame: func(context.Context, regionProfile) (gameVersion, error) {
 			return gameVersion{}, errors.New("offline")
@@ -264,7 +264,7 @@ func TestHeadlessSteamLaunchRemoteAndExecutableCheckModes(t *testing.T) {
 		officialCalled := false
 		launched := false
 		deps := headlessLaunchDeps{
-			resolveDir:  resolveInstallDirectory,
+			resolveDir:  savedInstallDirectory,
 			gameRunning: func(regionProfile, string) bool { return false },
 			latestGame: func(context.Context, regionProfile) (gameVersion, error) {
 				return gameVersion{Version: "2.0.0"}, nil
@@ -310,7 +310,7 @@ func TestHeadlessSteamLaunchRemoteAndExecutableCheckModes(t *testing.T) {
 		}
 		launched := false
 		deps := headlessLaunchDeps{
-			resolveDir:  resolveInstallDirectory,
+			resolveDir:  savedInstallDirectory,
 			gameRunning: func(regionProfile, string) bool { return false },
 			latestGame: func(context.Context, regionProfile) (gameVersion, error) {
 				return gameVersion{Version: "2.0.0"}, nil
@@ -666,7 +666,7 @@ func TestHeadlessSteamLaunchSpawnErrorFallsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	deps := headlessLaunchDeps{
-		resolveDir:  resolveInstallDirectory,
+		resolveDir:  savedInstallDirectory,
 		gameRunning: func(regionProfile, string) bool { return false },
 		latestGame: func(context.Context, regionProfile) (gameVersion, error) {
 			return gameVersion{Version: "2.0.0"}, nil

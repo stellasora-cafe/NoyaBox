@@ -60,6 +60,7 @@ type viewSignals struct {
 	receipt                                            *ui.Signal[launchReceipt]
 	outcome                                            *ui.Signal[actionNotice]
 	speed                                              *ui.Signal[string]
+	transferCaptions                                   [len(launcherRegions)]*ui.Signal[string]
 	appearance                                         *ui.Signal[launcherAppearance]
 	games                                              *ui.Signal[gameOverview]
 	dark                                               *ui.Signal[bool]
@@ -67,7 +68,7 @@ type viewSignals struct {
 	maximized                                          *ui.Signal[bool]
 	regions                                            *ui.Signal[bool]
 	settingsTab, downloadTab                           *ui.Signal[int]
-	download                                           *ui.Signal[downloadDraft]
+	downloadRegion                                     *ui.Signal[launcherRegion]
 	region                                             *ui.Signal[launcherRegion]
 	locked, tools, diagnostics, settings, confirm, log *ui.Signal[bool]
 	decision                                           *ui.Signal[*launchDecision]
@@ -117,7 +118,7 @@ func (p *panel) bindView() {
 	v.titleHover = ui.NewAnimated(0, ui.Animation{Duration: titleLeaveMotion, Ease: easeOutCubic})
 	v.settingsTab = ui.NewSignal(0)
 	v.downloadTab = ui.NewSignal(0)
-	v.download = ui.NewSignal(p.initialDownload())
+	v.downloadRegion = ui.NewSignal(p.initialDownload())
 	ui.OnCleanup(func() {
 		if p.signals == v {
 			p.signals = nil
@@ -134,7 +135,15 @@ func (p *panel) publish() {
 	bind(&v.scanning, p.scanning)
 	bind(&v.receipt, p.receipt)
 	bind(&v.outcome, p.outcome)
-	bind(&v.speed, p.speed)
+	// Keep changing progress out of games and launch. Rebuilding the picker
+	// or pause button on every progress update would interrupt clicks.
+	for i, r := range launcherRegions {
+		caption := ""
+		if t := p.transfers[r]; t != nil {
+			caption = taskCaption(t.action, t.fraction, "")
+		}
+		bind(&v.transferCaptions[i], caption)
+	}
 	bind(&v.dark, p.appearance.Dark)
 	bind(&v.maximized, p.maximized)
 	bind(&v.regions, p.regionsOpen)
@@ -149,16 +158,22 @@ func (p *panel) publish() {
 	bindSnapshot(&v.news, newsState{p.region, p.banners, p.news})
 	bind(&v.newsTab, p.newsAt)
 	launch := launchState{p.region, p.directory, p.version, p.latest, p.pending, p.action, p.installed, p.modified, p.cancel != nil}
+	status, phase, speed, fraction := p.status, p.phase, p.speed, p.fraction
+	if t := p.transfers[p.region]; t != nil {
+		launch.action, launch.busy = t.action, true
+		status, phase, speed, fraction = t.status, t.phase, t.speed, t.fraction
+	}
 	bind(&v.launch, launch)
 	bind(&v.options, settingsState{launch, p.folderExists, p.checking, p.toolboxChecking, p.launchRequested, p.gameUpdate, p.toolboxUpdate, p.releaseURL, p.launchMode, p.launchCheck, p.rateLimit})
-	bind(&v.fraction, p.fraction)
-	bind(&v.phase, launchBarLine(p.phase))
-	bind(&v.status, launchBarLine(p.status+p.speed))
+	bind(&v.speed, speed)
+	bind(&v.fraction, fraction)
+	bind(&v.phase, launchBarLine(phase))
+	bind(&v.status, launchBarLine(status+speed))
 	if p.diagnostics {
 		bind(&v.diagnostic, p.diagnosticText())
 	}
 	if p.locPage {
-		bindSnapshot(&v.patch, patchState{p.region, p.directory, p.pending, p.locDiagnostic, !p.canSwitchRegion(), p.locLoading, p.patchSettingsFor(p.region), p.locStatus})
+		bindSnapshot(&v.patch, patchState{p.region, p.directory, p.pending, p.locDiagnostic, !p.canRunAction(), p.locLoading, p.patchSettingsFor(p.region), p.locStatus})
 	}
 	bind(&v.tools, p.tools)
 	bind(&v.diagnostics, p.diagnostics)

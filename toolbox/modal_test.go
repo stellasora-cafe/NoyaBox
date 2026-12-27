@@ -143,7 +143,7 @@ func TestReactiveLauncherTask(t *testing.T) {
 				return ui.DarkTheme()
 			}
 			return ui.LightTheme()
-		}, region: regionJP, version: "1"}
+		}, region: regionJP, version: "1", regionCache: map[launcherRegion]*regionCacheEntry{regionJP: {}}}
 		view := ui.NewTester(p.view, launcherWidth, launcherHeight)
 		for range 2 {
 			if err := view.Click("设置"); err != nil {
@@ -154,25 +154,23 @@ func TestReactiveLauncherTask(t *testing.T) {
 			}
 		}
 		canceled := false
-		p.cancel = func() { canceled = true }
-		p.action = updateGame
+		job := p.beginTransfer(updateGame, func() { canceled = true })
 		p.publish()
 		view.Frame()
-		if item, ok := view.AccessNamed("下载游戏"); !ok || !item.Disabled {
-			t.Fatal("region enabled during transfer")
+		if item, ok := view.AccessNamed("下载游戏"); !ok || item.Disabled {
+			t.Fatal("catalogue disabled during transfer")
 		}
-		p.fraction = .5
-		p.status = "已下载一半"
+		job.fraction = .5
+		job.status = "已下载一半"
 		p.publish()
 		view.Frame()
-		if !view.HasText("正在更新   50%") || view.HasText(p.status) {
+		if !view.HasText("正在更新   50%") || view.HasText(job.status) {
 			t.Fatal("expected a compact percentage without a diagnostic line")
 		}
 		if err := view.Click("暂停"); err != nil || !canceled {
 			t.Fatal("pause failed", err)
 		}
-		p.cancel = nil
-		p.action = ""
+		p.finishTransfer(job, "", nil)
 		p.publish()
 		view.Frame()
 		if item, ok := view.AccessNamed("下载游戏"); !ok || item.Disabled {

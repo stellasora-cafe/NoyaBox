@@ -106,7 +106,9 @@ func (p *panel) launchCard(t *ui.Theme, launch func()) {
 func (p *panel) installButton(t *ui.Theme, state launchState, c clientInfo) {
 	label, action := p.nextAction()
 	key, icon := "launch", iconDownload
-	if !c.local() {
+	if c.installTarget() {
+		key = "install"
+	} else if !c.local() {
 		label, key = "下载游戏", "downloads"
 	}
 	if action == confirmPatchAction {
@@ -123,6 +125,10 @@ func (p *panel) installButton(t *ui.Theme, state launchState, c clientInfo) {
 			if state.region != p.region {
 				return
 			}
+			if c.installTarget() {
+				p.installSelected(state.region, c.directory)
+				return
+			}
 			if !c.local() {
 				p.openDownloads()
 				return
@@ -136,6 +142,7 @@ func (p *panel) installButton(t *ui.Theme, state launchState, c clientInfo) {
 
 func (p *panel) taskControl(t *ui.Theme, state launchState, waiting bool) {
 	v := p.signals
+	transfer := p.transfers[state.region]
 	canCancel := waiting || state.action != uninstallGame
 	label, icon := "取消", iconClose
 	switch {
@@ -157,7 +164,9 @@ func (p *panel) taskControl(t *ui.Theme, state launchState, waiting bool) {
 				p.launchRequested, p.protectedRequested = false, false
 				p.status = ""
 				p.publish()
-			} else if p.cancel != nil && state.action == p.action && state.busy {
+			} else if transfer != nil && p.transfers[state.region] == transfer {
+				transfer.cancel()
+			} else if transfer == nil && p.cancel != nil && state.action == p.action && state.busy {
 				p.cancel()
 			}
 		}).

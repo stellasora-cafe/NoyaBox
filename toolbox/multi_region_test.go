@@ -63,6 +63,68 @@ func makeInstallVolume(t *testing.T) string {
 	return volume
 }
 
+func TestDiscoveryOnlyOnFirstOpenOrManualRequest(t *testing.T) {
+	oldRoot := isolatedInstallRoot
+	t.Cleanup(func() { isolatedInstallRoot = oldRoot })
+	volume := t.TempDir()
+	isolatedInstallRoot = volume
+	open := func(dataDir string) *panel {
+		p := &panel{parent: t.Context(), dataDirectory: dataDir}
+		p.switchRegion(initialRegion(dataDir, ""))
+		t.Cleanup(func() { p.cancelRegion() })
+		return p
+	}
+	load := func(p *panel, manual bool) {
+		t.Helper()
+		done := make(chan func(), 1)
+		p.loadGames(!manual, manual, func(apply func()) { done <- apply })
+		select {
+		case apply := <-done:
+			apply()
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out loading games")
+		}
+	}
+	// Even an empty first run must consume the one automatic search.
+	manualDir := t.TempDir()
+	load(open(manualDir), false)
+	bili := writeBiliAt(t, volume)
+	p := open(manualDir)
+	load(p, false)
+	p.switchRegion(regionBili)
+	if p.games().current.local() || defaultHeadlessLaunchDeps().resolveDir(manualDir, biliProfile) != "" {
+		t.Fatal("restart, region switch or Steam launch discovered a new game")
+	}
+	load(p, true)
+	if p.directory != bili || !p.games().current.local() {
+		t.Fatal("manual search did not associate the new game")
+	}
+	// A fresh data directory can discover the same game on its first run.
+	autoDir := t.TempDir()
+	first := open(autoDir)
+	load(first, false)
+	if first.region != regionBili || first.directory != bili {
+		t.Fatal("first run did not select the only installed game")
+	}
+	isolatedInstallRoot = makeInstallVolume(t)
+	for _, dataDir := range []string{manualDir, autoDir} {
+		reopened := open(dataDir)
+		load(reopened, false)
+		if reopened.games().multiple() || !reopened.games().current.local() || reopened.directory != bili {
+			t.Fatal("reopening must restore the saved game without searching the new volume")
+		}
+		load(reopened, true)
+		if !reopened.games().multiple() || reopened.directory != bili {
+			t.Fatal("manual search should add other regions and keep the current game")
+		}
+		reopened = open(dataDir)
+		load(reopened, false)
+		if !reopened.games().client(regionJP).local() || reopened.directory != bili {
+			t.Fatal("inactive games were lost on restart")
+		}
+	}
+}
+
 func TestShortcutWaitingForDiscovery(t *testing.T) {
 	search := installSearch{volumes: []string{makeInstallVolume(t)}}
 	for _, cancel := range []bool{false, true} {

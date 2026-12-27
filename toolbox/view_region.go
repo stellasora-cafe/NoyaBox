@@ -29,7 +29,7 @@ func (p *panel) gameTitle(t *ui.Theme) {
 			return "正在启动"
 		case g.current.started || g.current.running && !g.multiple():
 			return "游戏已启动"
-		case !g.current.local() && !state.busy:
+		case !g.current.local() && g.current.directory == "" && !state.busy:
 			return "星塔旅人"
 		}
 		return "星塔旅人 · " + v.region.Get().profile().label
@@ -49,6 +49,8 @@ func (p *panel) gameTitle(t *ui.Theme) {
 			switch {
 			case state.busy && !startsGame(state.action):
 				return taskCaption(state.action, v.fraction.Get(), v.speed.Get())
+			case c.installTarget():
+				return c.directory
 			case !c.local():
 				return "尚未安装游戏"
 			case c.pending != "":
@@ -59,7 +61,12 @@ func (p *panel) gameTitle(t *ui.Theme) {
 				return "需要修复游戏文件"
 			}
 			return versionLine(c)
-		}).Style(s.Width(s.Fill), s.FontSize(13), s.SingleLine(true), s.Ellipsis("…"), s.TextColor(t.TextMuted))
+		}).Style(s.Width(s.Fill), s.FontSize(13), s.SingleLine(true), s.Ellipsis("…"), s.TextColor(t.TextMuted)).Tooltip(func() string {
+			if c := v.games.Get().current; c.installTarget() {
+				return c.directory
+			}
+			return ""
+		})
 	})
 }
 
@@ -104,6 +111,8 @@ func (p *panel) localPicker(t *ui.Theme) {
 							ui.Text(func() string {
 								c := info()
 								switch {
+								case c.transfer != "":
+									return v.transferCaption(r)
 								case c.running:
 									return "运行中"
 								case c.pending != "":

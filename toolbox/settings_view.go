@@ -97,7 +97,7 @@ func settingLine(label, detail string, controls func()) {
 
 func (p *panel) regionSettings(t *ui.Theme) {
 	region := p.regionLabel()
-	busy := p.cancel != nil || p.launchRequested
+	busy := !p.canRunAction() || p.launchRequested
 	unavailable := busy || p.version == "" || p.pending != ""
 	settingCard(t, iconFolder, region+" · 游戏目录", func() {
 		dir := p.directory
@@ -216,6 +216,7 @@ func (p *panel) sharedSettings(t *ui.Theme) {
 		}
 		choice("下载限速", speedLabel(p.rateLimit), speeds, func(i int) error {
 			p.rateLimit = limits[i]
+			p.limiter.setLimit(p.rateLimit)
 			return os.WriteFile(p.rateFile, []byte(strconv.Itoa(p.rateLimit)), 0600)
 		})
 		choice("启动方式", launchModeLabel(p.launchMode), []string{launchModeLabel("direct"), launchModeLabel("steam")}, func(i int) error {

@@ -49,8 +49,8 @@ func clickDashboard(t *testing.T, view *ui.Tester, label string) {
 func TestDownloadCatalogueDoesNotChangeGame(t *testing.T) {
 	p := dashboardPanel(t)
 	view := ui.NewTester(p.view, launcherMinWidth, launcherMinHeight)
-	if _, ok := view.Find("切换游戏"); ok || view.HasText("星塔旅人 · 国服") || !view.HasText("尚未安装游戏") {
-		t.Fatal("empty saved folders appeared as games")
+	if _, ok := view.Find("切换游戏"); ok || !view.HasText(p.directory) || !view.HasText(installGame) {
+		t.Fatal("saved empty folder should be an installation target")
 	}
 	if err := p.importDirectory(p.directory); err == nil {
 		t.Fatal("accepted an empty directory")
@@ -97,7 +97,7 @@ func TestOnlyImportedGamesAppearOnHome(t *testing.T) {
 	if err := p.importDirectory(dir); err != nil {
 		t.Fatal(err)
 	}
-	if p.region != regionJP || p.directory != dir || p.games().multiple() || resolveInstallDirectory(p.dataDirectory, jpProfile) != dir {
+	if p.region != regionJP || p.directory != dir || p.games().multiple() || savedInstallDirectory(p.dataDirectory, jpProfile) != dir {
 		t.Fatal("import missed JP installation")
 	}
 	p.switchRegion(regionCN)
@@ -131,11 +131,11 @@ func TestInstalledGamePickerGuards(t *testing.T) {
 	if item, ok := v.AccessNamed("运行中"); !ok || !item.Disabled {
 		t.Fatal("running game launch should be disabled")
 	}
-	p.cancel, p.action = func() {}, updateGame
+	p.cancel, p.action = func() {}, verifyGame
 	p.publish()
 	v.Frame()
 	if item, ok := v.AccessNamed("切换游戏"); !ok || !item.Disabled {
-		t.Fatal("switch during operation")
+		t.Fatal("switch during foreground verification")
 	}
 	p.cancel, p.action = nil, ""
 	p.publish()

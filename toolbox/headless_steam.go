@@ -32,7 +32,7 @@ type headlessLaunchDeps struct {
 
 func defaultHeadlessLaunchDeps() headlessLaunchDeps {
 	return headlessLaunchDeps{
-		resolveDir: resolveInstallDirectory,
+		resolveDir: savedInstallDirectory,
 		gameRunning: func(profile regionProfile, dir string) bool {
 			return profile.gameRunning(dir)
 		},

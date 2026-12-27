@@ -14,24 +14,40 @@ import (
 const mebibyte = 1 << 20
 
 type downloadRate struct {
+	limiter *downloadLimiter
+	bytes   atomic.Int64
+}
+
+// Simultaneous downloads share a bandwidth budget, but not byte counters.
+type downloadLimiter struct {
 	limit int
 	mu    sync.Mutex
 	next  time.Time
-	bytes atomic.Int64
+}
+
+func (l *downloadLimiter) setLimit(limit int) {
+	l.mu.Lock()
+	l.limit = limit
+	l.mu.Unlock()
 }
 
 func (r *downloadRate) wait(ctx context.Context, bytes int) error {
-	if r.limit == 0 {
+	l := r.limiter
+	if l == nil {
+		return ctx.Err()
+	}
+	l.mu.Lock()
+	if l.limit == 0 {
+		l.mu.Unlock()
 		return ctx.Err()
 	}
 	now := time.Now()
-	r.mu.Lock()
-	if r.next.Before(now) {
-		r.next = now
+	if l.next.Before(now) {
+		l.next = now
 	}
-	r.next = r.next.Add(time.Duration(bytes) * time.Second / time.Duration(r.limit*mebibyte))
-	delay := r.next.Sub(now)
-	r.mu.Unlock()
+	l.next = l.next.Add(time.Duration(bytes) * time.Second / time.Duration(l.limit*mebibyte))
+	delay := l.next.Sub(now)
+	l.mu.Unlock()
 
 	timer := time.NewTimer(delay)
 	defer timer.Stop()

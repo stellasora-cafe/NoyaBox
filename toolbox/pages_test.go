@@ -12,6 +12,40 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestLateDiscoveryKeepsChosenDownloadLocation(t *testing.T) {
+	p := dashboardPanel(t)
+	v := ui.NewTester(p.view, launcherMinWidth, launcherMinHeight)
+	clickDashboard(t, v, "下载游戏")
+	before := p.games()
+	// The saved folder is empty. While discovery looks elsewhere, the player
+	// explicitly chooses that same folder as the destination for a new copy.
+	other, _ := writeTestGameInstall(t, cnProfile, "2", map[string][]byte{cnProfile.executable: nil})
+	search := installSearch{volumes: []string{filepath.Dir(other)}}
+	result := search.scan(t.Context(), p.dataDirectory, before)
+	chosen := p.directory
+	if err := p.selectLocation(regionCN, chosen); err != nil {
+		t.Fatal(err)
+	}
+	p.applyInstallScan(before, result, false, true)
+	p.publish()
+	v.Advance(450 * time.Millisecond)
+	if p.directory != chosen || savedInstallDirectory(p.dataDirectory, cnProfile) != chosen || !v.HasText(chosen) || v.HasText(other) {
+		t.Fatalf("discovery replaced the chosen download folder: %v", v.Texts())
+	}
+	if install, ok := v.AccessNamed(installGame); !ok || install.Disabled {
+		t.Fatal("new copy cannot be installed")
+	}
+	// A new scan explicitly requested after the choice can find the old game.
+	before = p.games()
+	p.applyInstallScan(before, search.scan(t.Context(), p.dataDirectory, before), false, true)
+	p.publish()
+	v.Advance(450 * time.Millisecond)
+	if !v.HasText(other) || v.HasText(installGame) || savedInstallDirectory(p.dataDirectory, cnProfile) != other {
+		t.Fatal("manual search did not restore the detected game")
+	}
+	checkBindings(t, v)
+}
+
 func TestInstalledGameNewLocation(t *testing.T) {
 	p := dashboardPanel(t)
 	dirs := setupInstalledPair(t, p)
@@ -37,25 +71,22 @@ func TestInstalledGameNewLocation(t *testing.T) {
 		}
 	}
 	selectFolder(parent)
-	d := downloadDraft{regionJP, dir}
-	if p.signals.download.Peek() != d || !v.HasText(dir) || !v.HasText(installGame) || p.region != regionCN {
-		t.Fatalf("new location did not open as a draft: %+v", p.signals.download.Peek())
+	if p.signals.downloadRegion.Peek() != regionJP || !v.HasText(dir) || !v.HasText(installGame) || p.region != regionJP || p.cancel != nil {
+		t.Fatalf("new location did not become the installation target: %v", v.Texts())
 	}
-	assertPath(dirs[regionJP])
-	clickDashboard(t, v, "取消")
-	if v.HasText(dir) || p.signals.download.Peek().directory != dirs[regionJP] || p.cancel != nil {
-		t.Fatal("cancel did not discard the new location")
-	}
+	assertPath(dir)
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Fatalf("browsing created an installation: %v", err)
 	}
 	if err := p.selectLocation(regionJP, dirs[regionCN]); err == nil {
 		t.Fatal("accepted a different region's installation")
 	}
-	selectFolder(parent)
-	p.switchRegion(regionJP)
-	p.finishCopy(dir)
-	assertPath(dirs[regionJP])
+	clickDashboard(t, v, "官服")
+	clickDashboard(t, v, "日服客户端")
+	if !v.HasText(dir) || !v.HasText(installGame) {
+		t.Fatal("browsing other packages lost the target")
+	}
+	assertPath(dir)
 	if err := os.Mkdir(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -65,14 +96,18 @@ func TestInstalledGameNewLocation(t *testing.T) {
 	}
 	writeRegionFixture(t, root, jpProfile)
 	root.Close()
-	// A client appeared while the draft was open. It must not be overwritten.
-	p.installDraft(d)
+	// A client appeared after selecting the folder. Neither button may overwrite it.
+	clickDashboard(t, v, installGame)
 	if p.alertTitle == "" || p.cancel != nil {
-		t.Fatal("did not reject stale install draft")
+		t.Fatal("download page did not reject a stale destination")
 	}
-	assertPath(dirs[regionJP])
-	p.alertTitle, p.alertMessage = "", ""
-	p.finishCopy(dir)
+	clickDashboard(t, v, "知道了")
+	clickDashboard(t, v, "返回启动器")
+	clickDashboard(t, v, installGame)
+	if p.alertTitle == "" || p.cancel != nil {
+		t.Fatal("home did not reject a stale destination")
+	}
+	clickDashboard(t, v, "知道了")
 	assertPath(dir)
 	selectFolder(dirs[regionJP])
 	assertPath(dirs[regionJP])
@@ -82,7 +117,60 @@ func TestInstalledGameNewLocation(t *testing.T) {
 	checkBindings(t, v)
 }
 
-func TestSectionReturnKeepsDownloadDraft(t *testing.T) {
+func TestChangedLocationSurvivesReturnAndRestart(t *testing.T) {
+	p := dashboardPanel(t)
+	dirs := setupInstalledPair(t, p)
+	v := ui.NewTester(p.view, launcherWidth, launcherHeight)
+	clickDashboard(t, v, "下载游戏")
+	clickDashboard(t, v, "本机游戏")
+	parent := t.TempDir()
+	target := filepath.Join(parent, cnProfile.tag)
+	if err := p.selectLocation(regionCN, parent); err != nil {
+		t.Fatal(err)
+	}
+	v.Advance(450 * time.Millisecond)
+	assertTarget := func() {
+		t.Helper()
+		button, ok := v.AccessNamed(installGame)
+		if !ok || button.Disabled || !v.HasText(target) || v.HasText("国服 · 官服 · 新副本") || v.HasText("取消") || v.HasText(launchGameAction) {
+			t.Fatalf("wrong action or destination after changing location: %v", v.Texts())
+		}
+		if p.games().current.local() || p.directory != target || savedInstallDirectory(p.dataDirectory, cnProfile) != target {
+			t.Fatal("empty location was not saved as the only target")
+		}
+	}
+	assertTarget()
+	clickDashboard(t, v, "返回启动器")
+	assertTarget()
+	clickDashboard(t, v, "下载游戏")
+	assertTarget()
+	clickDashboard(t, v, "本机游戏")
+	if v.HasText(dirs[regionCN]) || v.HasText(target) || !v.HasText(dirs[regionJP]) {
+		t.Fatal("installed list still contains the old or empty location")
+	}
+	if _, err := os.Stat(target); !os.IsNotExist(err) {
+		t.Fatalf("browsing created the target: %v", err)
+	}
+	checkBindings(t, v)
+	p = &panel{parent: t.Context(), dataDirectory: p.dataDirectory, theme: p.theme}
+	p.switchRegion(initialRegion(p.dataDirectory, ""))
+	defer p.cancelRegion()
+	before := p.games()
+	p.applyInstallScan(before, installSearch{}.scan(t.Context(), p.dataDirectory, before), true, false)
+	v = ui.NewTester(p.view, launcherWidth, launcherHeight)
+	assertTarget()
+	p.switchRegion(regionJP)
+	p.switchRegion(regionCN)
+	p.publish()
+	v.Advance(450 * time.Millisecond)
+	assertTarget()
+	if cnProfile.inspectLocal(dirs[regionCN]).version == "" {
+		t.Fatal("the old game was changed")
+	}
+	checkBindings(t, v)
+}
+
+func TestSectionReturnKeepsPackageSelection(t *testing.T) {
 	for _, size := range [][2]float32{{launcherMinWidth, launcherMinHeight}, {launcherWidth, launcherHeight}} {
 		p := dashboardPanel(t)
 		v := ui.NewTester(p.view, size[0], size[1])
@@ -96,9 +184,6 @@ func TestSectionReturnKeepsDownloadDraft(t *testing.T) {
 			clickDashboard(t, v, label)
 		}
 		clickDashboard(t, v, "日服客户端")
-		draft := downloadDraft{regionJP, t.TempDir()}
-		p.signals.download.Set(draft)
-		v.Frame()
 		clickDashboard(t, v, "本机游戏")
 		if !v.HasText("尚未安装游戏") {
 			t.Fatal("empty folders appeared as installations")
@@ -112,7 +197,7 @@ func TestSectionReturnKeepsDownloadDraft(t *testing.T) {
 		}
 		navigate("返回下载游戏")
 		clickDashboard(t, v, "选择区服")
-		if !v.HasText(draft.directory) || p.region != regionCN || p.signals.download.Peek() != draft {
+		if p.region != regionCN || p.signals.downloadRegion.Peek() != regionJP {
 			t.Fatal("download selection lost across sections or applied without confirmation")
 		}
 		navigate("返回启动器")
@@ -121,7 +206,7 @@ func TestSectionReturnKeepsDownloadDraft(t *testing.T) {
 		navigate("返回游戏工具")
 		navigate("返回启动器")
 		clickDashboard(t, v, "下载游戏")
-		if v.HasText(draft.directory) || p.signals.download.Peek().region != regionCN {
+		if p.signals.downloadRegion.Peek() != regionCN {
 			t.Fatal("closed download page retained a stale installation path")
 		}
 		checkBindings(t, v)

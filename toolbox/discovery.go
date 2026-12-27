@@ -12,6 +12,10 @@ import (
 	"strings"
 )
 
+// Earlier versions kept detected paths only in memory. Complete one search
+// per data directory, including on upgrade, even if it finds no games.
+const installScanFile = "stella-install-scan"
+
 // tools/mygo-ui.ps1 supplies a private volume to the automation build.
 var isolatedInstallRoot string
 
@@ -35,14 +39,6 @@ func (profile regionProfile) defaultInstallDir(volume string) string {
 		return filepath.Join(volume, "bilibili Game", "StellaSora", profile.tag)
 	}
 	return filepath.Join(volume, "YostarGames", profile.tag)
-}
-
-func (profile regionProfile) detectInstallations() []string {
-	var dirs []string
-	for _, local := range systemInstallSearch().candidates(profile) {
-		dirs = append(dirs, local.directory)
-	}
-	return dirs
 }
 
 // Only inspect known locations. Folder names and executable names alone
@@ -75,39 +71,43 @@ func (s installSearch) candidates(profile regionProfile) []regionLocalState {
 	return matches
 }
 
-func resolveInstallDirectory(dataDirectory string, profile regionProfile) string {
-	dir := savedInstallDirectory(dataDirectory, profile)
-	if dir != "" {
-		if local := profile.inspectLocal(dir); local.installed || local.pending != "" {
-			return dir
-		}
+func needsInstallSearch(dataDir string, manual bool) bool {
+	if manual {
+		return true
 	}
-	if dirs := profile.detectInstallations(); len(dirs) == 1 {
-		return dirs[0]
-	}
-	return dir
+	_, err := os.Stat(filepath.Join(dataDir, installScanFile))
+	return os.IsNotExist(err)
 }
 
 type installScan struct {
 	found     [len(launcherRegions)]regionLocalState
+	detected  [len(launcherRegions)]bool
 	ambiguous []string
 }
 
+// A zero installSearch restores known paths without probing other locations.
 func (s installSearch) scan(ctx context.Context, dataDir string, before gameOverview) (result installScan) {
 	for i, r := range launcherRegions {
 		if ctx.Err() != nil {
 			break
+		}
+		if before.clients[i].transfer != "" {
+			continue
 		}
 		profile := r.profile()
 		dir := before.clients[i].directory
 		if dir == "" {
 			dir = savedInstallDirectory(dataDir, profile)
 		}
-		local := profile.inspectLocal(dir)
-		if !local.installed && local.pending == "" {
+		var local regionLocalState
+		if dir != "" {
+			local = profile.inspectLocal(dir)
+		}
+		if !local.installed && local.pending == "" && (s.official != nil || len(s.volumes) != 0) {
 			matches := s.candidates(profile)
 			if len(matches) == 1 {
 				local = matches[0]
+				result.detected[i] = true
 			} else if len(matches) > 1 {
 				result.ambiguous = append(result.ambiguous, packageName(r))
 			}
@@ -117,18 +117,34 @@ func (s installSearch) scan(ctx context.Context, dataDir string, before gameOver
 	return
 }
 
-func (p *panel) discoverGames(autoSelect, manual bool) {
+func (p *panel) loadGames(autoSelect, manual bool, publish func(func())) {
 	if p.scanning || (manual && (!p.canSwitchRegion() || p.launchRequested)) {
 		return
 	}
-	p.scanning = true
+	discover := needsInstallSearch(p.dataDirectory, manual)
+	p.scanning = discover
+	p.gameLoadID++
+	id := p.gameLoadID
 	p.publish()
 	selected, dir, ctx, before := p.regionCtx, p.dataDirectory, p.parent, p.games()
 	go func() {
-		result := systemInstallSearch().scan(ctx, dir, before)
-		p.render(ctx, func() {
+		var search installSearch
+		if discover {
+			search = systemInstallSearch()
+		}
+		result := search.scan(ctx, dir, before)
+		publish(func() {
+			// A manual search supersedes a pending restore of saved paths.
+			if id != p.gameLoadID {
+				return
+			}
 			sameRegion := selected == p.regionCtx
 			p.applyInstallScan(before, result, autoSelect && sameRegion, manual && sameRegion)
+			if discover && !manual {
+				if err := os.WriteFile(filepath.Join(dir, installScanFile), []byte("1"), 0600); err != nil {
+					p.record("保存检测状态", err.Error())
+				}
+			}
 		})
 	}()
 }
@@ -145,7 +161,8 @@ func (p *panel) applyInstallScan(before gameOverview, result installScan, autoSe
 		c, previous := current.clients[i], before.clients[i]
 		// Never undo a new association, a launch, or work that finished
 		// after the scan started. Version checks can change latest alone.
-		if !local.loaded || c.directory != previous.directory || c.pending != previous.pending || c.version != previous.version ||
+		if !local.loaded || c.transfer != "" || c.locationRevision != previous.locationRevision ||
+			c.directory != previous.directory || c.pending != previous.pending || c.version != previous.version ||
 			c.running || c.modified || (r == p.region && (!p.canSwitchRegion() || p.launchRequested)) {
 			continue
 		}
@@ -155,6 +172,11 @@ func (p *panel) applyInstallScan(before gameOverview, result installScan, autoSe
 			p.regionCache[r] = entry
 		}
 		entry.local = local
+		if result.detected[i] {
+			if err := os.WriteFile(filepath.Join(p.dataDirectory, r.profile().pathFile), []byte(local.directory), 0600); err != nil {
+				p.record("保存"+packageName(r)+"安装目录", err.Error())
+			}
+		}
 		if r == p.region {
 			p.directory, p.version, p.pending = local.directory, local.version, local.pending
 			p.installed, p.folderExists = local.installed, local.folderExists
@@ -162,20 +184,15 @@ func (p *panel) applyInstallScan(before gameOverview, result installScan, autoSe
 				p.status = local.status
 			}
 		}
-		if v := p.signals; v != nil && p.regionsOpen {
-			if d := v.download.Peek(); d.region == r && d.directory == previous.directory {
-				v.download.Set(downloadDraft{r, local.directory})
-			}
-		}
 	}
 	if awaitingDirectory {
 		p.requestLaunch(p.protectedRequested)
 		return
 	}
-	if autoSelect && !p.regionsOpen && !p.tools && !p.settingsOpen && !p.diagnostics {
+	if autoSelect && p.directory == "" && !p.regionsOpen && !p.tools && !p.settingsOpen && !p.diagnostics {
 		p.preferLocalGame()
 	}
-	if manual && p.regionsOpen && p.signals != nil && !p.settingsOpen {
+	if manual && p.regionsOpen && p.signals != nil && !p.settingsOpen && before.client(p.region).locationRevision == current.current.locationRevision {
 		count := 0
 		for _, c := range p.games().clients {
 			if c.local() {

@@ -200,7 +200,7 @@ func (p *panel) regionsPage() {
 			actionButton("检测中…").Key("scanning").Disabled(true)
 		}, func() {
 			actionButton("自动检测").Key("detect-games").Disabled(p.downloadLocked).
-				Tooltip("检查本机磁盘上的常用目录和官方启动器记录").OnClick(func() { p.discoverGames(false, true) })
+				Tooltip("检查本机磁盘上的常用目录和官方启动器记录").OnClick(func() { p.loadGames(false, true, p.publishRegionResult) })
 		})
 		actionButton("导入已有游戏").Key("import").Disabled(p.downloadLocked).OnClick(p.importGame)
 	}
@@ -214,7 +214,7 @@ func (p *panel) regionsPage() {
 }
 
 func (p *panel) catalogue() {
-	t, draft := p.skin(), p.signals.download
+	t := p.skin()
 	ui.ScrollView().Key("packages").Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(1, 4, 12, 1), s.Gap(20)).Children(func() {
 			ui.Box().Style(s.Width(s.Fill), s.Columns(s.Repeat(3, s.Fr(1))), s.Gap(14)).Children(func() {
@@ -222,7 +222,7 @@ func (p *panel) catalogue() {
 					ui.Column().Style(s.Gap(9), p.reveal(time.Duration(50+i*30)*time.Millisecond, 0, 24)).Children(func() {
 						sectionTitle(group.title)
 						for _, slot := range group.packages {
-							p.packageButton(t, draft, slot, len(group.packages) == 1)
+							p.packageButton(t, slot, len(group.packages) == 1)
 						}
 					})
 				}
@@ -231,16 +231,16 @@ func (p *panel) catalogue() {
 				sectionTitle("其他区服")
 				ui.Box().Style(s.Width(s.Fill), s.Columns(s.Repeat(2, s.Fr(1))), s.Gap(14)).Children(func() {
 					for _, slot := range otherRegions {
-						p.packageButton(t, draft, slot, false)
+						p.packageButton(t, slot, false)
 					}
 				})
 			})
-			p.downloadFooter(t, draft)
+			p.downloadFooter(t)
 		})
 	})
 }
 
-func (p *panel) packageButton(t *ui.Theme, draft *ui.Signal[downloadDraft], slot regionSlot, tall bool) {
+func (p *panel) packageButton(t *ui.Theme, slot regionSlot, tall bool) {
 	v := p.signals
 	c := ui.Current()
 	height := func() float32 {
@@ -250,7 +250,7 @@ func (p *panel) packageButton(t *ui.Theme, draft *ui.Signal[downloadDraft], slot
 		}
 		return h
 	}
-	active := func() bool { return draft.Get().region == slot.client }
+	active := func() bool { return v.downloadRegion.Get() == slot.client }
 	ink := t.Text
 	label := slot.label
 	if tall {
@@ -269,9 +269,7 @@ func (p *panel) packageButton(t *ui.Theme, draft *ui.Signal[downloadDraft], slot
 			if !p.canSwitchRegion() || p.launchRequested {
 				return
 			}
-			if draft.Peek().region != slot.client {
-				draft.Set(p.downloadDraft(slot.client))
-			}
+			v.downloadRegion.Set(slot.client)
 		}).Children(func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Justify(s.Center), s.Gap(3)).Children(func() {
 			if tall {
@@ -284,8 +282,7 @@ func (p *panel) packageButton(t *ui.Theme, draft *ui.Signal[downloadDraft], slot
 				ui.Text(slot.label).Style(s.FontSize(15), s.FontWeight(s.Medium), s.TextColor(ink))
 			}
 			ui.Text(func() string {
-				info := v.games.Get().client(slot.client)
-				return packageStatus(info)
+				return v.packageStatus(slot.client)
 			}).Style(s.TextColor(t.TextMuted), s.FontSize(13), s.SingleLine(true), s.Ellipsis("…"))
 		})
 		ui.Show(active, func() { symbol(iconCheck, 20, t.Accent) }, func() {
