@@ -102,6 +102,13 @@
       "five_star": false
     },
     {
+      "id": 121,
+      "kind": "traveler",
+      "name": "カエデ",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
       "id": 123,
       "kind": "traveler",
       "name": "アンズ",
@@ -294,6 +301,13 @@
       "id": 162,
       "kind": "traveler",
       "name": "セイナ（原点）",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 166,
+      "kind": "traveler",
+      "name": "ナズナ（聖夜）",
       "rarity": 5,
       "five_star": true
     },
@@ -767,6 +781,13 @@
       "five_star": true
     },
     {
+      "id": 214025,
+      "kind": "disc",
+      "name": "スリップストリーム",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
       "id": 214026,
       "kind": "disc",
       "name": "古池の水音",
@@ -819,6 +840,20 @@
       "id": 214033,
       "kind": "disc",
       "name": "メメント×モリ",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214034,
+      "kind": "disc",
+      "name": "熱狂的ステージ",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214035,
+      "kind": "disc",
+      "name": "海釣りの醍醐味",
       "rarity": 5,
       "five_star": true
     },
@@ -1012,6 +1047,27 @@
       "five_star": true
     },
     {
+      "id": 214063,
+      "kind": "disc",
+      "name": "陽炎の向こう側",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214064,
+      "kind": "disc",
+      "name": "降臨せし漆黒",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214065,
+      "kind": "disc",
+      "name": "想いをつなぐ",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
       "id": 214066,
       "kind": "disc",
       "name": "未来導く明星",
@@ -1036,6 +1092,34 @@
       "id": 214069,
       "kind": "disc",
       "name": "隊長のつとめ",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214070,
+      "kind": "disc",
+      "name": "幸せの秘密",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214071,
+      "kind": "disc",
+      "name": "おかえりなさい",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214072,
+      "kind": "disc",
+      "name": "小さな星明かり",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214073,
+      "kind": "disc",
+      "name": "カーテンコール",
       "rarity": 5,
       "five_star": true
     }

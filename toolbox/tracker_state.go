@@ -26,6 +26,7 @@ type trackerSession struct {
 }
 
 type trackerController struct {
+	campLabel                            string
 	p                                    *panel
 	output, source                       string
 	portraits                            *portraitCache
@@ -89,7 +90,11 @@ func (s *trackerController) stopBeforeClose() bool {
 			mygo.RunOnMain(func() {
 				s.session = nil
 				if !s.p.window.IsDestroyed() {
-					s.p.window.Close()
+					if s.p.restarting {
+						s.p.relaunchUpdated()
+					} else {
+						s.p.window.Close()
+					}
 				}
 			})
 		}()
@@ -120,7 +125,7 @@ func (s *trackerController) start() {
 		if ctx.Err() != nil {
 			return
 		}
-		options := tracker.Options{OutputDir: s.output}
+		options := tracker.Options{OutputDir: s.output, Offline: s.campLabel != ""}
 		client, err := tracker.Start(ctx, options, func(e tracker.Event) { s.event(session, e) })
 		if client != nil {
 			defer client.Close(context.Background())

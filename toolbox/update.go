@@ -17,13 +17,14 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/stellasora-cafe/noyabox/internal/updatefeed"
 )
 
 const toolboxModule = "github.com/stellasora-cafe/noyabox"
-const toolboxUpdateMirrorURL = "https://assets-nova-cn.stellasora.cafe/toolbox/latest.json"
-
-// The published releases and mirror still use the original repository slug.
-const releaseRepo = "stellasora-cafe/ss-cafe-tool"
+const toolboxMirrorOrigin = updatefeed.Origin
+const toolboxUpdateMirrorURL = toolboxMirrorOrigin + "/toolbox/latest.json"
+const releaseRepo = "stellasora-cafe/NoyaBox"
 const toolboxGitHubReleaseURL = "https://api.github.com/repos/" + releaseRepo + "/releases/latest"
 
 // Release builds can set this with -ldflags "-X github.com/stellasora-cafe/noyabox/toolbox.buildVersion=v1.2.3".
@@ -50,10 +51,27 @@ func checkToolboxUpdate(ctx context.Context, local string, client *http.Client, 
 			continue
 		}
 		requestCtx, cancel := context.WithTimeout(ctx, source.timeout)
-		tag, ok := fetchToolboxTag(requestCtx, client, source.url)
+		release, ok := fetchToolboxRelease(requestCtx, client, source.url)
 		cancel()
-		if ok && (stableTag.MatchString(tag) || source.url == githubURL) {
-			return toolboxReleaseStatus(local, tag)
+		if !ok {
+			continue
+		}
+		if source.url == toolboxUpdateMirrorURL {
+			// The root tag belongs to the original 星塔工具箱 v2.x line.
+			if release.NoyaBox == nil || release.NoyaBox.Verify(updatefeed.PublicKey()) != nil {
+				continue
+			}
+			release = manualRelease(*release.NoyaBox)
+		}
+		if source.url == toolboxGitHubReleaseURL && !release.hasNoyaBoxAsset() {
+			continue
+		}
+		if stableTag.MatchString(release.Tag) || source.url == githubURL {
+			message, link := toolboxReleaseStatus(local, release.Tag)
+			if link != "" && source.url == toolboxUpdateMirrorURL {
+				link = release.mirrorDownload(installedToolbox)
+			}
+			return message, link
 		}
 	}
 	return "工具箱：无法获取发布信息。", ""
@@ -96,28 +114,70 @@ func toolboxUpdateHTTPClient(base *http.Client) *http.Client {
 	return &copied
 }
 
-func fetchToolboxTag(ctx context.Context, client *http.Client, address string) (string, bool) {
+type toolboxRelease struct {
+	Tag          string              `json:"tag_name"`
+	DownloadURL  string              `json:"download_url"`
+	InstallerURL json.RawMessage     `json:"installer_url"`
+	NoyaBox      *updatefeed.Release `json:"noyabox"`
+	Assets       []struct {
+		Name string `json:"name"`
+	} `json:"assets"`
+}
+
+func (r toolboxRelease) hasNoyaBoxAsset() bool {
+	for _, asset := range r.Assets {
+		if asset.Name == "NoyaBox-"+r.Tag+".exe" {
+			return true
+		}
+	}
+	return false
+}
+
+func manualRelease(r updatefeed.Release) toolboxRelease {
+	installer, _ := json.Marshal(r.InstallerURL)
+	return toolboxRelease{Tag: r.Tag, DownloadURL: r.DownloadURL, InstallerURL: installer}
+}
+
+func (r toolboxRelease) mirrorDownload(installed func() bool) string {
+	// Only accept an exact, same-version package on the public mirror.
+	const packages = toolboxMirrorOrigin + "/packages/"
+	suffix := "-" + r.Tag + ".exe"
+	// A malformed optional installer field must not break portable updates.
+	var installer string
+	if len(r.InstallerURL) != 0 && json.Unmarshal(r.InstallerURL, &installer) == nil &&
+		installer == packages+"NoyaBox-Setup"+suffix && installed() {
+		return installer
+	}
+	if r.DownloadURL == packages+"NoyaBox"+suffix || r.DownloadURL == packages+"noyabox"+suffix {
+		return r.DownloadURL
+	}
+	// Tag-only manifests and clients through v2.3.1 use the original filename.
+	return packages + "ss-cafe-tool" + suffix
+}
+
+func fetchToolboxRelease(ctx context.Context, client *http.Client, address string) (toolboxRelease, bool) {
+	var release toolboxRelease
 	u, err := url.Parse(address)
 	if err != nil || !allowedToolboxUpdateURL(u) {
-		return "", false
+		return release, false
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
-		return "", false
+		return release, false
 	}
 	res, err := toolboxUpdateHTTPClient(client).Do(req)
 	if err != nil {
-		return "", false
+		return release, false
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return "", false
+		return release, false
 	}
-	var release struct {
-		Tag string `json:"tag_name"`
+	body, err := io.ReadAll(io.LimitReader(res.Body, (1<<20)+1))
+	if err != nil || len(body) > 1<<20 || json.Unmarshal(body, &release) != nil {
+		return toolboxRelease{}, false
 	}
-	err = json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&release)
-	return release.Tag, err == nil
+	return release, true
 }
 
 func toolboxReleaseStatus(local, tag string) (string, string) {

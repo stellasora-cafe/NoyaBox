@@ -143,7 +143,7 @@ func buildBannerStatsWithSharedPity(card Category, groups []historyGroup, cat ca
 	limited := card.Key == categoryTravelerLimited || card.Key == categoryDiscLimited
 	byGID := make(map[int]*Pool)
 	var rows []indexedRecord
-	var lastFive, lastReset int
+	var lastFive, lastReset, fallbackReset int
 	for groupIndex, group := range groups {
 		info, known := cat.PoolInfo(group.Gid)
 		pool := byGID[group.Gid]
@@ -175,11 +175,17 @@ func buildBannerStatsWithSharedPity(card Category, groups []historyGroup, cat ca
 				up := limited && known && sameItemName(row.Name, info.UP)
 				if !limited || !known || up {
 					lastReset = card.Pulls
+				} else if info.SecondaryUP == "" {
+					// Keep the historical last-five estimate for single-UP pools.
+					// Dual-rate pools explicitly carry pity until the primary UP.
+					fallbackReset = card.Pulls
 				}
 				if limited && known && info.UP != "" {
 					row.Result = "歪"
 					if up {
 						row.Result = "UP"
+					} else if info.SecondaryUP != "" && sameItemName(row.Name, info.SecondaryUP) {
+						row.Result = "副UP"
 					}
 				}
 				pool.Entries = append(pool.Entries, PoolEntry{ItemID: id, Name: row.Name, Kind: row.Kind,
@@ -188,10 +194,7 @@ func buildBannerStatsWithSharedPity(card Category, groups []historyGroup, cat ca
 			rows = append(rows, indexedRecord{row, index})
 		}
 	}
-	if lastReset == 0 {
-		lastReset = lastFive
-	}
-	card.Pity = card.Pulls - lastReset
+	card.Pity = card.Pulls - cmp.Or(lastReset, fallbackReset)
 	card.Average = pullsAverage(card.Pulls, card.Five)
 	pools := make([]Pool, 0, len(byGID))
 	for _, pool := range byGID {

@@ -76,14 +76,15 @@ func pill(text string, color style.Color) ui.Element {
 	})
 }
 
-// resultColor gives a pull's outcome its color: UP, lost 50/50 (歪) or the
-// guaranteed reward (井).
+// resultColor distinguishes the two featured rates, off-banner pulls and rewards.
 func resultColor(result string) style.Color {
 	c := ui.Current()
 	pal := paletteOf(ui.Untrack(c.Theme))
 	switch result {
 	case "UP":
 		return pal.up
+	case "副UP":
+		return pal.gold
 	case "歪":
 		return pal.off
 	case "井":
@@ -96,7 +97,10 @@ func resultPill(result string) {
 	if result == "" || result == "—" {
 		return
 	}
-	pill(result, resultColor(result))
+	badge := pill(result, resultColor(result))
+	if result == "副UP" {
+		badge.Tooltip("概率提升，保底次数继续累计")
+	}
 }
 
 // pityColor shifts from cyan to amber near soft pity and to coral by the limit.
@@ -148,6 +152,10 @@ func accountLabel(a tracker.Account) string {
 
 func (p *panel) toolsView() {
 	s, v := p.tracker, p.signals
+	if s != nil && s.campLabel != "" {
+		p.campArchiveView(s)
+		return
+	}
 	var items []sectionItem
 	if p.region.supportsPatch() {
 		items = append(items, sectionItem{key: "patch-nav", title: patchMetaFor(p.region).pageTitle, icon: iconPatch, body: p.locView})
@@ -157,6 +165,9 @@ func (p *panel) toolsView() {
 	for i, title := range trackerTabs {
 		items = append(items, sectionItem{key: "nav-" + title, title: title, icon: icons[i], body: p.trackerView,
 			disabled: func() bool { return !v.nav.Get().ready }})
+		if i == 0 || i == 1 {
+			items[len(items)-1].actions = p.trackerGuideAction
+		}
 	}
 	p.showSection(section{
 		title: "游戏工具",
@@ -254,7 +265,9 @@ func (p *panel) trackerView() {
 		})
 		return
 	}
-	ui.Dynamic(func() { v.engine.Get(); s.commandBar() })
+	if s.campLabel == "" {
+		ui.Dynamic(func() { v.engine.Get(); s.commandBar() })
+	}
 	ui.Dynamic(func() {
 		v.task.Get()
 		pal := paletteOf(ui.Untrack(c.Theme))
@@ -266,31 +279,45 @@ func (p *panel) trackerView() {
 
 	})
 	ui.ScrollView().Key(trackerTabs[s.tab]).Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
-		ui.Column().Style(style.Width(style.Fill), style.Gap(14), style.Padding(2, 4, 16, 2)).Children(func() {
-			ui.Dynamic(func() {
-				v.engine.Get()
-				switch s.tab {
-				case 0:
-					v.home.Get()
-					s.overview()
-				case 1:
-					s.recordsView()
-				case 2:
-					s.rosterView()
-				case 3:
-					s.affinityView()
-				case 4:
-					v.calendar.Get()
-					s.calendarView()
-				case 5:
-					s.dataView()
-				case 6:
-					s.accountsView()
-				}
-			})
+		ui.Column().Style(style.Width(style.Fill), style.Padding(2, 4, 16, 2)).Children(func() {
+			if s.tab == 0 || s.tab == 1 {
+				p.foldSection("history-guide", func() bool {
+					key := p.trackerGuideTarget()
+					return key != "" && !v.hiddenGuides.Get()[key]
+				}, func() {
+					trackerCardBody(func() {
+						historyGuide(s.campLabel != "", "close-history-guide", func() { v.hideGuide(p.trackerGuideTarget(), true) })
+					})
+				}, style.Margin(0, 0, 14, 0)) // Fold the gap with the leading card.
+			}
+			ui.Column().Style(style.Width(style.Fill), style.Gap(14)).Children(s.trackerPage)
 		})
 	})
+}
 
+func (s *trackerController) trackerPage() {
+	v := s.p.signals
+	ui.Dynamic(func() {
+		v.engine.Get()
+		switch s.tab {
+		case 0:
+			v.home.Get()
+			s.overview()
+		case 1:
+			s.recordsView()
+		case 2:
+			s.rosterView()
+		case 3:
+			s.affinityView()
+		case 4:
+			v.calendar.Get()
+			s.calendarView()
+		case 5:
+			s.dataView()
+		case 6:
+			s.accountsView()
+		}
+	})
 }
 
 // commandBar groups the archive's account and server on the left and the game
@@ -344,7 +371,7 @@ func (s *trackerController) commandBar() {
 		})
 		actionButton("刷新进程").Disabled(s.busy).OnClick(s.refreshProcesses)
 		captureDisabled := s.busy || s.pid == 0
-		primaryButton("抓取记录").Style(style.MinWidth(100)).Disabled(captureDisabled).OnClick(s.capture)
+		primaryButton("抓取记录").Tooltip("先在游戏里打开「招募」→「保底详情」→「招募记录」，逐个切换卡池。").Style(style.MinWidth(100)).Disabled(captureDisabled).OnClick(s.capture)
 	})
 }
 

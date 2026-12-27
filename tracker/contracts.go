@@ -74,7 +74,16 @@ type uidSearchResult struct {
 	Candidates                []uidCandidate
 	Ambiguous, BudgetExceeded bool
 }
-type poolInfo struct{ Name, Start, End, UP, Type string }
+type poolInfo struct {
+	Name, Start, End, UP, Type string
+	SecondaryUP                string        `json:"secondary_up,omitempty"`
+	ChoiceReward               *choiceReward `json:"choice_reward,omitempty"`
+}
+
+type choiceReward struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
 
 type catalogLookup interface {
 	TravelerName(int) string

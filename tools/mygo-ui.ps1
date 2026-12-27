@@ -1,11 +1,13 @@
 #Requires -Version 7.0
 [CmdletBinding()]
-param([scriptblock]$Scenario, [switch]$Light, [switch]$Compact,
+param([scriptblock]$Scenario, [switch]$Light, [switch]$Compact, [switch]$TrayOnly,
+    [ValidateSet('Copy','Fresh')][string]$Migration,
     [ValidateSet('Empty','Single','Pair','All','PausedJP')][string]$Installed = 'Pair')
 $ErrorActionPreference = 'Stop'
 Push-Location (Split-Path $PSScriptRoot)
 $id = 'noyabox-' + [guid]::NewGuid().ToString('N').Substring(0,12)
 $run = Join-Path $PWD "build/$id"
+$profileDir = if ($Migration) { Join-Path $run 'AppData/noyabox' } else { $run }
 $socket = Join-Path ([IO.Path]::GetTempPath()) "$id.sock"
 $previousSocket = $env:MYGO_AUTOMATION
 $previousBackground = $env:MYGO_DEV_BACKGROUND
@@ -21,10 +23,10 @@ function Save-MyGoScreen([string]$Name) {
     if ($Name -in 'launcher','jp') {
         $wallpaper = if ($Name -eq 'jp' -or $Installed -eq 'PausedJP') { 'stella-background-jp' } else { 'stella-background' }
         $until = [datetime]::UtcNow.AddSeconds(12)
-        while (!(Test-Path -LiteralPath "$run/$wallpaper") -and !$app.HasExited -and [datetime]::UtcNow -lt $until) {
+        while (!(Test-Path -LiteralPath "$profileDir/$wallpaper") -and !$app.HasExited -and [datetime]::UtcNow -lt $until) {
             Start-Sleep -Milliseconds 100
         }
-        if (!(Test-Path -LiteralPath "$run/$wallpaper")) { Write-Warning "Wallpaper unavailable for $Name" }
+        if (!(Test-Path -LiteralPath "$profileDir/$wallpaper")) { Write-Warning "Wallpaper unavailable for $Name" }
         if (!$Compact) {
             try { Invoke-MyGoUI wait key=event --timeout 6s --settle | Out-Null }
             catch { Write-Warning "Online banner unavailable for $Name" }
@@ -60,8 +62,13 @@ try {
     Write-Host "UI artifacts $run"
     $env:CGO_ENABLED = '0'
     $exe = "$run/noyabox-dev-build.exe"
+    $tags = 'devbuild,mygo_automation'
+    if ($Migration) {
+        if ($TrayOnly -or $PSVersionTable.PSVersion -lt [version]'7.4') { throw 'Migration tests require PowerShell 7.4+ and a visible launcher' }
+        $tags = 'profile_test,mygo_automation'
+    }
     # MyGo keys its single-instance lock by app name and package identifier, independently of the data directory.
-    go build -tags 'devbuild,mygo_automation' -trimpath -ldflags="-s -w -H=windowsgui -linkmode=internal -X github.com/egoist/mygo.packageIdentifier=cafe.stellasora.noyabox.$id -X 'github.com/stellasora-cafe/noyabox/toolbox.isolatedInstallRoot=$run'" -o $exe ./cmd/noyabox
+    go build -tags $tags -trimpath -ldflags="-s -w -H=windowsgui -linkmode=internal -X github.com/egoist/mygo.packageIdentifier=cafe.stellasora.noyabox.$id -X 'github.com/stellasora-cafe/noyabox/toolbox.isolatedInstallRoot=$run'" -o $exe ./cmd/noyabox
     if ($LASTEXITCODE) { throw 'devbuild failed' }
     foreach ($entry in @{'stella-install-path'='StellaSora_CN'; 'stella-install-path-jp'='StellaSora_JP'}.GetEnumerator()) {
         $folder = New-Item -ItemType Directory -Path "$run/$($entry.Value)"
@@ -97,24 +104,74 @@ try {
     if ($Compact) {
         @{ launcher = @{ x=64; y=64; width=856; height=550 } } | ConvertTo-Json | Set-Content -LiteralPath "$run/window-state.json" -Encoding utf8NoBOM
     }
-    $env:MYGO_DEV_BACKGROUND = '1'
-    $env:MYGO_AUTOMATION = $socket
-    $app = Start-Process -FilePath $exe -WorkingDirectory $run -PassThru -WindowStyle Hidden -RedirectStandardError "$run/stderr.log"
-    $env:MYGO_AUTOMATION = $previousSocket
-    $env:MYGO_DEV_BACKGROUND = $previousBackground
-    $deadline = [datetime]::UtcNow.AddSeconds(25)
-    while (!(Test-Path -LiteralPath $socket)) {
-        if ($app.HasExited -or [datetime]::UtcNow -gt $deadline) {
-            Get-Content "$run/stderr.log"
-            throw 'MyGo automation socket unavailable'
-        }
-        Start-Sleep -Milliseconds 100
+    $launchOptions = @{}
+    if ($Migration) {
+        $fakeAppData = Split-Path $profileDir
+        $legacy = Join-Path $fakeAppData 'ss-cafe-tool'
+        $null = New-Item -ItemType Directory -Path "$legacy/tracker" -Force
+        Set-Content "$legacy/tracker/fixture.txt" -NoNewline -Value 'legacy'
+        Copy-Item -Path "$run/stella-*" -Destination $legacy
+        $launchOptions.Environment = @{ APPDATA = $fakeAppData }
     }
-    Invoke-MyGoUI open --socket $socket
-    $connected = $true
+    if ($TrayOnly) {
+        Set-Content "$run/noyabox-consent.txt" -NoNewline -Value '1.0'
+        $launchOptions.ArgumentList = @('--camp-tray')
+    }
+    $openWindow = {
+        param([string]$Log)
+        $env:MYGO_DEV_BACKGROUND = '1'
+        $env:MYGO_AUTOMATION = $socket
+        $app = Start-Process -FilePath $exe -WorkingDirectory $run -PassThru -WindowStyle Hidden -RedirectStandardError "$run/$Log" @launchOptions
+        $env:MYGO_AUTOMATION = $previousSocket
+        $env:MYGO_DEV_BACKGROUND = $previousBackground
+        $deadline = [datetime]::UtcNow.AddSeconds(25)
+        while (!(Test-Path -LiteralPath $socket)) {
+            if ($app.HasExited -or [datetime]::UtcNow -gt $deadline) {
+                Get-Content "$run/$Log"
+                throw 'MyGo automation socket unavailable'
+            }
+            Start-Sleep -Milliseconds 100
+        }
+        Invoke-MyGoUI open --socket $socket
+        $connected = $true
+    }
+    . $openWindow 'stderr.log'
+    if ($Migration) {
+        Invoke-MyGoUI wait key=migration-copy --settle --timeout 5s | Out-Null
+        Save-MyGoScreen migration
+        if (Test-Path -LiteralPath $profileDir) { throw 'New directory created before the choice' }
+        Invoke-MyGoButton "key=migration-$($Migration.ToLowerInvariant())"
+        Invoke-MyGoUI wait key=noyabox-terms --settle --timeout 5s | Out-Null
+        if ($Migration -eq 'Copy') {
+            if ((Test-Path $legacy) -or (Get-Content "$profileDir/tracker/fixture.txt" -Raw) -ne 'legacy') { throw 'Migration did not move the old profile' }
+        } elseif ((Test-Path "$profileDir/tracker/fixture.txt") -or (Get-Content "$legacy/tracker/fixture.txt" -Raw) -ne 'legacy') {
+            throw 'Fresh start did not preserve the separate old profile'
+        }
+    }
+    if ($TrayOnly) {
+        Invoke-MyGoUI trays | Set-Content "$run/trays.txt"
+        Invoke-MyGoUI tray --id noyabox '旅人营地' | Out-Null
+        Invoke-MyGoUI wait key=camp-login --settle --timeout 5s | Out-Null
+        Save-MyGoScreen tray-start
+        Invoke-MyGoButton key=dismiss
+    } else {
+        Invoke-MyGoUI wait key=noyabox-terms --settle --timeout 5s | Out-Null
+        Save-MyGoScreen welcome
+        Invoke-MyGoButton key=agreement-accept
+    }
     Invoke-MyGoUI wait key=settings --settle --timeout 2s | Out-Null
     Save-MyGoScreen launcher
     if ($Scenario) { & $Scenario }
+    elseif ($Migration) {
+        Invoke-MyGoUI tray --id noyabox '退出工具箱' | Out-Null
+        if (!$app.WaitForExit(5000)) { throw 'Profile test did not exit' }
+        Invoke-MyGoUI close
+        $connected = $false
+        $socket = Join-Path ([IO.Path]::GetTempPath()) "$id-reopen.sock"
+        . $openWindow 'reopen.log'
+        Invoke-MyGoUI wait key=settings --settle --timeout 5s | Out-Null
+        Invoke-MyGoUI snapshot -i | Set-Content "$run/profile-reopened.txt"
+    }
     elseif ($Installed -eq 'All') {
         Invoke-MyGoUI wait key=local-games --settle | Out-Null
         Invoke-MyGoButton key=local-games
@@ -187,6 +244,15 @@ try {
         Save-MyGoScreen installed
         Invoke-MyGoButton key=settings
         Save-MyGoScreen settings
+        Invoke-MyGoButton key=settings-camp
+        Invoke-MyGoUI wait key=camp-login --settle | Out-Null
+        Save-MyGoScreen camp
+        Invoke-MyGoButton key=camp-login
+        Invoke-MyGoUI wait key=trekker-camp-terms --settle | Out-Null
+        Save-MyGoScreen camp-agreement
+        Invoke-MyGoButton key=agreement-decline
+        Invoke-MyGoUI wait --gone key=agreement-decline --settle | Out-Null
+        if (Test-Path "$run/camp-consent.txt") { throw 'Decline saved Camp consent' }
         Invoke-MyGoButton key=settings-home
         Save-MyGoScreen preferences
         if ($Installed -eq 'Pair') {
@@ -237,10 +303,15 @@ try {
         Invoke-MyGoButton key=tools
         Invoke-MyGoUI wait --text '卡池保底' --settle | Out-Null
         Save-MyGoScreen tracker
+        Invoke-MyGoButton key=close-history-guide
+        Invoke-MyGoUI wait key=show-history-guide --settle | Out-Null
+        Save-MyGoScreen tracker-dismissed
         Test-MyGoPopup key=tracker-server servers '日服'
         Invoke-MyGoUI wheel 760 480 0 240 --settle | Out-Null
         Save-MyGoScreen tracker-scroll
         Invoke-MyGoButton 'key=nav-招募记录'
+        Invoke-MyGoButton key=show-history-guide
+        Invoke-MyGoUI wait key=close-history-guide --settle | Out-Null
         Save-MyGoScreen records
         Invoke-MyGoButton 'key=详细记录'
         Save-MyGoScreen records-detail
@@ -261,12 +332,18 @@ try {
         }
         Invoke-MyGoUI key Escape --settle | Out-Null
         Invoke-MyGoButton key=back
+        Invoke-MyGoUI tray-menu --id noyabox | Set-Content "$run/tray.txt"
+        Invoke-MyGoUI press key=close | Out-Null
+        Invoke-MyGoUI tray --id noyabox '旅人营地' | Out-Null
+        Invoke-MyGoUI wait key=camp-login --settle | Out-Null
+        Save-MyGoScreen tray-restore
     }
 } finally {
     $env:MYGO_AUTOMATION = $previousSocket
     $env:MYGO_DEV_BACKGROUND = $previousBackground
     $env:CGO_ENABLED = $previousCGO
     if ($connected) {
+        try { Invoke-MyGoUI tray --id noyabox '退出工具箱' | Out-Null } catch { Write-Warning $_ }
         try { Invoke-MyGoUI close } catch { Write-Warning $_ }
     }
     if ($app -and !$app.HasExited) {

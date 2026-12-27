@@ -107,11 +107,13 @@ func loadCatalog(root string, profile serverProfile) (*catalogView, error) {
 	}
 	return c, nil
 }
+func travelerPlaceholder(id int) string { return fmt.Sprintf("旅人 #%d", id) }
+
 func (c *catalogView) TravelerName(id int) string {
 	if i := c.items[id]; i.Kind == "traveler" {
 		return i.Name
 	}
-	return fmt.Sprintf("旅人 #%d", id)
+	return travelerPlaceholder(id)
 }
 func (c *catalogView) ItemName(id int) string {
 	if i, ok := c.items[id]; ok {
@@ -119,7 +121,7 @@ func (c *catalogView) ItemName(id int) string {
 	}
 	switch c.ItemKind(id) {
 	case "traveler":
-		return fmt.Sprintf("旅人 #%d", id)
+		return travelerPlaceholder(id)
 	case "disc":
 		return fmt.Sprintf("秘纹 #%d", id)
 	}

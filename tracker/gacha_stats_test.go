@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 type statsTestItem struct {
@@ -283,6 +284,43 @@ func TestGachaUnknownPoolAndPity(t *testing.T) {
 		if card.Five == 0 && (card.Average != nil || view.Summary.Average != nil) {
 			t.Error("zero five-stars must have a null average")
 		}
+	}
+}
+
+func TestGachaHolidayFeaturedAndChoice(t *testing.T) {
+	for _, server := range serverOrder {
+		t.Run(server, func(t *testing.T) {
+			cat, err := loadCatalog("", serverProfiles[server])
+			storageOK(t, err)
+			when := time.Date(2026, 12, 22, 13, 0, 0, 0, sparkLocation).Unix()
+			for _, tc := range []struct {
+				gid, primary, secondary, other, card int
+			}{{10166, 166, 158, 110, 0}, {20166, 214072, 214048, 214001, 1}} {
+				h := historyGroup{Gid: tc.gid, Time: when, Ids: []int{tc.secondary}}
+				view := buildRecordsView(viewInput{Groups: []historyGroup{h}}, cat)
+				if view.Rows[0].Result != "副UP" || view.Summary.Categories[tc.card].Pity != 1 {
+					t.Fatalf("secondary reset pity in %d: %+v", tc.gid, view)
+				}
+				h.Ids = []int{tc.primary, tc.other, tc.secondary}
+				view = buildRecordsView(viewInput{Groups: []historyGroup{h}}, cat)
+				if view.Rows[0].Result != "副UP" || view.Rows[1].Result != "歪" || view.Rows[2].Result != "UP" ||
+					view.Summary.Categories[tc.card].Pity != 2 || view.Summary.Five != 3 {
+					t.Fatalf("unexpected results for %d: %+v", tc.gid, view)
+				}
+			}
+			view := buildRecordsView(viewInput{Groups: []historyGroup{
+				{Gid: 10121, Time: when - 86400, Ids: []int{121, 103}},
+				{Gid: 10166, Time: when, Ids: append(slices.Repeat([]int{103}, 119), 158)},
+			}}, cat)
+			pool := view.Pools[0]
+			if !pool.Well || len(pool.Entries) != 2 || view.Summary.Five != 2 || view.Summary.Categories[0].Pity != 121 {
+				t.Fatalf("incorrect cross-banner pity or reward: %+v", pool)
+			}
+			reward := pool.Entries[0]
+			if !reward.Reward || reward.ItemID != 86023 || reward.Kind != "reward" || reward.Name == "" || reward.Result != "井" {
+				t.Fatalf("expected a selection box, got %+v", reward)
+			}
+		})
 	}
 }
 

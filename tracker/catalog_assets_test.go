@@ -22,8 +22,19 @@ func TestCatalogEmbeddedServers(t *testing.T) {
 		t.Run(key, func(t *testing.T) {
 			c, err := loadCatalog(t.TempDir(), serverProfiles[key])
 			storageOK(t, err)
-			if len(c.items) != 148 || len(c.banners) != 74 {
+			if len(c.items) != 160 || len(c.banners) != 84 {
 				t.Fatalf("items %d banners %d", len(c.items), len(c.banners))
+			}
+			for kind, id := range c.portraits {
+				if _, _, err := ReadPortrait("", kind, id); err != nil {
+					t.Errorf("missing %s portrait for %d: %v", kind, id, err)
+				}
+			}
+			for gid, id := range map[int]int{10121: 121, 10166: 166, 20121: 214070, 20166: 214072} {
+				banner, ok := c.PoolInfo(gid)
+				if !ok || !c.IsFiveStar(id) || banner.UP != c.ItemName(id) || banner.Start == "" || banner.End <= banner.Start {
+					t.Errorf("invalid featured item %d for banner %d: %+v", id, gid, banner)
+				}
 			}
 			if !c.IsActivityPool(1001) || c.IsActivityPool(1) || c.IsActivityPool(2) || c.IsActivityPool(5) {
 				t.Fatal("special-pool classification")
@@ -61,7 +72,7 @@ func TestCatalogEmbeddedServers(t *testing.T) {
 	}
 }
 func TestCatalogEmbeddedPortraits(t *testing.T) {
-	for kind, n := range map[string]int{"traveler": 42, "disc": 63, "emblem": 9} {
+	for kind, n := range map[string]int{"traveler": 44, "disc": 73, "emblem": 9, "reward": 1} {
 		entries, err := portraitAssets.ReadDir("assets/" + kind + "s")
 		storageOK(t, err)
 		if len(entries) != n {
@@ -229,8 +240,8 @@ func TestSyncIncrementalPortraitsWithCustomClient(t *testing.T) {
 				{"id":214995,"name":"无图片","kind":"disc","rarity":5}
 			]}`), nil
 		case "/tracker/cn/banners.json":
-			return calendarTestJSON(`{"banners":[{"gid":10999,"name":"新卡池","type":"限定"}]}`), nil
-		case "/tracker/assets/travelers/199.png", "/tracker/assets/discs/214999.png":
+			return calendarTestJSON(`{"banners":[{"gid":10999,"name":"新卡池","type":"限定","choice_reward":{"id":86099,"name":"自选包"}}]}`), nil
+		case "/tracker/assets/travelers/199.png", "/tracker/assets/discs/214999.png", "/tracker/assets/rewards/86099.png":
 			return calendarTestResponse(200, bytes.NewReader(image)), nil
 		case "/tracker/assets/discs/214998.png":
 			return calendarTestResponse(200, strings.NewReader("<html>no image")), nil
@@ -253,14 +264,14 @@ func TestSyncIncrementalPortraitsWithCustomClient(t *testing.T) {
 	for i := range 2 {
 		result, err := engine.ResourcesSync(t.Context(), false)
 		storageOK(t, err)
-		if result.Downloaded != []int{2, 0}[i] || result.Failed != 4 || result.Registered != []int{7, 0}[i] {
+		if result.Downloaded != []int{3, 0}[i] || result.Failed != 4 || result.Registered != []int{7, 0}[i] {
 			t.Fatal(result)
 		}
 	}
 	for _, item := range []struct {
 		kind string
 		id   int
-	}{{"traveler", 199}, {"disc", 214999}} {
+	}{{"traveler", 199}, {"disc", 214999}, {"reward", 86099}} {
 		key, data, err := ReadPortrait(root, item.kind, item.id)
 		storageOK(t, err)
 		name := "assets/" + portraitFolder(item.kind) + "/" + strconv.Itoa(item.id) + ".png"

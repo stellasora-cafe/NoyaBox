@@ -104,7 +104,10 @@ func (e *engine) call(ctx context.Context, method string, data json.RawMessage) 
 	case "app.state", "records.query", "home.summary":
 		return e.readView(ctx, method, data)
 	case "affinity.load":
-		return transactionResult(ctx, e.store, (*storageTx).loadAffinity)
+		return transactionResult(ctx, e.store, func(tx *storageTx) (AffinityData, error) {
+			_, _, cat := e.server()
+			return tx.loadAffinity(cat)
+		})
 	case "roster.load":
 		return transactionResult(ctx, e.store, func(tx *storageTx) (RosterData, error) {
 			_, _, cat := e.server()

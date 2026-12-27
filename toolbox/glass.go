@@ -107,6 +107,10 @@ var (
 )
 
 func symbol(icon *ui.SVG, size float32, color s.Color) ui.Element {
+	if icon == iconCamp {
+		// ui.Icon tints every shape, including the tent and both stars.
+		return ui.Image(icon).Element.Style(s.Width(size), s.Height(size), s.NoShrink(true), s.Radius(size/4))
+	}
 	return ui.Icon(icon).Style(s.Width(size), s.Height(size), s.NoShrink(true), s.TextColor(color))
 }
 

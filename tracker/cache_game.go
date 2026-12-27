@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -76,7 +75,20 @@ func (tx *storageTx) saveAffinity(uid string, rows []AffinityEntry) (AffinityDat
 		Entries []AffinityEntry `json:"entries"`
 	}{header, entries})
 }
-func readAffinityCache(path string) (AffinityData, error) {
+
+// Older clients saved the fallback label when a traveler was not yet in
+// the catalog. Resolve only missing names, leaving the saved snapshot intact.
+func cachedTravelerName(cat catalogLookup, id int, name string) string {
+	if strings.TrimSpace(name) != "" && name != travelerPlaceholder(id) {
+		return name
+	}
+	if cat != nil {
+		return cat.TravelerName(id)
+	}
+	return travelerPlaceholder(id)
+}
+
+func readAffinityCache(path string, cat catalogLookup) (AffinityData, error) {
 	b, err := loadCacheBytes(path)
 	if err != nil {
 		return AffinityData{}, err
@@ -97,7 +109,7 @@ func readAffinityCache(path string) (AffinityData, error) {
 		var fields map[string]any
 		d := json.NewDecoder(bytes.NewReader(raw))
 		d.UseNumber()
-		if d.Decode(&fields) != nil || fields["id"] == nil || fields["name"] == nil || fields["level"] == nil || fields["exp"] == nil {
+		if d.Decode(&fields) != nil || fields["id"] == nil || fields["level"] == nil || fields["exp"] == nil {
 			continue
 		}
 		delete(fields, "ratio")
@@ -111,15 +123,16 @@ func readAffinityCache(path string) (AffinityData, error) {
 		if json.Unmarshal(b, &row) != nil {
 			continue
 		}
+		row.Name = cachedTravelerName(cat, row.ID, row.Name)
 		updateAffinityRatio(&row)
 		p.Entries = append(p.Entries, row)
 	}
 	return p, nil
 }
-func (tx *storageTx) loadAffinity() (AffinityData, error) {
+func (tx *storageTx) loadAffinity(cat catalogLookup) (AffinityData, error) {
 	a, _ := tx.account("")
 	if a.UID != "" {
-		if p, err := readAffinityCache(gameCachePath(tx.root, a.UID, "affinity")); err == nil && p.UID == a.UID {
+		if p, err := readAffinityCache(gameCachePath(tx.root, a.UID, "affinity"), cat); err == nil && p.UID == a.UID {
 			return p, nil
 		}
 	}
@@ -128,7 +141,7 @@ func (tx *storageTx) loadAffinity() (AffinityData, error) {
 		return AffinityData{}, err
 	}
 	for _, path := range paths {
-		if p, err := readAffinityCache(path); err == nil {
+		if p, err := readAffinityCache(path, cat); err == nil {
 			return p, nil
 		}
 	}
@@ -296,13 +309,7 @@ func loadRosterCache(path string, cat catalogLookup) (RosterData, error) {
 		if slices.ContainsFunc(row.Emblems, func(e Emblem) bool { return e.Slot < 1 || e.Slot > 3 }) {
 			continue
 		}
-		if row.Name == "" {
-			if cat != nil {
-				row.Name = cat.TravelerName(row.ID)
-			} else {
-				row.Name = fmt.Sprintf("旅人 #%d", row.ID)
-			}
-		}
+		row.Name = cachedTravelerName(cat, row.ID, row.Name)
 		p.Characters = append(p.Characters, row)
 	}
 	return p, nil
@@ -333,7 +340,7 @@ func cachedGameSummary(root, uid, kind string, cat catalogLookup) CacheSummary {
 		}
 	case "affinity":
 		var p AffinityData
-		p, err = readAffinityCache(path)
+		p, err = readAffinityCache(path, cat)
 		owner = p.UID
 		out.UpdatedAt = p.UpdatedAt
 		for _, row := range p.Entries {

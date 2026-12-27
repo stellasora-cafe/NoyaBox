@@ -31,15 +31,28 @@ func validPortraitPNG(data []byte) bool {
 	return err == nil
 }
 
-func (s *store) syncMissingPortraits(ctx context.Context, client *http.Client, base *url.URL, catalog *catalogView, result *ResourcesSyncResult) {
-	for _, item := range catalog.items {
-		if ctx.Err() != nil {
-			return
-		}
+func (c *catalogView) portraits(yield func(kind string, id int) bool) {
+	for _, item := range c.items {
 		if item.Kind == "disc" && item.Rarity < 5 {
 			continue
 		}
-		key, existing, err := ReadPortrait(s.root, item.Kind, item.ID)
+		if !yield(item.Kind, item.ID) {
+			return
+		}
+	}
+	for _, banner := range c.banners {
+		if reward := banner.ChoiceReward; reward != nil && !yield("reward", reward.ID) {
+			return
+		}
+	}
+}
+
+func (s *store) syncMissingPortraits(ctx context.Context, client *http.Client, base *url.URL, catalog *catalogView, result *ResourcesSyncResult) {
+	for kind, id := range catalog.portraits {
+		if ctx.Err() != nil {
+			return
+		}
+		key, existing, err := ReadPortrait(s.root, kind, id)
 		if err == nil {
 			if !strings.HasPrefix(key, "assets/") && !validPortraitPNG(existing) {
 				// Allow repairing a corrupted cached portrait on disk.
@@ -50,7 +63,7 @@ func (s *store) syncMissingPortraits(ctx context.Context, client *http.Client, b
 			result.Failed++
 			continue
 		}
-		name := path.Join("assets", portraitFolder(item.Kind), strconv.Itoa(item.ID)+".png")
+		name := path.Join("assets", portraitFolder(kind), strconv.Itoa(id)+".png")
 		data, err := fetchCatalogFile(ctx, client, base.JoinPath(name).String(), 2<<20)
 		if err != nil || !validPortraitPNG(data) {
 			result.Failed++
@@ -96,6 +109,8 @@ func portraitFolder(kind string) string {
 		return "discs"
 	case "emblem", "纹章", "紋章":
 		return "emblems"
+	case "reward":
+		return "rewards"
 	}
 	return ""
 }

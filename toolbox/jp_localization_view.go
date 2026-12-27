@@ -24,15 +24,21 @@ type locModuleSize struct {
 }
 
 type locSnapshot struct {
-	region              launcherRegion
-	dir                 string
-	local               jploc.InstallStatus
-	latest              jploc.Latest
-	cached              jploc.CachedReleaseSummary
-	hasCached           bool
-	probe               jploc.ProbeResult
-	sizes               map[string]locModuleSize
-	localErr, remoteErr error
+	adaptive, adaptiveBeside, adaptiveOnline bool
+	base                                     jploc.AdaptiveInfo
+	baseChanged                              bool
+	baseErr                                  error
+	hotfix                                   int
+	hotfixErr                                error
+	region                                   launcherRegion
+	dir                                      string
+	local                                    jploc.InstallStatus
+	latest                                   jploc.Latest
+	cached                                   jploc.CachedReleaseSummary
+	hasCached                                bool
+	probe                                    jploc.ProbeResult
+	sizes                                    map[string]locModuleSize
+	localErr, remoteErr                      error
 }
 
 func (p *panel) patchSettingsSlot(region launcherRegion) *locSettings {
@@ -109,10 +115,27 @@ func (p *panel) refreshLoc() {
 		}
 		if dir != "" {
 			tasks.Go(func() { snapshot.local, snapshot.localErr = m.InspectCatalog(ctx, dir) })
-			tasks.Go(func() { snapshot.probe = m.ProbeClient.Probe(ctx, dir) })
+			tasks.Go(func() { snapshot.probe = m.ProbeClient.ProbePatch(ctx, dir) })
 		}
 		tasks.Wait()
-		if len(snapshot.sizes) == 0 && snapshot.hasCached && len(snapshot.cached.ModuleSizes) > 0 {
+		if dir != "" && snapshot.localErr == nil && ctx.Err() == nil {
+			snapshot.resolveAdaptive(ctx, m)
+		}
+		targetGame := snapshot.base.Game
+		if targetGame == "" {
+			targetGame = snapshot.local.Local.GameVersion
+		}
+		// Legacy latest.json does not describe the signed pair. Only show
+		// per-module totals for the selected build and matching resource set.
+		signed := snapshot.base.Game != ""
+		if signed || targetGame != "" && snapshot.latest.GameVersion != targetGame {
+			snapshot.sizes = nil
+		}
+		matchingCache := targetGame == "" || snapshot.cached.GameVersion == targetGame
+		if signed {
+			matchingCache = matchingCache && !snapshot.baseChanged && snapshot.cached.ReleaseID == snapshot.local.State.ReleaseID && snapshot.cached.ResVer == snapshot.local.Local.ResVer
+		}
+		if len(snapshot.sizes) == 0 && matchingCache && snapshot.hasCached && len(snapshot.cached.ModuleSizes) > 0 {
 			snapshot.sizes = make(map[string]locModuleSize, len(snapshot.cached.ModuleSizes))
 			for id, ms := range snapshot.cached.ModuleSizes {
 				snapshot.sizes[id] = locModuleSize{Count: ms.Count, Bytes: ms.Bytes}
@@ -130,6 +153,26 @@ func (p *panel) refreshLoc() {
 			p.publish()
 		})
 	}()
+}
+
+func (s *locSnapshot) resolveAdaptive(ctx context.Context, m *jploc.Manager) {
+	selected, err := m.SelectAdaptive(ctx, s.local.Local, s.probe)
+	s.baseErr = err
+	if err != nil || selected == nil {
+		return
+	}
+	s.base = selected.AdaptiveInfo()
+	s.baseChanged = s.local.HasPatchedFiles && !selected.AdaptiveInstalled(s.local)
+	s.adaptive = selected.AdaptiveCached()
+	s.adaptiveBeside = !s.adaptive && selected.AdaptiveBesideTool() != ""
+	var tasks sync.WaitGroup
+	if s.region == regionJP {
+		tasks.Go(func() { s.hotfix, s.hotfixErr = selected.HotfixRevision(ctx) })
+	}
+	if !s.adaptive && !s.adaptiveBeside {
+		tasks.Go(func() { s.adaptiveOnline = selected.AdaptiveOnline(ctx) })
+	}
+	tasks.Wait()
 }
 
 func patchStatusBadge(region launcherRegion, s jploc.InstallStatus, latestResVer string, pal trackerPalette, muted style.Color) (string, style.Color) {
@@ -254,7 +297,7 @@ func moduleSubtitle(region launcherRegion, id string) string {
 	case "fonts_builtin":
 		return "MiSans 正文字体与启动/账号提示文案（完整保留战斗伤害数字原版字体）"
 	case "ui_art":
-		return "含字活动横幅、卡池页签、UI 美术贴图与 96 张过场加载漫画"
+		return "含字活动横幅、卡池页签、UI 美术贴图与过场加载漫画"
 	default:
 		return ""
 	}
@@ -307,12 +350,30 @@ func (p *panel) locContent(importOpen, maintenanceOpen *ui.Signal[bool]) {
 
 	s := p.locStatus
 	known := s.region == region && s.dir != "" && s.dir == p.directory
+	if !known {
+		// Switching games can leave the previous region's release visible
+		// until the asynchronous probe completes.
+		s = locSnapshot{}
+	}
+	checking := !known && p.locLoading && p.directory != ""
 	backupRoot := launcherPatchBackupDir(p.dataDirectory, region)
 	hasPatched := known && s.localErr == nil && (s.local.HasPatchedFiles || len(s.local.State.Files) > 0)
 	hasUpdate := known && s.probe.Status == jploc.ProbeUpdate
 	hasMaintenance := known && s.probe.Status == jploc.ProbeMaintenance
-	cloudReadyForUpdate := hasUpdate && s.latest.ResVer != "" && s.latest.ResVer == s.probe.Remote.ResVer
-	cloudUnavailable := s.remoteErr != nil && s.latest.ReleaseID == ""
+	adaptiveScope := known && s.base.Game != ""
+	adaptiveAvailable := adaptiveScope && (s.adaptive || s.adaptiveBeside || s.adaptiveOnline)
+	cloudReadyForUpdate := hasUpdate && (adaptiveAvailable && s.base.Baseline == s.probe.Remote.ResVer && s.base.Game == s.probe.Remote.GameVersion && s.base.Client == s.probe.Remote.ClientVersion ||
+		!adaptiveScope && s.baseErr == nil && s.latest.ResVer != "" && s.latest.ResVer == s.probe.Remote.ResVer)
+	adaptiveReady := adaptiveAvailable && s.base.Matches(s.local.Local)
+	maintenancePreload := hasMaintenance && (s.local.Local.ResVer == s.base.Baseline ||
+		s.probe.Remote.ResVer == "" || s.local.Local.ResVer != s.probe.Remote.ResVer)
+	preloadOnly := adaptiveAvailable && (!adaptiveReady || hasUpdate || maintenancePreload)
+	waitForBase := known && !adaptiveScope && s.baseErr == nil && s.local.Local.GameVersion != "" && s.remoteErr == nil && !staticPatchMatches(s.local.Local, s.latest, s.probe)
+	cloudUnavailable := waitForBase || s.baseErr != nil || (adaptiveScope && !adaptiveAvailable) || (!adaptiveScope && s.remoteErr != nil && s.latest.ReleaseID == "")
+	baseLabel := s.base.Game
+	if s.base.Revision > 1 {
+		baseLabel += fmt.Sprintf(" 第 %d 版", s.base.Revision)
+	}
 	selectionDirty := known && s.localErr == nil && hasPatched && !selectionMatchesInstalled(region, settings.JPLocEnabledModules, s.local)
 
 	compactCard := func(body func()) {
@@ -328,6 +389,9 @@ func (p *panel) locContent(importOpen, maintenanceOpen *ui.Signal[bool]) {
 				ui.Spacer()
 				if known && s.localErr == nil {
 					label, color := patchStatusBadge(region, s.local, s.latest.ResVer, pal, style.Palette.TextMuted)
+					if adaptiveReady && !hasPatched && !s.local.HasKnownManifests {
+						label = meta.originalName
+					}
 					pill(label, color)
 				} else if p.locLoading {
 					pill("正在检测", pal.accent)
@@ -356,18 +420,37 @@ func (p *panel) locContent(importOpen, maintenanceOpen *ui.Signal[bool]) {
 				versionLine = fmt.Sprintf("本地 %s（资源 %s）", displayVersion(s.local.Local.GameVersion), displayVersion(s.local.Local.ResVer))
 			} else if p.directory == "" {
 				versionLine = "请先选择" + meta.regionName + "游戏安装目录"
+			} else if checking {
+				versionLine = "正在核对游戏版本和可用补丁…"
 			} else {
 				versionLine = "点击「更多维护 → 刷新状态」核对本地版本"
 			}
 			switch {
+			case s.baseErr != nil:
+				versionLine += "  ·  基础包检查失败"
+			case adaptiveScope && s.adaptive:
+				versionLine += "  ·  " + baseLabel + " 自适应包已预载"
+			case adaptiveScope && s.adaptiveBeside:
+				versionLine += "  ·  已识别同目录 " + baseLabel + " 自适应包"
+			case adaptiveScope && s.adaptiveOnline:
+				versionLine += "  ·  " + baseLabel + " 自适应包可用"
+			case adaptiveScope:
+				versionLine += "  ·  " + baseLabel + " 基础包暂不可用"
+			case waitForBase:
+				versionLine += "  ·  新补丁发布后，请在「更多维护」中刷新状态"
 			case s.latest.ReleaseID != "":
 				versionLine += fmt.Sprintf("  ·  云端最新 %s（资源 %s）", displayVersion(s.latest.GameVersion), displayVersion(s.latest.ResVer))
 			case s.hasCached:
 				versionLine += fmt.Sprintf("  ·  本地已缓存 %s（资源 %s）", displayVersion(s.cached.GameVersion), displayVersion(s.cached.ResVer))
 			case cloudUnavailable:
 				versionLine += "  ·  云端暂未连接，可直接导入本地离线包"
-			case p.locLoading:
-				versionLine += "  ·  正在读取云端版本…"
+			}
+			if adaptiveReady && region == regionJP {
+				if s.hotfixErr != nil {
+					versionLine += "  ·  热更检查失败"
+				} else if s.hotfix > 0 {
+					versionLine += fmt.Sprintf("  ·  汉化 R%d", s.hotfix)
+				}
 			}
 			ui.Text(versionLine).Style(style.Width(style.Fill), style.FontSize(13))
 
@@ -402,6 +485,8 @@ func (p *panel) locContent(importOpen, maintenanceOpen *ui.Signal[bool]) {
 
 					ui.Text("本地状态读取失败："+s.localErr.Error()).Style(style.Width(style.Fill), style.FontSize(12), style.TextColor(pal.coral))
 				})
+			} else if known && s.baseErr != nil {
+				ui.Text(s.baseErr.Error()).Style(style.Width(style.Fill), style.FontSize(12), style.TextColor(pal.coral))
 			} else if hasUpdate && hasPatched {
 				hint := fmt.Sprintf("检测到%s已推送新热更新（资源 %s），建议先点击下方按钮一键还原原版，启动游戏更新完毕退出后再重新启用%s。", meta.regionName, displayVersion(s.probe.Remote.ResVer), meta.noun)
 				if cloudReadyForUpdate {
@@ -412,6 +497,8 @@ func (p *panel) locContent(importOpen, maintenanceOpen *ui.Signal[bool]) {
 
 					ui.Text(hint).Style(style.Width(style.Fill), style.FontSize(12), style.TextColor(pal.amber))
 				})
+			} else if s.baseChanged && adaptiveAvailable && hasPatched {
+				ui.Text("基础包已变更。请先还原原版，再安装新补丁。").Style(style.Width(style.Fill), style.FontSize(12), style.TextColor(pal.amber))
 			} else if selectionDirty {
 
 				ui.Column().Style(style.Width(style.Fill), style.Padding(9, 12, 9, 12), style.Radius(rowRadius)).Material(smoothFill(pal.accentSoft)).Children(func() {
@@ -442,10 +529,31 @@ func (p *panel) locContent(importOpen, maintenanceOpen *ui.Signal[bool]) {
 			primaryTooltip := ""
 
 			switch {
+			case checking:
+				primaryLabel, primaryDisabled = "正在检查补丁…", true
 			case hasUpdate && hasPatched && s.local.BackupComplete:
 				primaryLabel = locRestoreForUpdate
 				primaryAction = locRestoreForUpdate
 				primaryDisabled = disabled
+			case s.baseChanged && adaptiveAvailable && hasPatched && s.local.BackupComplete:
+				primaryLabel, primaryAction, primaryDisabled = "还原并准备更换基础包", locRestore, disabled
+			case preloadOnly && hasPatched && s.local.BackupComplete:
+				primaryLabel, primaryAction, primaryDisabled = locRestoreForUpdate, locRestoreForUpdate, disabled
+			case preloadOnly && !hasPatched:
+				primaryLabel, primaryAction, primaryDisabled = locPreload, locPreload, disabled || s.adaptive
+				if s.adaptive {
+					primaryLabel = "等待游戏更新"
+					primaryTooltip = "游戏内完成更新并退出后，请在更多维护中刷新状态"
+				}
+			case adaptiveReady:
+				primaryAction, primaryLabel = locAdaptive, locAdaptive
+				if hasPatched && s.hotfix > s.local.State.HotfixRevision() {
+					primaryLabel = fmt.Sprintf("更新汉化至 R%d", s.hotfix)
+				} else if selectionDirty {
+					primaryLabel = "同步所选模块"
+				} else if hasPatched {
+					primaryLabel = "校验自适应补丁"
+				}
 			case selectionDirty:
 				primaryLabel = "同步所选模块"
 				primaryAction = locInstall
@@ -453,20 +561,26 @@ func (p *panel) locContent(importOpen, maintenanceOpen *ui.Signal[bool]) {
 				primaryLabel = "更新 / 校验" + meta.noun
 				primaryAction = locInstall
 			}
-			if primaryAction == locInstall && cloudUnavailable {
+			if primaryAction == locInstall && waitForBase {
+				primaryLabel = "等待适配"
+			} else if primaryAction == locInstall && cloudUnavailable {
 				primaryTooltip = "当前暂未连接云端发布源，请点击右侧「导入离线包」使用本地 ZIP 或目录安装"
 			}
 
 			trackerRow(func() {
 				btn := primaryButton(primaryLabel).Disabled(primaryDisabled).OnClick(func() {
 					defer p.publish()
-					p.run(primaryAction)
+					if primaryAction == locRestore {
+						p.confirmWrite(locRestore)
+					} else {
+						p.run(primaryAction)
+					}
 				})
 				if primaryTooltip != "" {
 					btn.Tooltip(primaryTooltip)
 				}
 				p.menuButton(locImport, importOpen, style.Start, func(menu *actionMenu) {
-					menu.item(iconDownload, "从 ZIP 压缩包导入", false, func() { p.pickLoc(false, locImport) })
+					menu.item(iconDownload, "从 ZIP 导入（含自适应包）", false, func() { p.pickLoc(false, locImport) })
 					menu.item(iconFolder, "从已解压目录导入", false, func() { p.pickLoc(true, locImport) })
 				}).Key("import-package").Disabled(disabled || noModules)
 				restoreDisabled := disabled || (known && s.localErr == nil && !hasPatched)
@@ -478,7 +592,8 @@ func (p *panel) locContent(importOpen, maintenanceOpen *ui.Signal[bool]) {
 						refreshLabel = "检测中…"
 					}
 					menu.item(iconRefresh, refreshLabel, p.locLoading || busy, p.refreshLoc)
-					menu.item(iconPatch, locReapply, disabled || noModules || cloudUnavailable, func() { p.run(locReapply) })
+					menu.item(iconDownload, strings.TrimSpace(locPreload+" "+baseLabel), disabled || s.adaptive || !adaptiveAvailable, func() { p.run(locPreload) })
+					menu.item(iconPatch, locReapply, disabled || checking || preloadOnly || noModules || cloudUnavailable, func() { p.run(locReapply) })
 					menu.item(iconRestore, locExternal, disabled, func() { p.pickLoc(true, locExternal) })
 					menu.separator()
 					menu.item(iconFolder, "更改"+meta.regionName+"游戏目录", busy, p.choose)
@@ -523,7 +638,7 @@ func (p *panel) locContent(importOpen, maintenanceOpen *ui.Signal[bool]) {
 				installed := known && s.localErr == nil && s.local.Modules[mod.ID]
 				label := moduleTitle(region, mod)
 				sizeText := ""
-				if size, ok := s.sizes[mod.ID]; ok {
+				if size, ok := s.sizes[mod.ID]; ok && !waitForBase {
 					sizeText = fmt.Sprintf("%d 个文件 · %s", size.Count, formatBytes(size.Bytes))
 				}
 

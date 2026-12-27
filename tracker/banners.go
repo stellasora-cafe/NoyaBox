@@ -29,6 +29,9 @@ func (c *catalogView) addBanners(data []byte) error {
 		if row.GID <= 0 || strings.TrimSpace(row.Name) == "" {
 			return errors.New("无效的卡池条目")
 		}
+		if reward := row.ChoiceReward; reward != nil && (reward.ID <= 0 || strings.TrimSpace(reward.Name) == "") {
+			return errors.New("无效的卡池自选奖励")
+		}
 	}
 	for _, row := range doc.Banners {
 		c.banners[row.GID] = row.poolInfo

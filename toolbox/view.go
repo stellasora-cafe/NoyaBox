@@ -20,28 +20,17 @@ const confirmPatchAction = "保留补丁并启动"
 const verifyGame = "校验游戏"
 
 func (p *panel) checkUpdates(interactive bool) {
-	if p.checking || p.toolboxChecking {
+	if p.checking {
 		return
 	}
 	p.checkRegionVersion(interactive, p.publishRegionResult)
 	if interactive {
-		p.toolboxChecking = true
 		p.settingsOpen = true
 		if v := p.signals; v != nil {
 			v.settingsTab.Set(0)
 		}
-		p.toolboxUpdate = "工具箱：正在检查…"
-		p.releaseURL = ""
-
+		p.checkSelfUpdate(true)
 		p.publish()
-		go func() {
-			status, url := checkToolboxUpdate(p.parent, currentToolboxVersion(), httpClient, toolboxUpdateMirrorURL, toolboxGitHubReleaseURL)
-			p.render(p.parent, func() {
-				p.toolboxUpdate, p.releaseURL = status, url
-				p.toolboxChecking = false
-				p.record("检查工具箱更新", status)
-			})
-		}()
 	}
 }
 
@@ -150,6 +139,10 @@ func (p *panel) view() {
 	p.bindView()
 	v := p.signals
 	ui.Dynamic(func() { v.dark.Get(); p.launcherView() })
+	p.campDialog()
+	ui.Show(v.installingUpdate, func() {
+		p.animatedModal(nil, p.skin(), func() { ui.Text("正在更新尘沙工具箱…").Style(style.FontSize(16)) })
+	})
 	ui.Dynamic(func() {
 		if v.decision.Get() != nil {
 			p.protectedDecisionModal()
@@ -228,6 +221,16 @@ func (p *panel) closeTools() {
 	p.stopLocRefresh()
 	if s := p.tracker; s != nil {
 		s.modal, s.confirm, s.logOpen = "", false, false
+		if s.campLabel != "" {
+			if s.session != nil {
+				s.session.cancel()
+			}
+			p.tracker = newTracker(p, p.dataDirectory)
+			p.settingsOpen = true
+			if p.signals != nil {
+				p.signals.settingsTab.Set(campTab)
+			}
+		}
 	}
 }
 

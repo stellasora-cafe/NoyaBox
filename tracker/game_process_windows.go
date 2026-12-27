@@ -110,6 +110,14 @@ type windowsGameMemory struct {
 	once    sync.Once
 }
 
+func (s *nativeGameSession) verifyCampPath(path string) error {
+	actual, err := gameImagePath(s.gameProcessMemory.(*windowsGameMemory).handle)
+	if err != nil || !sameCampPath(actual, path) {
+		return errors.New("游戏路径已变化，等待重新识别区服")
+	}
+	return nil
+}
+
 func (m *windowsGameMemory) Close() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

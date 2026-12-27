@@ -21,7 +21,7 @@ func TestAboutWithoutTracker(t *testing.T) {
 	v.Advance(600 * time.Millisecond)
 	clickDashboard(t, v, "设置")
 	clickDashboard(t, v, "关于")
-	for _, name := range []string{"星塔咖啡厅", "StellaSora Cafe", "旅人营地", "产品文档", "项目源码", "第三方许可"} {
+	for _, name := range []string{"星塔咖啡厅", "StellaSora Cafe", "旅人营地", "产品文档", "投诉与监管联系", "项目源码", "第三方许可"} {
 		if !v.HasText(name) {
 			t.Errorf("missing %s", name)
 		}
@@ -43,6 +43,14 @@ func TestAboutWithoutTracker(t *testing.T) {
 	v.Advance(500 * time.Millisecond)
 	if v.HasText(noyabox.ThirdPartyNotices) || !v.HasText("星塔咖啡厅") || !p.settingsOpen {
 		t.Fatal("Escape should return to About")
+	}
+	if r, ok := v.Find("投诉与监管联系"); !ok || r.X < 0 || r.X+r.W > launcherMinWidth || r.Y+r.H > launcherMinHeight {
+		t.Fatalf("contact link missing or clipped in compact About: %v", r)
+	}
+	v.Hover("投诉与监管联系")
+	v.Advance(time.Second)
+	if !v.HasText("https://www.stellasora.cafe/contact/") {
+		t.Fatal("contact link should point to the public contact page")
 	}
 	clickDashboard(t, v, "本地诊断")
 	clickDashboard(t, v, "返回设置")

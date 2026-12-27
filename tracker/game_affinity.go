@@ -111,6 +111,11 @@ func (s *nativeGameSession) Affinity(ctx context.Context, catalog catalogLookup)
 	if chars == 0 {
 		return nil, errors.New(missingCharMap + "\n若仍失败，可能是游戏更新改了 Lua 字段名，需要适配新版本。")
 	}
+	return l.affinityEntries(chars, catalog)
+}
+
+func (l *luaReader) affinityEntries(chars uint64, catalog catalogLookup) ([]AffinityEntry, error) {
+	ctx := l.ctx
 	needs := l.affinityNeeds()
 	out := []AffinityEntry{}
 	for _, e := range l.entries(chars) {

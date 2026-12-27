@@ -77,7 +77,7 @@ func TestBiliAndOfficialCNIndependentPatchLifecycle(t *testing.T) {
 	official := NewManagerWithProfile(data, CNUncensorProfile())
 	bili := NewManagerWithProfile(data, BiliUncensorProfile())
 	if official.BackupRoot() == bili.BackupRoot() || official.path("state.json") == bili.path("state.json") ||
-		official.RemoteClient.BaseURL != bili.RemoteClient.BaseURL {
+		official.adaptiveDir() != bili.adaptiveDir() || official.RemoteClient.BaseURL != bili.RemoteClient.BaseURL {
 		t.Fatal("CN package sharing or installation isolation failed")
 	}
 	for _, metadata := range bili.effectiveProfile().metadataFiles(biliDir) {

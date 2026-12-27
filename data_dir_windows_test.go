@@ -25,7 +25,7 @@ func TestDefaultDataDir(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(legacy, "tracker"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	check(legacy)
+	check(current)
 	if err := os.Mkdir(current, 0700); err != nil {
 		t.Fatal(err)
 	}

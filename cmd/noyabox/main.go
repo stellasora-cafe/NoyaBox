@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -32,9 +33,14 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := run(dataDir, launchOnOpen, region, protected, fromSteam); err != nil {
+	if err := run(dataDir, launchOnOpen, region, protected, fromSteam, trayRequested(flag.CommandLine)); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func trayRequested(flags *flag.FlagSet) bool {
+	option := flags.Lookup("camp-tray")
+	return option != nil && option.Value.String() == "true"
 }
 
 func parseLauncherArgs(flags *flag.FlagSet, args []string) (string, bool, string, bool, bool, error) {
@@ -44,9 +50,21 @@ func parseLauncherArgs(flags *flag.FlagSet, args []string) (string, bool, string
 	region := flags.String("region", "", "游戏区服（"+choices+"）")
 	protected := flags.Bool("launch-protected", false, "启动游戏并检查补丁热更（仅国服官服、B服、日服）")
 	fromSteam := flags.Bool("from-steam", false, "由 Steam 快捷方式拉起（保留 Steam 覆盖层）")
+	flags.Bool("camp-tray", false, "启动营地同步并驻留托盘")
 	err := flags.Parse(args)
 	if *protected || *fromSteam {
 		*launch = true
+	}
+	// Old Steam shortcuts stored the absolute default directory. Resolve
+	// those like a normal launch, including in second-instance requests.
+	if *fromSteam && !noyabox.DevBuild && filepath.IsAbs(*dataDir) {
+		if base, e := os.UserConfigDir(); e == nil {
+			path := filepath.Clean(*dataDir)
+			if strings.EqualFold(path, filepath.Join(base, noyabox.LegacyDataDirName)) ||
+				strings.EqualFold(path, filepath.Join(base, noyabox.ID)) {
+				*dataDir = ""
+			}
+		}
 	}
 	if *region == "en" {
 		*region = "intl"
@@ -73,6 +91,42 @@ func resolveDataDir(dataDir, workingDir string) (string, error) {
 		dataDir = filepath.Join(workingDir, dataDir)
 	}
 	return filepath.Abs(dataDir)
+}
+
+func sameDataDir(active, requested, workingDir string) bool {
+	resolved, err := resolveDataDir(requested, workingDir)
+	if err != nil {
+		return false
+	}
+	// While the player is choosing an archive, the directory doesn't exist yet.
+	if strings.EqualFold(active, resolved) {
+		return true
+	}
+	current, currentErr := os.Stat(active)
+	target, targetErr := os.Stat(resolved)
+	return currentErr == nil && targetErr == nil && os.SameFile(current, target)
+}
+
+func prepareDataDir(requested string) (current, legacy string, err error) {
+	current, err = resolveDataDir(requested, "")
+	if err != nil {
+		return "", "", err
+	}
+	if requested == "" && !noyabox.DevBuild {
+		legacy, err = noyabox.LegacyDataDir(current)
+		if err != nil || legacy != "" {
+			return current, legacy, err
+		}
+	}
+	return current, "", os.MkdirAll(current, 0700)
+}
+
+func canStartCampTray(dir string) bool {
+	if !toolbox.HasToolboxConsent(dir) || !toolbox.HasCampConsent(dir) {
+		return false
+	}
+	info, err := os.Stat(filepath.Join(dir, "camp", "authorization.dat"))
+	return err == nil && info.Mode().IsRegular() && info.Size() > 0
 }
 
 func readInstanceState(dataDir string) (pid int, underSteam bool) {
@@ -103,21 +157,31 @@ func writeInstanceState(dataDir string, underSteam bool) func() {
 	}
 }
 
-func run(dataDir string, launchOnOpen bool, region string, protected, fromSteam bool) error {
+func run(dataDir string, launchOnOpen bool, region string, protected, fromSteam, trayOnly bool) error {
 	if runtime.GOOS != "windows" {
 		return errors.New(noyabox.NameZH + "仅支持 Windows")
 	}
 	if fromSteam {
 		toolbox.DetachConsole()
 	}
-	dataDir, err := resolveDataDir(dataDir, "")
+	dataDir, legacy, err := prepareDataDir(dataDir)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(dataDir, 0700); err != nil {
-		return err
-	}
-	if fromSteam && toolbox.TryHeadlessSteamLaunch(context.Background(), dataDir, region, protected) {
+	hidden := trayOnly && !launchOnOpen
+	if legacy == "" && fromSteam && toolbox.HasToolboxConsent(dataDir) && toolbox.TryHeadlessSteamLaunch(context.Background(), dataDir, region, protected, func() {
+		if !canStartCampTray(dataDir) {
+			return
+		}
+		// The Steam launch helper only waits for the game. The single-instance
+		// resident owns synchronization, including on subsequent launches.
+		if executable, err := os.Executable(); err == nil {
+			child := exec.Command(executable, "--data-dir", dataDir, "--camp-tray")
+			if child.Start() == nil {
+				_ = child.Process.Release()
+			}
+		}
+	}) {
 		return nil
 	}
 
@@ -131,39 +195,38 @@ func run(dataDir string, launchOnOpen bool, region string, protected, fromSteam 
 	var showAlert func(string, string)
 	var requestGameLaunch func(string, bool, bool)
 	mygo.App.OnSecondInstance(func(args []string, workingDir string) {
-		requestedDir, launch, region, protected, secondFromSteam, err := parseLauncherArgs(flag.NewFlagSet(noyabox.ID, flag.ContinueOnError), args)
+		flags := flag.NewFlagSet(noyabox.ID, flag.ContinueOnError)
+		requestedDir, launch, region, protected, secondFromSteam, err := parseLauncherArgs(flags, args)
 		mygo.App.WhenReady(func() {
 			if window == nil || window.IsDestroyed() {
+				return
+			}
+			same := err == nil && sameDataDir(dataDir, requestedDir, workingDir)
+			if same && !launch && trayRequested(flags) {
 				return
 			}
 			// If a Steam-hosted launch arrives while this toolbox was started
 			// outside Steam, close this window so the Steam-hosted process takes
 			// over and passes Steam's Shift+Tab overlay directly to the game.
-			if secondFromSteam && !underSteam && err == nil {
-				requestedResolved, resolveErr := resolveDataDir(requestedDir, workingDir)
-				current, currentErr := os.Stat(dataDir)
-				requested, requestedErr := os.Stat(requestedResolved)
-				if resolveErr == nil && currentErr == nil && requestedErr == nil && os.SameFile(current, requested) {
-					window.Close()
-					return
-				}
+			if same && secondFromSteam && !underSteam && legacy == "" {
+				mygo.App.Quit()
+				return
 			}
 			if window.IsMinimized() {
 				window.Restore()
 			}
 			window.Show()
 			window.Focus()
-			if err != nil || (!launch && region == "") {
+			if err != nil {
 				return
 			}
-			requestedDir, err := resolveDataDir(requestedDir, workingDir)
-			current, currentErr := os.Stat(dataDir)
-			requested, requestedErr := os.Stat(requestedDir)
-			if err != nil || currentErr != nil || requestedErr != nil || !os.SameFile(current, requested) {
-				showAlert("无法从快捷方式启动", "工具箱正在使用另一个数据目录。请关闭当前窗口，再打开快捷方式。")
+			if !same {
+				showAlert("数据目录不同", "工具箱正在使用另一个数据目录。请先退出当前工具箱，再重新打开。")
 				return
 			}
-			requestGameLaunch(region, launch, protected)
+			if launch || region != "" {
+				requestGameLaunch(region, launch, protected)
+			}
 		})
 	})
 	// MyGo keys the lock by app name. Keep sharing it with older launchers
@@ -184,12 +247,26 @@ func run(dataDir string, launchOnOpen bool, region string, protected, fromSteam 
 	}
 acquired:
 	mygo.App.SetName(noyabox.NameZH)
-	clearInstanceState := writeInstanceState(dataDir, underSteam)
-	defer clearInstanceState()
+	var clearInstanceState func()
+	defer func() {
+		if clearInstanceState != nil {
+			clearInstanceState()
+		}
+	}()
+	profileReady := func() {
+		legacy = ""
+		clearInstanceState = writeInstanceState(dataDir, underSteam)
+	}
+	var migration *toolbox.ProfileMigration
+	if legacy == "" {
+		profileReady()
+	} else {
+		migration = &toolbox.ProfileMigration{Source: legacy, OnComplete: profileReady}
+	}
 
 	mygo.App.OnWindowAllClosed(mygo.App.Quit)
 	mygo.App.WhenReady(func() {
-		window, requestGameLaunch, showAlert = toolbox.OpenLauncherWithAlerts(ctx, dataDir, toolboxTheme, launchOnOpen, region, protected)
+		window, requestGameLaunch, showAlert = toolbox.OpenResidentLauncher(ctx, dataDir, toolboxTheme, launchOnOpen, region, protected, hidden, migration)
 	})
 	return mygo.App.Run()
 }

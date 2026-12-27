@@ -1,0 +1,10 @@
+{
+  "name": "NoyaBox",
+  "slug": "noyabox",
+  "identifier": "cafe.stellasora.noyabox",
+  "publisher": "星塔咖啡厅",
+  "version": "0.0.0",
+  "main": "./cmd/noyabox",
+  "icon": "toolbox/noyabox.png",
+  "windows": { "displayName": "尘沙工具箱" }
+}

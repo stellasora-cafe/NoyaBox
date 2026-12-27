@@ -51,6 +51,7 @@ func (p *panel) settingsPage() {
 			{key: "diagnostics", title: "本地诊断", icon: iconRecords, body: p.diagnosticsView, actions: func() {
 				primaryButton("导出诊断").Key("export").OnClick(p.exportDiagnostics)
 			}},
+			{key: "settings-camp", title: "旅人营地", icon: iconCamp, body: p.campPage},
 			{key: "settings-about", title: "关于", icon: iconInfo, body: p.aboutPage},
 		},
 		footer: func(narrow func() bool) {
@@ -113,7 +114,7 @@ func (p *panel) regionSettings(t *ui.Theme) {
 	})
 	settingCard(t, iconTools, region+" · 更新与维护", func() {
 		trackerRow(func() {
-			primaryButton("检查更新").Key("update").Disabled(busy || p.checking || p.toolboxChecking).OnClick(func() { defer p.publish(); p.checkUpdates(true) })
+			primaryButton("检查更新").Key("update").Disabled(busy || p.checking).OnClick(func() { defer p.publish(); p.checkUpdates(true) })
 			actionButton(verifyGame).Key("verify").Disabled(unavailable).OnClick(func() { defer p.publish(); p.run(verifyGame) })
 			actionButton(repairGame).Key("repair").Disabled(busy || !p.installed || p.pending != "").OnClick(func() { p.confirmWrite(repairGame) })
 			actionButton(uninstallGame).Key("uninstall").Disabled(p.signals.uninstallDisabled).OnClick(func() { p.confirmWrite(uninstallGame) })

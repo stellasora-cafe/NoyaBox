@@ -56,8 +56,23 @@ def banner_type(label, storage_id, gid):
     return label
 
 
-def featured_item_id(banner, packages, catalog):
-    package_id = banner.get("up_package")
+def gacha_rows(archive):
+    # 2.3 added a second featured package and selection fields without
+    # changing the table version. The tab icon follows the dates and sort key
+    # in both layouts, including rows without a start/end date.
+    tabs = read_table(archive, "Gacha", legacy_icon=22, icon=25)
+    if tabs and all(str(row.get("icon", "")).startswith("Icon/Gacha/") for row in tabs):
+        fields = dict(secondary_package=12, guaranteed=17, choices=19, start=22, end=23)
+    elif tabs and all(str(row.get("legacy_icon", "")).startswith("Icon/Gacha/") for row in tabs):
+        # Field 12 used to identify the four-star pool.
+        fields = dict(guaranteed=16, start=19, end=20)
+    else:
+        raise ValueError("unsupported Gacha table layout")
+    return read_table(archive, "Gacha", id=1, name=2, storage=3, type_id=4, up_package=11, **fields)
+
+
+def featured_item_id(banner, packages, catalog, field="up_package"):
+    package_id = banner.get(field)
     if not package_id:
         return None
     candidates = {
@@ -114,22 +129,29 @@ def extract_data(archive, server):
     for row in read_table(archive, "GachaPkg", package=1, goods=2, weight=3):
         packages.setdefault(row["package"], []).append((row["goods"], row.get("weight", 0)))
     banners = []
-    for banner in read_table(
-        archive, "Gacha", id=1, name=2, storage=3, type_id=4, up_package=11, guaranteed=16, start=19, end=20
-    ):
+    for banner in gacha_rows(archive):
         gid = banner["id"]
         storage = banner["storage"]
         permanent = storage in PERMANENT_STORAGE
         label = localized_name(texts["GachaType"], f"GachaType.{banner['type_id']}.1")
         featured = None if permanent else featured_item_id(banner, packages, catalog)
-        banners.append({
+        entry = {
             "gid": gid,
             "name": localized_name(texts["Gacha"], banner["name"]),
             "start": "" if permanent else banner.get("start", "")[:10],
             "end": "" if permanent else banner.get("end", "")[:10],
             "up": "" if featured is None else localized_name(texts["Item"], item_by_id[featured]["title"]),
             "type": banner_type(label, storage, gid),
-        })
+        }
+        if banner.get("secondary_package"):
+            secondary = featured_item_id(banner, packages, catalog, "secondary_package")
+            if secondary is None or secondary == featured:
+                raise ValueError(f"{server}: no distinct secondary UP for banner {gid}")
+            entry["secondary_up"] = catalog[secondary]["name"]
+        if banner.get("choices"):
+            reward = banner["guaranteed"]
+            entry["choice_reward"] = {"id": reward, "name": localized_name(texts["Item"], item_by_id[reward]["title"])}
+        banners.append(entry)
     return [catalog[item_id] for item_id in sorted(catalog)], sorted(banners, key=lambda banner: banner["gid"])
 
 
@@ -138,7 +160,7 @@ def icon_asset(path, suffix=""):
     return f"assets/assetbundles/{path.parent}/{path.stem}{suffix}.png"
 
 
-def portrait_sources(archive, catalog):
+def portrait_sources(archive, catalog, banners):
     targets = {}
     characters = {row["id"]: row for row in read_table(archive, "Character", id=1, skin=6)}
     skins = {row["id"]: row for row in read_table(archive, "CharacterSkin", id=1, icon=18)}
@@ -150,6 +172,10 @@ def portrait_sources(archive, catalog):
             targets[Path("travelers", f"{item_id}.png")] = (icon_asset(skin["icon"], "_xl"), None)
         elif entry["five_star"]:
             targets[Path("discs", f"{item_id}.png")] = (icon_asset(items[item_id]["icon"], "_b"), None)
+    for banner in banners:
+        if reward := banner.get("choice_reward"):
+            item_id = reward["id"]
+            targets[Path("rewards", f"{item_id}.png")] = (icon_asset(items[item_id]["icon"]), None)
 
     equip_root = Path("xtlr_Data", "StreamingAssets", "InstallResource")
     for row in read_table(archive, "CharGem", id=1, icon=5):
@@ -183,7 +209,7 @@ def optimize_portrait(image):
     return lossless.getvalue()
 
 
-def extract_portraits(game, archive, catalog):
+def extract_portraits(game, archive, catalog, banners):
     import UnityPy
 
     def load_textures(bundle, expected):
@@ -194,7 +220,7 @@ def extract_portraits(game, archive, catalog):
                 if path in expected and obj.type.name == "Texture2D":
                     yield path, optimize_portrait(obj.read().image)
 
-    targets = portrait_sources(archive, catalog)
+    targets = portrait_sources(archive, catalog, banners)
     bundles = sorted(game.glob("Persistent_Store/AssetBundles/icon-*.unity3d"))
     if not bundles:
         raise ValueError(f"{game}: no icon bundles found in Persistent_Store/AssetBundles")
@@ -285,7 +311,7 @@ def resolve_output_paths(args, inputs):
     publish_dir = args.publish_dir.resolve() if args.publish_dir else None
     data_dirs = [out_data] + ([publish_dir] if publish_dir else [])
     asset_dirs = [out_assets] + ([publish_dir / "assets"] if publish_dir else [])
-    for outputs, folders in ((data_dirs, LANGUAGES), (asset_dirs, ("travelers", "discs", "emblems"))):
+    for outputs, folders in ((data_dirs, LANGUAGES), (asset_dirs, ("travelers", "discs", "emblems", "rewards"))):
         for output in outputs:
             for target in (output, *(output / folder for folder in folders)):
                 resolved_target = target.resolve()
@@ -357,7 +383,7 @@ def main():
             datasets[server] = extract_data(Archive(archive_path), server) if archive_path else datasets["cn"]
         for server, (items, banners) in datasets.items():
             validate_dataset(server, items, banners)
-        portraits = {} if args.skip_portraits else extract_portraits(args.cn_game, cn_archive, datasets["cn"][0])
+        portraits = {} if args.skip_portraits else extract_portraits(args.cn_game, cn_archive, *datasets["cn"])
 
         fetched_at = datetime.now(timezone(timedelta(hours=8))).isoformat(timespec="seconds")
         payloads = []

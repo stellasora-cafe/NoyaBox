@@ -1,0 +1,157 @@
+package jploc
+
+// This file is used through a Go overlay by observe.ps1. It has access only to
+// the same official catalog client the installer uses, not to a patch origin.
+import (
+	"context"
+	"crypto/md5"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestAdaptiveOfficialObservation(t *testing.T) {
+	output := os.Getenv("STELLA_OBSERVATION")
+	if output == "" {
+		t.Skip()
+	}
+	var requests map[string]struct {
+		Game, Client string
+		First        int
+	}
+	raw, err := os.ReadFile(filepath.Join(output, "request.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = json.Unmarshal(raw, &requests); err != nil || len(requests) == 0 {
+		t.Fatal("invalid observation request", err)
+	}
+	triplet := regexp.MustCompile("^[0-9]+\\.[0-9]+\\.[0-9]+$")
+	for tag, req := range requests {
+		if (tag != "JP" && tag != "CN") || !triplet.MatchString(req.Game) || !triplet.MatchString(req.Client) {
+			t.Fatal("invalid game or client version", tag)
+		}
+	}
+	filter := regexp.MustCompile("^p_[0-9]+_[un]\\..+\\.(unity3d|srt|arcx|arch|bnk|wem|config|mp4)$|^p_[0-9]+_m\\.ss_win\\.mani$|^(data|lua)\\.arcx$|^ss_win\\.mani$")
+	for _, profile := range []Profile{JPProfile(), CNUncensorProfile()} {
+		tag := strings.TrimPrefix(profile.GameTag, "StellaSora_")
+		req, selected := requests[tag]
+		if !selected {
+			continue
+		}
+		t.Run(tag, func(t *testing.T) {
+			dir := filepath.Join(output, tag)
+			if err := os.Mkdir(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			save := func(name string, b []byte) {
+				if err := os.WriteFile(filepath.Join(dir, name), b, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			emit := func(name string, item any) {
+				b, err := json.MarshalIndent(item, "", " ")
+				if err != nil {
+					t.Fatal(err)
+				}
+				save(name, b)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 120*time.Second)
+			defer cancel()
+			p := ProbeClient{UpstreamURL: profile.UpstreamURL, ExpectedTag: profile.GameTag, MetaAESKey: profile.MetaAESKey}
+			// A minimal, synthetic version zero avoids reading any installed
+			// game, configuration or account data. Online servers report update.
+			marker := t.TempDir()
+			prefs := fmt.Sprintf("LOCAL_SERVER_RESOURCE_VERSION:0\nLOCAL_CLIENT_VERSION:%s\nLOCAL_GAME_VERSION:%s\nLOCAL_BIN_DIFF_PATCH_RESOURCE_VERSION:0\n", req.Client, req.Game)
+			if err := os.WriteFile(filepath.Join(marker, "prefs.dat"), []byte(prefs), 0600); err != nil {
+				t.Fatal(err)
+			}
+			r := p.probe(ctx, marker, true)
+			observed := time.Now().UTC()
+			emit("probe.json", r)
+			t.Logf("%s %s status=%s revision=%d res=%s diff=%s", observed.Format(time.RFC3339), tag, r.Status, r.Remote.ServerRevision, r.Remote.ResVer, r.Remote.DiffNo)
+			if r.Source != "direct" || (r.Status != ProbeMaintenance && r.Status != ProbeUpdate) || r.Remote.ServerRevision < 1 ||
+				!digits.MatchString(r.Remote.ResVer) || !digits.MatchString(r.Remote.DiffNo) || r.Remote.ManifestMD5 == "" {
+				t.Fatalf("Incomplete observation: %s", r.Detail)
+			}
+			end, err := strconv.Atoi(r.Remote.DiffNo)
+			if err != nil || end < 0 || end > 100000 {
+				t.Fatal("invalid observed diff")
+			}
+			start := req.First
+			if start < 0 || start > end || (start > 0 && end-start > 25) {
+				t.Fatal("check first diff")
+			}
+			hashes := map[string]string{}
+			if start > 0 || end == 0 {
+				idx, err := p.resourceIndex(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				paths := map[string]map[string]string{}
+				for name, items := range idx {
+					if !filter.MatchString(name) {
+						continue
+					}
+					for _, item := range items {
+						if !strings.HasPrefix(item.url, profile.UpstreamURL+"/res/win/") {
+							t.Fatal("unexpected asset origin")
+						}
+						if paths[name] == nil {
+							paths[name] = map[string]string{}
+						}
+						paths[name][item.hash] = item.url
+					}
+				}
+				need := []string{"ss_win.mani"}
+				for n := start; n > 0 && n <= end; n++ {
+					need = append(need, fmt.Sprintf("p_%d_m.ss_win.mani", n))
+				}
+				for _, name := range need {
+					items := idx[name]
+					if len(items) != 1 {
+						t.Fatalf("expected one %s", name)
+					}
+					it := items[0]
+					if name == "ss_win.mani" && !strings.EqualFold(it.hash, r.Remote.ManifestMD5) {
+						t.Fatal("official catalog in transition")
+					}
+					b, err := fetch(ctx, nil, it.url)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if !strings.EqualFold(fmt.Sprintf("%x", md5.Sum(b)), it.hash) {
+						t.Fatalf("catalog hash mismatch %s", name)
+					}
+					if name == need[len(need)-1] {
+						h := fields(b)
+						if h["$RES_VER"] != r.Remote.ResVer || h["$CLIENT_VER"] != req.Client ||
+							h["$GAME_VER"] != req.Game || h["$CLIENT_VER_COMP_MODE"] != "TARGET" {
+							t.Fatal("effective catalog does not match requested versions")
+						}
+					}
+					hashes[name] = fmt.Sprintf("%x", sha256.Sum256(b))
+					save(name, b)
+				}
+				b, err := json.Marshal(paths)
+				if err != nil {
+					t.Fatal(err)
+				}
+				save("assets-index.json", b)
+			}
+			emit("observation.json", map[string]any{
+				"observed_utc": observed, "complete_utc": time.Now().UTC(), "region": tag,
+				"official": profile.UpstreamURL, "maintenance": r.Status == ProbeMaintenance,
+				"game_version": req.Game, "client": req.Client, "revision": r.Remote.ServerRevision,
+				"diff": end, "res_ver": r.Remote.ResVer, "catalog_md5": r.Remote.ManifestMD5, "sha256": hashes,
+			})
+		})
+	}
+}

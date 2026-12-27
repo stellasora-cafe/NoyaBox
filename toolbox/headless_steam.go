@@ -60,8 +60,16 @@ func defaultHeadlessLaunchDeps() headlessLaunchDeps {
 // (missing install, pending maintenance, game update, game already running,
 // hotfix restore decision, modified unlocalized assets, or launch failure), it
 // returns false so the caller can fall back cleanly to the normal GUI window.
-func TryHeadlessSteamLaunch(ctx context.Context, dataDir, region string, protected bool) bool {
-	return tryHeadlessSteamLaunch(ctx, dataDir, region, protected, defaultHeadlessLaunchDeps())
+func TryHeadlessSteamLaunch(ctx context.Context, dataDir, region string, protected bool, beforeLaunch ...func()) bool {
+	deps := defaultHeadlessLaunchDeps()
+	launch := deps.launchAndWait
+	deps.launchAndWait = func(ctx context.Context, profile regionProfile, dir string, params []string) (bool, error) {
+		for _, fn := range beforeLaunch {
+			fn()
+		}
+		return launch(ctx, profile, dir, params)
+	}
+	return tryHeadlessSteamLaunch(ctx, dataDir, region, protected, deps)
 }
 
 func tryHeadlessSteamLaunch(ctx context.Context, dataDir, region string, protected bool, deps headlessLaunchDeps) bool {

@@ -32,7 +32,7 @@ func (p *panel) moreItems(menu *actionMenu) {
 		return min(36, 23+max(0, c.Size().Get().Height-launcherMinHeight)/11)
 	}))
 	unavailable := p.version == "" || p.pending != ""
-	menu.item(iconRefresh, "检查更新", p.checking || p.toolboxChecking, func() { p.checkUpdates(true) })
+	menu.item(iconRefresh, "检查更新", p.checking, func() { p.checkUpdates(true) })
 	menu.item(iconFolder, "选择安装目录", false, p.choose)
 	menu.item(iconBrowse, "打开游戏目录", !p.folderExists, p.openFolder)
 	menu.item(iconShortcut, "创建"+p.regionLabel()+"桌面快捷方式", unavailable, func() { p.run(shortcutGame) })

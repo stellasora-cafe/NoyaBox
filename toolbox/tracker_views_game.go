@@ -23,7 +23,9 @@ import (
 func (s *trackerController) readBar(label string, search *string, read func(), extra func()) {
 	card().Style(style.Width(style.Fill), style.Padding(10, 12, 10, 12)).Children(func() {
 		trackerRow(func() {
-			primaryButton("读取" + label).Disabled(s.busy || s.pid == 0).OnClick(read)
+			if s.campLabel == "" {
+				primaryButton("读取" + label).Disabled(s.busy || s.pid == 0).OnClick(read)
+			}
 			actionButton("重新加载缓存").Disabled(s.busy).OnClick(s.reload)
 			searchValue := ui.NewSignal(*search)
 			textInput(searchValue).Placeholder("搜索旅人").Label("搜索旅人").Style(style.Width(200)).OnChange(func() { defer s.p.publish(); *search = searchValue.Peek() })

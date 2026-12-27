@@ -55,6 +55,7 @@ func (p *panel) aboutLink(key, label, url string) {
 func (p *panel) aboutPage() {
 	t := p.skin()
 	notices := ui.NewSignal(false)
+	withdraw := ui.NewSignal(false)
 	ui.ScrollView().Key("about").Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(14), s.Padding(1, 6, 18, 1)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(18), s.Padding(8, 16, 16, 10)).Children(func() {
@@ -68,6 +69,19 @@ func (p *panel) aboutPage() {
 				})
 				p.aboutLink("about-source", "项目源码", "https://github.com/"+releaseRepo)
 			})
+			ui.Dynamic(func() {
+				opt := p.signals.options.Get()
+				detail := opt.toolbox
+				if detail == "" {
+					detail = "正式版会在后台下载并校验更新，准备好后可一键重启。"
+				}
+				settingLine("工具箱更新", detail, func() {
+					if opt.url != "" {
+						p.aboutLink("about-release", "查看新版", opt.url)
+					}
+					actionButton("检查更新").Key("about-check-update").Disabled(opt.toolboxChecking).OnClick(func() { p.checkSelfUpdate(true) })
+				})
+			})
 			card().Style(s.Width(s.Fill), s.Padding(20)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(18)).Children(func() {
 					if avatar := cafeAvatar(); avatar != nil {
@@ -80,9 +94,10 @@ func (p *panel) aboutPage() {
 							ui.Text("StellaSora Cafe").Style(s.FontSize(14), s.TextColor(t.TextMuted))
 						})
 						ui.Text("我们是一群喜欢《星塔旅人》的玩家，一起做了尘沙工具箱和旅人营地。欢迎来营地聊聊攻略，分享你的旅途。").Style(s.Width(s.Fill), s.FontSize(14))
-						ui.Row().Style(s.Gap(8), s.Padding(4, 0, 0, 0)).Children(func() {
+						ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8), s.Padding(4, 0, 0, 0)).Children(func() {
 							p.aboutLink("about-camp", "旅人营地", "https://camp.stellasora.cafe/")
-							p.aboutLink("about-docs", "产品文档", "https://docs.stellasora.cafe/")
+							p.aboutLink("about-docs", "产品文档", "https://docs.stellasora.cafe/noyabox/")
+							p.aboutLink("about-contact", "投诉与监管联系", "https://www.stellasora.cafe/contact/")
 						})
 					})
 				})
@@ -99,6 +114,25 @@ func (p *panel) aboutPage() {
 				})
 				symbol(iconNext, 18, t.TextMuted)
 			})
+			settingCard(t, iconRecords, "尘沙工具箱协议", func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+					p.agreementLinks(toolboxAgreement)
+					ui.Spacer()
+					actionButton("撤回同意").Key("withdraw-consent").OnClick(func() { withdraw.Set(true) })
+				})
+			})
+		})
+	})
+	ui.Show(withdraw, func() {
+		p.messageModal("撤回工具箱协议同意", "工具箱将退出，下次启动时会再次询问。已保存的档案不会删除。旅人营地授权独立保留，如需停止连接，请先在旅人营地设置中断开。", "撤回并退出", func(ok bool) {
+			withdraw.Set(false)
+			if ok {
+				if err := toolboxAgreement.withdraw(p.dataDirectory); err != nil {
+					p.alertTitle, p.alertMessage = "撤回失败", "请检查工具箱数据目录的写入权限后重试。"
+					return
+				}
+				mygo.App.Quit()
+			}
 		})
 	})
 	ui.Show(notices, func() {

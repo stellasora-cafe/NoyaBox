@@ -4,6 +4,7 @@
 package toolbox
 
 import (
+	"encoding/json"
 	"fmt"
 	"hash/crc64"
 	"io"
@@ -108,11 +109,88 @@ func TestToolboxReleaseStatus(t *testing.T) {
 		message, link := toolboxReleaseStatus(tc.local, tc.tag)
 		wantLink := ""
 		if tc.link {
-			wantLink = "https://github.com/stellasora-cafe/ss-cafe-tool/releases/tag/" + tc.tag
+			wantLink = "https://github.com/stellasora-cafe/NoyaBox/releases/tag/" + tc.tag
 		}
 		if !strings.Contains(message, tc.message) || link != wantLink {
 			t.Errorf("%s vs %s: %q, %q", tc.local, tc.tag, message, link)
 		}
+	}
+}
+
+func TestToolboxUpdatePackageNames(t *testing.T) {
+	const mirror = "https://assets-nova-cn.stellasora.cafe"
+	const legacy = mirror + "/packages/ss-cafe-tool-v2.4.0.exe"
+	const current = mirror + "/packages/NoyaBox-v2.4.0.exe"
+	const lower = mirror + "/packages/noyabox-v2.4.0.exe"
+	for _, tc := range []struct {
+		name, local, manifest, want string
+	}{
+		{"old manifest", "v2.3.1", `{"tag_name":"v2.4.0"}`, legacy},
+		{"old name", "v2.3.1", `{"tag_name":"v2.4.0","download_url":"` + legacy + `"}`, legacy},
+		{"new name", "v2.3.1", `{"tag_name":"v2.4.0","download_url":"` + current + `"}`, current},
+		{"portable with installer", "v2.3.1", `{"tag_name":"v2.4.0","download_url":"` + current + `","installer_url":"` + mirror + `/packages/NoyaBox-Setup-v2.4.0.exe"}`, current},
+		{"bad installer type", "v2.3.1", `{"tag_name":"v2.4.0","download_url":"` + current + `","installer_url":false}`, current},
+		{"lowercase", "v2.3.1", `{"tag_name":"v2.4.0","download_url":"` + lower + `"}`, lower},
+		{"same version", "2.4.0", `{"tag_name":"v2.4.0","download_url":"` + current + `"}`, ""},
+		{"foreign host", "v2.3.1", `{"tag_name":"v2.4.0","download_url":"https://example.org/packages/NoyaBox-v2.4.0.exe"}`, legacy},
+		{"wrong tag", "v2.3.1", `{"tag_name":"v2.4.0","download_url":"` + mirror + `/packages/NoyaBox-v2.3.0.exe"}`, legacy},
+		{"unexpected query", "v2.3.1", `{"tag_name":"v2.4.0","download_url":"` + current + `?x=1"}`, legacy},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// This is the historical filename contract only. Live NoyaBox
+			// checks must never use the unsigned top-level migration tag.
+			var release toolboxRelease
+			if err := json.Unmarshal([]byte(tc.manifest), &release); err != nil {
+				t.Fatal(err)
+			}
+			message, link := toolboxReleaseStatus(tc.local, release.Tag)
+			if link != "" {
+				link = release.mirrorDownload(func() bool { return false })
+			}
+			if link != tc.want || !strings.Contains(message, "2.4.0") {
+				t.Fatalf("got %q, %q, want link %q", message, link, tc.want)
+			}
+		})
+	}
+}
+
+func TestToolboxInstallerDownload(t *testing.T) {
+	const packages = "https://assets-nova-cn.stellasora.cafe/packages/"
+	const setup = packages + "NoyaBox-Setup-v2.4.0.exe"
+	const portable = packages + "NoyaBox-v2.4.0.exe"
+	const legacy = packages + "ss-cafe-tool-v2.4.0.exe"
+	for _, tc := range []struct {
+		name                    string
+		installed               bool
+		installer, single, want string
+	}{
+		{"installed", true, setup, portable, setup},
+		{"portable", false, setup, portable, portable},
+		{"no single URL", false, setup, "", legacy},
+		{"older manifest", true, "", "", legacy},
+		{"wrong tag", true, packages + "NoyaBox-Setup-v2.3.1.exe", portable, portable},
+		{"wrong case", true, packages + "noyabox-setup-v2.4.0.exe", portable, portable},
+		{"wrong host", true, "https://example.org/packages/NoyaBox-Setup-v2.4.0.exe", portable, portable},
+		{"query", true, setup + "?redirect=1", portable, portable},
+		{"fragment", true, setup + "#other", portable, portable},
+		{"installer in single field", false, setup, setup, legacy},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := fmt.Sprintf(`{"tag_name":"v2.4.0","installer_url":%q,"download_url":%q}`, tc.installer, tc.single)
+			var release toolboxRelease
+			if err := json.Unmarshal([]byte(body), &release); err != nil {
+				t.Fatal(err)
+			}
+			got := release.mirrorDownload(func() bool {
+				if tc.installer != setup {
+					t.Fatal("unexpected registry lookup for an invalid installer URL")
+				}
+				return tc.installed
+			})
+			if got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

@@ -162,7 +162,7 @@ func shapeOf(kind string) avatarShape {
 	switch strings.ToLower(kind) {
 	case "disc", "秘纹", "秘紋", "唱片":
 		return avatarSquare
-	case "emblem", "纹章", "紋章":
+	case "emblem", "纹章", "紋章", "reward":
 		return avatarIcon
 	}
 	return avatarRound

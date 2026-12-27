@@ -103,6 +103,13 @@
       "five_star": false
     },
     {
+      "id": 121,
+      "kind": "traveler",
+      "name": "枫",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
       "id": 123,
       "kind": "traveler",
       "name": "杏子",
@@ -295,6 +302,13 @@
       "id": 162,
       "kind": "traveler",
       "name": "尘沙（源初）",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 166,
+      "kind": "traveler",
+      "name": "小禾（圣夜）",
       "rarity": 5,
       "five_star": true
     },
@@ -768,6 +782,13 @@
       "five_star": true
     },
     {
+      "id": 214025,
+      "kind": "disc",
+      "name": "就在你身后",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
       "id": 214026,
       "kind": "disc",
       "name": "潋滟故池水",
@@ -820,6 +841,20 @@
       "id": 214033,
       "kind": "disc",
       "name": "与骨共舞",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214034,
+      "kind": "disc",
+      "name": "观众",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214035,
+      "kind": "disc",
+      "name": "海猎时刻",
       "rarity": 5,
       "five_star": true
     },
@@ -1013,6 +1048,27 @@
       "five_star": true
     },
     {
+      "id": 214063,
+      "kind": "disc",
+      "name": "回到夏日的出口",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214064,
+      "kind": "disc",
+      "name": "决战暗黑之巅",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214065,
+      "kind": "disc",
+      "name": "终将抵达",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
       "id": 214066,
       "kind": "disc",
       "name": "指引前路的启明星",
@@ -1037,6 +1093,34 @@
       "id": 214069,
       "kind": "disc",
       "name": "紧急救援",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214070,
+      "kind": "disc",
+      "name": "乐在其中",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214071,
+      "kind": "disc",
+      "name": "欢迎回家",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214072,
+      "kind": "disc",
+      "name": "掌间星芒",
+      "rarity": 5,
+      "five_star": true
+    },
+    {
+      "id": 214073,
+      "kind": "disc",
+      "name": "谢幕时刻",
       "rarity": 5,
       "five_star": true
     }

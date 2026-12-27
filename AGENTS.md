@@ -3,7 +3,7 @@
 ## 仓库结构与边界
 
 - 在仓库根目录使用 Windows、PowerShell 7、Go 1.27.3 或更新版本。先看 `git status -sb`，保留工作区中其他人的改动。
-- `cmd/noyabox` 负责入口、单实例、启动参数和主题。根包负责三语名称、数据路径和构建模式。普通版默认使用用户配置目录的 `noyabox`，仅有旧目录 `ss-cafe-tool` 时继续使用旧目录。开发版写入 EXE 所在目录。
+- `cmd/noyabox` 负责入口、单实例、启动参数和主题。根包负责三语名称、数据路径和构建模式。普通版默认使用用户配置目录的 `noyabox`，仅有非空旧目录 `ss-cafe-tool` 时询问迁移或新建。迁移校验并提交成功后清理旧目录，选择新建时保留旧目录。开发版写入 EXE 所在目录。
 - `toolbox` 管理原生界面、区服、下载、启动和诊断。`jploc` 处理日服汉化和国服资源补丁。`tracker` 提供招募档案引擎，开发版档案在 EXE 旁的 `tracker` 子目录。
 - 测试用临时目录、模拟清单和隔离实例。不要对真实游戏、用户档案或生产资源运行写入、安装、修复、卸载或上传操作。发布和外部推送需要用户明确授权。
 
@@ -53,9 +53,13 @@ go build -tags devbuild -trimpath -ldflags='-s -w -H=windowsgui -linkmode=intern
 ```powershell
 ./tools/mygo-ui.ps1
 ./tools/mygo-ui.ps1 -Light
+./tools/mygo-ui.ps1 -Migration Copy
+./tools/mygo-ui.ps1 -Migration Fresh
 ```
 
 脚本为每次运行在 `build/noyabox-*` 下构建独立验证版，预设空的国服、日服目录，使用用户临时目录的独立 socket 和会话。普通版与日常开发版均不链接自动化插件。脚本通过 `-tags devbuild,mygo_automation` 链接插件并设置 `MYGO_AUTOMATION` 指定 socket。MyGo 在桌面上链接该插件后即使未指定 socket 也会监听。`-Light` 仅影响自动化实例。脚本退出时关闭会话并回收该实例，保留验证产物。
+
+迁移场景使用 PowerShell 7.4 及以上、`-tags profile_test,mygo_automation` 和仅限验证进程的临时 `APPDATA`。安装器用 `./tools/installer/smoke.ps1` 验证，测试版的文件、快捷方式和当前用户注册表项均按 GUID 隔离。
 
 自定义场景先读取快照，优先用稳定的控件键。操作后用 `--settle` 和 `wait` 检查目标状态，保存截图。
 

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/stellasora-cafe/noyabox/tracker"
@@ -21,7 +22,15 @@ func TestTrackerWorkbenchNavigation(t *testing.T) {
 	s.status = "引擎已连接"
 	s.app = tracker.AppState{ActiveAccount: "one", ArchivePath: "tracker/records.json", Accounts: []tracker.Account{{Key: "one", Name: "旅行者", UID: "12345"}}, Summary: tracker.Summary{UID: "12345", Categories: []tracker.Category{{Name: "常驻", Limit: 80, Pity: 40}}}}
 	s.home.RecentFive = []tracker.RecentFive{{Name: "测试五星"}}
-	s.records = tracker.RecordsQueryResult{Pools: []tracker.Pool{{Name: "测试卡池", Entries: []tracker.PoolEntry{{Name: "测试五星", Result: "UP"}}}}, PageInfo: tracker.PageInfo{Total: 1, Page: 1, PageSize: 30}}
+	interval := 60
+	s.records = tracker.RecordsQueryResult{
+		Pools: []tracker.Pool{{Name: "测试卡池", Well: true, Entries: []tracker.PoolEntry{
+			{ItemID: 86023, Kind: "reward", Name: "雪夜限定简历自选包", Result: "井", Reward: true},
+			{ItemID: 166, Kind: "traveler", Name: "小禾（圣夜）", Result: "UP"},
+			{ItemID: 158, Kind: "traveler", Name: "菈露（圣夜）", Result: "副UP", Interval: &interval},
+		}}},
+		PageInfo: tracker.PageInfo{Total: 1, Page: 1, PageSize: 30},
+	}
 	s.roster.Characters = []tracker.Character{{Name: "测试旅人", Level: 60, ID: 11}}
 	s.affinity = tracker.AffinityData{UID: "98765", Entries: []tracker.AffinityEntry{{Name: "测试旅人", Ratio: 0.5}}}
 	s.calendar.Items = []tracker.CalendarItem{{Name: "测试活动"}}
@@ -41,6 +50,12 @@ func TestTrackerWorkbenchNavigation(t *testing.T) {
 			t.Fatalf("账号与设置缺少引擎来源或同步操作: %v", view.Texts())
 		}
 		if i == 1 {
+			view.Advance(300 * time.Millisecond)
+			for _, item := range []string{"雪夜限定简历自选包", "小禾（圣夜）", "菈露（圣夜）", "副UP", "60 抽"} {
+				if !view.HasText(item) {
+					t.Errorf("卡池分组缺少 %s", item)
+				}
+			}
 			checkBindings(t, view)
 			if err := view.Click("详细记录"); err != nil {
 				t.Fatal(err)

@@ -3,6 +3,7 @@ package jploc
 import (
 	"bufio"
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/stellasora-cafe/noyabox/internal/packfeed"
 )
 
 type InstalledFile struct {
@@ -44,6 +47,8 @@ type InstallStatus struct {
 }
 type Manager struct {
 	profile       *Profile
+	base          *packfeed.Release
+	baseKey       ed25519.PublicKey
 	DataDir       string
 	BackupDir     string
 	RemoteClient  RemoteClient

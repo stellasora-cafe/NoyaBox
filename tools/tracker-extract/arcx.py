@@ -91,7 +91,7 @@ class BinaryReader:
         return self.position == len(self.data)
 
 
-def decode_row(data, names):
+def decode_row(data, names, repeated=()):
     reader = BinaryReader(data)
     row = {}
     while not reader.at_end():
@@ -110,11 +110,16 @@ def decode_row(data, names):
         else:
             raise ValueError(f"unsupported protobuf wire type {wire}")
         if number in names:
-            row[names[number]] = value.decode("utf-8") if wire == 2 else value
+            name = names[number]
+            decoded = value.decode("utf-8") if wire == 2 else value
+            if name in repeated:
+                row.setdefault(name, []).append(decoded)
+            else:
+                row[name] = decoded
     return row
 
 
-def read_table(archive, table, **fields):
+def read_table(archive, table, *, repeated=(), **fields):
     member = f"bin/{table}.bytes"
     reader = BinaryReader(archive.member(member))
     names = {number: name for name, number in fields.items()}
@@ -131,7 +136,7 @@ def read_table(archive, table, **fields):
             if has_key:
                 key_size = reader.integer(2) if key_kind == 0 else (4 if key_kind == 1 else 8)
                 reader.take(key_size)
-            rows.append(decode_row(reader.take(reader.integer(2)), names))
+            rows.append(decode_row(reader.take(reader.integer(2)), names, repeated))
         if not reader.at_end():
             raise ValueError("extra data after final row")
     except ValueError as error:

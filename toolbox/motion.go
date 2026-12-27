@@ -41,6 +41,27 @@ func (p *panel) slideIn(d time.Duration, dx, dy float32) s.Attr {
 	return s.Of(p.entrance(0, d, dx, dy), ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: d, Ease: easeOutCubic}, ExitDuration: d / 2}), s.Exit(s.Opacity(0)))
 }
 
+// Keep the section keyed while it leaves. Reopening mid-collapse then
+// reverses the same transition instead of adding a second copy to the layout.
+func (p *panel) foldSection(key string, visible func() bool, body func(), layout ...s.Attr) {
+	section := s.Of(s.Width(s.Fill), s.NoShrink(true), s.Of(layout...))
+	if !p.animated() {
+		ui.Show(visible, func() { ui.Column().Style(section).Children(body) })
+		return
+	}
+	folded := s.Of(s.Collapse(true), s.Opacity(0))
+	ui.For(func() []string {
+		if visible() {
+			return []string{key}
+		}
+		return nil
+	}, func(id string) string { return id }, func(string) {
+		ui.Column().Style(section,
+			ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: pageMotion, Ease: easeOutCubic}}),
+			s.Enter(folded), s.Exit(folded)).Children(body)
+	})
+}
+
 func controlMotion() s.Attr {
 	return ui.Animate(&ui.Transition{Colors: true, Animation: ui.Animation{Duration: 120 * time.Millisecond, Ease: easeOutCubic}})
 }

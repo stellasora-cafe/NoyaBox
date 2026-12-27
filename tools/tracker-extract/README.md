@@ -2,6 +2,8 @@
 
 从本机游戏归档生成 Tracker 的图鉴、卡池和图片。提取器离线读取 ARCX v102 和 Unity AssetBundle。
 
+旅人营地的六服称号、头像和卡面需要单独提取。参见[游戏资料卡素材](PROFILES.md)。
+
 ## 安装
 
 在仓库根目录执行。依赖在 Python 3.12 上验证，示例使用 `uv` 把虚拟环境建在临时目录。
@@ -32,7 +34,7 @@ uv pip install --python $extractPython -r tools/tracker-extract/requirements.txt
 ```text
 tracker/{cn,jp,intl,tw}/catalog.json
 tracker/{cn,jp,intl,tw}/banners.json
-tracker/assets/{travelers,discs,emblems}/<id>.png
+tracker/assets/{travelers,discs,emblems,rewards}/<id>.png
 toolbox/latest.json
 ```
 
@@ -42,4 +44,6 @@ toolbox/latest.json
 
 图鉴包括当前客户端中可见且可用的旅人和秘纹。每服卡池取同服归档里的名称、类型和开放日期，`fetched_at` 记录生成时间（UTC+8）。旅人和秘纹常驻池留空日期和 UP。新手池 `5` 的七位五星旅人同权，单值 `up` 沿用苍兰（ID `125`），名称随语言本地化。周年池 `1001` 的单值 UP 留空。
 
-图片从国服包提取全部图鉴旅人、五星秘纹和纹章，最长边上限 160 px。RGBA PNG 超过 25 KiB 时尝试 256 色索引 PNG，并保留较小的版本。每次提取会覆盖同名输出。
+提取器按卡池页签图标所在列识别 2.3 和旧版表结构。双 UP 卡池用 `up` 和 `secondary_up` 分别记录主、副 UP，抽到副 UP 后主 UP 保底继续累计。带自选奖励的卡池另有 `choice_reward`，含道具编号 `id` 和名称 `name`。招募记录在该期旅人池达到 120 抽时显示自选包，实际选择的旅人无法从抽卡记录推断。
+
+图片从国服包提取全部图鉴旅人、五星秘纹、纹章和卡池自选包，最长边上限 160 px。RGBA PNG 超过 25 KiB 时尝试 256 色索引 PNG，并保留较小的版本。每次提取会覆盖同名输出。

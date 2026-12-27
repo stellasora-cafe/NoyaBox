@@ -329,6 +329,11 @@ func (p ProbeClient) Probe(ctx context.Context, dir string) ProbeResult {
 	return p.probe(ctx, dir, false)
 }
 
+// ProbePatch also resolves the target game and client for preloading.
+func (p ProbeClient) ProbePatch(ctx context.Context, dir string) ProbeResult {
+	return p.probe(ctx, dir, true)
+}
+
 func (p ProbeClient) probe(ctx context.Context, dir string, resolveUpdateVersion bool) ProbeResult {
 	r := ProbeResult{Status: ProbeUnknown, Source: "direct"}
 	var e error
@@ -428,7 +433,7 @@ func (p ProbeClient) direct(ctx context.Context, dir string, r *ProbeResult, res
 		if r.Remote.ServerRevision > 0 {
 			remote := r.Remote
 			if _, err := p.readRemoteManifest(ctx, root, &remote); err == nil {
-				r.Remote.ResVer, r.Remote.DiffNo, r.Remote.ManifestMD5 = remote.ResVer, remote.DiffNo, remote.ManifestMD5
+				r.Remote = remote
 			}
 		}
 		return nil

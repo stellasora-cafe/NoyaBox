@@ -2,7 +2,6 @@ package tracker
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -42,8 +41,13 @@ func computeSparkRewards(groups []historyGroup, cat catalogLookup) map[int]spark
 			start, startErr := time.ParseInLocation(time.DateOnly, info.Start, sparkLocation)
 			end, endErr := time.ParseInLocation(time.DateOnly, info.End, sparkLocation)
 			if ok && info.UP != "" && startErr == nil && endErr == nil {
+				entry := PoolEntry{Name: info.UP, Kind: "traveler", Result: "井", Reward: true}
+				// A selection box does not tell us which traveler was claimed.
+				if choice := info.ChoiceReward; choice != nil {
+					entry.ItemID, entry.Name, entry.Kind = choice.ID, choice.Name, "reward"
+				}
 				p = &period{reward: sparkReward{start: start.Unix(), end: end.AddDate(0, 0, 1).Unix(),
-					entry: PoolEntry{Name: info.UP, Kind: "traveler", Result: "井", Reward: true}}}
+					entry: entry}}
 			}
 			periods[group.Gid] = p
 		}
@@ -57,6 +61,10 @@ func computeSparkRewards(groups []historyGroup, cat catalogLookup) map[int]spark
 		if p == nil || p.pulls < sparkPulls {
 			continue
 		}
+		if p.reward.entry.Kind == "reward" {
+			rewards[gid] = p.reward
+			continue
+		}
 		up := sparkName(p.reward.entry.Name)
 		// Resolve against catalog names even when no UP traveler was pulled.
 		// Travelers use three-digit IDs; forward IDs can have a fallback label.
@@ -65,7 +73,7 @@ func computeSparkRewards(groups []historyGroup, cat catalogLookup) map[int]spark
 				continue
 			}
 			name := cat.TravelerName(id)
-			if name != "" && name != "旅人 #"+strconv.Itoa(id) && sparkName(name) == up {
+			if name != "" && name != travelerPlaceholder(id) && sparkName(name) == up {
 				p.reward.entry.ItemID = id
 				rewards[gid] = p.reward
 				break

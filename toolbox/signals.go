@@ -4,6 +4,7 @@
 package toolbox
 
 import (
+	"maps"
 	"reflect"
 
 	"github.com/egoist/mygo/ui"
@@ -56,6 +57,10 @@ type filters struct {
 	character        int
 }
 type viewSignals struct {
+	campSignals
+	updateReady                                        *ui.Signal[string]
+	installingUpdate                                   *ui.Signal[bool]
+	hiddenGuides                                       *ui.Signal[map[string]bool]
 	scanning                                           *ui.Signal[bool]
 	receipt                                            *ui.Signal[launchReceipt]
 	outcome                                            *ui.Signal[actionNotice]
@@ -111,6 +116,7 @@ func bindSnapshot[T any](field **ui.Signal[T], value T) {
 
 func (p *panel) bindView() {
 	v := &viewSignals{portraits: ui.NewSignal(0), covers: ui.NewSignal(0)}
+	v.hiddenGuides = ui.NewSignalFunc(map[string]bool{}, maps.Equal[map[string]bool, map[string]bool])
 	p.signals = v
 	p.publish()
 	p.watchFeedback(v)
@@ -132,6 +138,10 @@ func (p *panel) publish() {
 		return
 	}
 	bind(&v.region, p.region)
+	bind(&v.updateReady, p.pendingUpdate.Tag)
+	bind(&v.installingUpdate, p.installingUpdate)
+	bindSnapshot(&v.campState, p.campState)
+	bind(&v.campPrompt, p.campPrompt)
 	bind(&v.scanning, p.scanning)
 	bind(&v.receipt, p.receipt)
 	bind(&v.outcome, p.outcome)

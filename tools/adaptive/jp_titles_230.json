@@ -1,0 +1,1403 @@
+{
+ "common": {
+  "Persistent_Store/AssetBundles/ui_commonex.unity3d": "5de26e036197c32f301fc59a849e3ef0eefb096e5dd64317f8f3d9ee89404da6",
+  "StellaSora_Data/StreamingAssets/InstallResource/ui_commonex.unity3d": "71aac22552fa8c47d75a553533bf44c973d5bae07f188708127ed93043d23404"
+ },
+ "files": {
+  "Persistent_Store/AssetBundles/ui_activity__301001.jp.unity3d": {
+   "before": "9d2e1dfb28560529d82c95867254226dfaa79e763b5e6a0dd928a9840b18228f",
+   "after": "d6f4861e02a98ef26eea48108bfef955fa202a48089ceb2affc91b11916d9a30",
+   "edits": [
+    [
+     "zs_activity_02_title",
+     "-4310038485663233142",
+     "-7932389031505647346",
+     "-2783985070628680435",
+     "-6870427789103813523",
+     [
+      422.0,
+      178.0
+     ],
+     [
+      890,
+      1813
+     ]
+    ],
+    [
+     "zs_activity_02_title",
+     "-174104353798755489",
+     "7147441167919977196",
+     "-2783985070628680435",
+     "-6870427789103813523",
+     [
+      422.0,
+      178.0
+     ],
+     [
+      890,
+      1813
+     ]
+    ]
+   ],
+   "original": "9d2e1dfb28560529d82c95867254226dfaa79e763b5e6a0dd928a9840b18228f"
+  },
+  "Persistent_Store/AssetBundles/ui_activity__510001.jp.unity3d": {
+   "before": "ee3fa62a227d39bbc3268b38c8c0c30b2c86f95a40c2d5caf1581d8ed994dd43",
+   "after": "68dadef57a6f7117de26ffdf9906b8359633e605f0f3c6a02ac657d8bb63dfd0",
+   "edits": [
+    [
+     "zs_result_win_1",
+     "2700188271225077317",
+     "-8805383666623563522",
+     "-7433200807601524032",
+     "8374308096288574690",
+     [
+      404.0,
+      108.0
+     ],
+     [
+      4002
+     ]
+    ]
+   ],
+   "original": "f7135fc82022f3ac20768d50a399011ed96cdf92c03436d11665b01ee9608186"
+  },
+  "Persistent_Store/AssetBundles/ui_activity__510005.jp.unity3d": {
+   "before": "748deca24ea707ce69244ac7a3f6cfcc3223297c29dcc179de6738967046daec",
+   "after": "6582ae803ad38ddfc8e044ddb9deac5ba2d8e7a1e57514d1997430bac7e16f97",
+   "edits": [
+    [
+     "zs_result_win_1",
+     "8882264765349038770",
+     "-2438090667566408746",
+     "-7433200807601524032",
+     "8374308096288574690",
+     [
+      404.0,
+      108.0
+     ],
+     [
+      7990
+     ]
+    ]
+   ],
+   "original": "19973f0da094857224880a77384f40502a50782b173a0b7b27fc07c3df3be8ea"
+  },
+  "Persistent_Store/AssetBundles/ui_activity__510006.jp.unity3d": {
+   "before": "519a5db81f1414315b379aaae35b2ab758a297e07de8c4f71461525bd9a65d24",
+   "after": "b1027a8c0105d144e84c4b7e426413bff277ed80576a980a9948b5c5beec0e3f",
+   "edits": [
+    [
+     "zs_result_win_1",
+     "7533644059729708963",
+     "771329033355951351",
+     "-7433200807601524032",
+     "8374308096288574690",
+     [
+      404.0,
+      108.0
+     ],
+     [
+      10758
+     ]
+    ]
+   ],
+   "original": "1c76479f74ea3e549150240bbaeef29ee4b806dc4648c9614cccddccd5cd1843"
+  },
+  "Persistent_Store/AssetBundles/ui_activity__510007.jp.unity3d": {
+   "before": "2ff92b1a7574728182d97f7c550aab1b61558cbd946528fefb0a65e1fde7735d",
+   "after": "50e9907423164f5935ee794c3656183d47c2ce6df577f57e0ca05a2a1b676aa4",
+   "edits": [
+    [
+     "zs_result_win_1",
+     "-240855520784762497",
+     "-3302939925578683435",
+     "-7433200807601524032",
+     "8374308096288574690",
+     [
+      404.0,
+      108.0
+     ],
+     [
+      3033
+     ]
+    ]
+   ],
+   "original": "98b679ff81c0c05eaf45edb204b11db89228bbf8c1ac5338235de2662a5c3d4b"
+  },
+  "Persistent_Store/AssetBundles/ui_activity__510008.jp.unity3d": {
+   "before": "9748402cbd561cf9ae9ffc4c7ae9d7640527aa0bdde89a1235480e066d50a97c",
+   "after": "68a6f3398c1d2fa1c5611cc92c507936ee54438218266bbef01ff242676c05b9",
+   "edits": [
+    [
+     "zs_result_win_1",
+     "1701497756402322098",
+     "-5616986558357598811",
+     "-7433200807601524032",
+     "8374308096288574690",
+     [
+      404.0,
+      108.0
+     ],
+     [
+      288
+     ]
+    ]
+   ],
+   "original": "fe56bb1308509ee2e7acd7dc365ba53dd8a196ec352c85ce2603157de9722ee7"
+  },
+  "Persistent_Store/AssetBundles/ui_activity__510009.jp.unity3d": {
+   "before": "129efa79b26eafe60b88adc6b0923e4107bcf4e77432f80c0262daf3d74020de",
+   "after": "11338e2a487f016423cec83439fffb5c05fbe2fbdd3cfabed3615ef05726cb94",
+   "edits": [
+    [
+     "zs_result_win_1",
+     "4121639564147437228",
+     "5707980125428125434",
+     "-7433200807601524032",
+     "8374308096288574690",
+     [
+      404.0,
+      108.0
+     ],
+     [
+      9361
+     ]
+    ]
+   ],
+   "original": "340d7459d44c4ee46f5bec3c02edd5b73f9a6bc3a2e4579fcb1f8e5b289c226b"
+  },
+  "Persistent_Store/AssetBundles/ui_battleresult.jp.unity3d": {
+   "before": "f24505ee8a5b3c877b0b6c2e1eab26f9cef7b7f60193aa32201b1024bf945b98",
+   "after": "5555683cf009785bf50552dcfea856a25dd1adf8243aa02a5a83dd9e1a5f9dd0",
+   "edits": [
+    [
+     "zs_battle_result_5",
+     "-7788700115986472296",
+     "-3383262665268975634",
+     "3576110295218365720",
+     "-788675085594331983",
+     [
+      488.0,
+      128.0
+     ],
+     [
+      1573,
+      2333
+     ]
+    ],
+    [
+     "zs_battle_result_5",
+     "-477519823150964686",
+     "-4306773216561880731",
+     "3576110295218365720",
+     "-788675085594331983",
+     [
+      487.0,
+      128.0
+     ],
+     [
+      1573,
+      2333
+     ]
+    ],
+    [
+     "zs_result_win_1",
+     "-3325200081850117597",
+     "-1413055421218161329",
+     "-7433200807601524032",
+     "8374308096288574690",
+     [
+      404.0,
+      108.0
+     ],
+     [
+      2332
+     ]
+    ],
+    [
+     "zs_result_win_3",
+     "-6379363640775982771",
+     "-2018235480686902294",
+     "3984462218339273748",
+     "-1290887186740574308",
+     [
+      404.0,
+      108.0
+     ],
+     [
+      1574
+     ]
+    ]
+   ],
+   "original": "f24505ee8a5b3c877b0b6c2e1eab26f9cef7b7f60193aa32201b1024bf945b98"
+  },
+  "Persistent_Store/AssetBundles/ui_characterfavour.jp.unity3d": {
+   "before": "1d157a855871dbf6ab3f54acd438da58c0e6051442ea2f6569690bfc9800347b",
+   "after": "49ca93d03a2df57ee4763e7240ba3643029c325b3d9f0568f91a785ca80f6385",
+   "edits": [
+    [
+     "zs_favor_title",
+     "1124434469076150488",
+     "8394850004491702369",
+     "-2665926397953477051",
+     "-5780506385594780597",
+     [
+      414.0,
+      118.0
+     ],
+     [
+      4
+     ]
+    ]
+   ],
+   "original": "1d157a855871dbf6ab3f54acd438da58c0e6051442ea2f6569690bfc9800347b"
+  },
+  "Persistent_Store/AssetBundles/ui_characterskin.jp.unity3d": {
+   "before": "b034b94b487f9d6542d58ea371db9974ad8920c3fd795d287cba2c948067bdd0",
+   "after": "8d2592869f62e6cf40ef51dfa735b3c98a8086b14a0d894befde8096828e4f20",
+   "edits": [
+    [
+     "zs_favor_cgunlock",
+     "7400324828898071651",
+     "-1141640510775178721",
+     "174110387196792233",
+     "7748261034261945623",
+     [
+      214.0,
+      120.0
+     ],
+     [
+      1384
+     ]
+    ]
+   ],
+   "original": "b034b94b487f9d6542d58ea371db9974ad8920c3fd795d287cba2c948067bdd0"
+  },
+  "Persistent_Store/AssetBundles/ui_dispatch.jp.unity3d": {
+   "before": "681eeef1018b2c48bdd3d656d214eb647e7455fcc378a72a91e3f48e13de3176",
+   "after": "96a903280ce38a85a45f540a6cffc8723f7a9f2e64c6306215a3f09a95854590",
+   "edits": [
+    [
+     "zs_agent_title",
+     "6021142901344441282",
+     "416987230488872710",
+     "-3870705485538285180",
+     "8882390911403021901",
+     [
+      361.0,
+      99.0
+     ],
+     [
+      4
+     ]
+    ]
+   ],
+   "original": "681eeef1018b2c48bdd3d656d214eb647e7455fcc378a72a91e3f48e13de3176"
+  },
+  "Persistent_Store/AssetBundles/ui_dorm.jp.unity3d": {
+   "before": "3a9ea55d005b6e7a1b644da7a12a91af16f115329bdc3c12e36da5abad770b11",
+   "after": "74a5d6e76108071a162fd12022c160c3d204416e708ee621cf025162dd5bd8e4",
+   "edits": [
+    [
+     "zs_favor_title",
+     "7365039333850465721",
+     "5359713334367363913",
+     "-2665926397953477051",
+     "-5780506385594780597",
+     [
+      414.0,
+      118.0
+     ],
+     [
+      9082
+     ]
+    ]
+   ],
+   "original": "3a9ea55d005b6e7a1b644da7a12a91af16f115329bdc3c12e36da5abad770b11"
+  },
+  "Persistent_Store/AssetBundles/ui_infinitytower.jp.unity3d": {
+   "before": "ef8040d6a0cc79175282d1694b37ca2bbe2af89160f5d3ca8c6fb5c0341ab483",
+   "after": "7e0544c30b2614a39b80c8d27a8866c371a31061e389be5b507d82be962f0b34",
+   "edits": [
+    [
+     "zs_battle_result_5",
+     "-4258322406845180011",
+     "3030480851613877762",
+     "3576110295218365720",
+     "-788675085594331983",
+     [
+      487.0,
+      128.0
+     ],
+     [
+      367,
+      3799
+     ]
+    ],
+    [
+     "zs_battle_result_5",
+     "2080123102966401224",
+     "2962389941916036498",
+     "3576110295218365720",
+     "-788675085594331983",
+     [
+      487.0,
+      128.0
+     ],
+     [
+      367,
+      3799
+     ]
+    ],
+    [
+     "zs_infinitytower_complete",
+     "-4805551159332732471",
+     "-1979798677863139687",
+     "5043427093987318570",
+     "1564855332534647158",
+     [
+      487.0,
+      134.0
+     ],
+     [
+      368,
+      3800
+     ]
+    ],
+    [
+     "zs_infinitytower_complete",
+     "147159463896008002",
+     "2385770189759493193",
+     "5043427093987318570",
+     "1564855332534647158",
+     [
+      487.0,
+      134.0
+     ],
+     [
+      368,
+      3800
+     ]
+    ],
+    [
+     "zs_infinitytower_complete",
+     "2829752679780244259",
+     "6690749106730899250",
+     "5043427093987318570",
+     "1564855332534647158",
+     [
+      487.0,
+      134.0
+     ],
+     [
+      368,
+      3800
+     ]
+    ],
+    [
+     "zs_infinitytower_complete",
+     "6969931654725438957",
+     "2731251318404647420",
+     "5043427093987318570",
+     "1564855332534647158",
+     [
+      487.0,
+      134.0
+     ],
+     [
+      368,
+      3800
+     ]
+    ]
+   ],
+   "original": "ef8040d6a0cc79175282d1694b37ca2bbe2af89160f5d3ca8c6fb5c0341ab483"
+  },
+  "Persistent_Store/AssetBundles/ui_monthlycard.jp.unity3d": {
+   "before": "4e1438e99b17ddcf28467d15393f9160353fa202f474470fd326c7807bd332a2",
+   "after": "13a46996fe99e0834452d2752f9fb070872ae9c9202456d319752c721f780ab1",
+   "edits": [
+    [
+     "zs_MonthlyCard_title",
+     "-6840305932233417397",
+     "-8717737408638711110",
+     "-8244065981726619479",
+     "-4182172497463473417",
+     [
+      609.0,
+      155.0
+     ],
+     [
+      170
+     ]
+    ]
+   ],
+   "original": "4e1438e99b17ddcf28467d15393f9160353fa202f474470fd326c7807bd332a2"
+  },
+  "Persistent_Store/AssetBundles/ui_play_scoreboss.jp.unity3d": {
+   "before": "2541b015e64f3c9b5098492763a8119c94c2647b27812d485ba74b165489a182",
+   "after": "9e906d4c2786ae3c483cb6bff1f63a67807f9334a1a06f2c5bb8a25a35ac4d47",
+   "edits": [
+    [
+     "zs_result_win_4",
+     "-6816697766765062998",
+     "1255187725241162016",
+     "-3464990860793228096",
+     "9122571790068096226",
+     [
+      404.0,
+      108.0
+     ],
+     [
+      0
+     ]
+    ]
+   ],
+   "original": "2541b015e64f3c9b5098492763a8119c94c2647b27812d485ba74b165489a182"
+  },
+  "Persistent_Store/AssetBundles/ui_play_tracehuntbattle.jp.unity3d": {
+   "before": "92f419539549ecdf3067144ddccb2f974dc41ea4908cc6a1d839f7ff91c5b98a",
+   "after": "d6a4e25e711bedddb3b93bde06b820afa83d5b6813c5f6991c788811ae2575bc",
+   "edits": [
+    [
+     "zs_th_result_end_lang",
+     "-5594031794722198715",
+     "6462382711512914850",
+     "-1297869912091638608",
+     "-5528414714968985856",
+     [
+      484.0,
+      132.0
+     ],
+     [
+      573
+     ]
+    ],
+    [
+     "zs_th_result_lang",
+     "3560419957805009503",
+     "1142417580507054142",
+     "-8466160315335543140",
+     "5789812890379847494",
+     [
+      487.0,
+      134.0
+     ],
+     [
+      572
+     ]
+    ],
+    [
+     "zs_th_result_lang",
+     "8374046079722590759",
+     "-7732677488129064012",
+     "-8466160315335543140",
+     "5789812890379847494",
+     [
+      484.0,
+      132.0
+     ],
+     [
+      572
+     ]
+    ]
+   ],
+   "original": "92f419539549ecdf3067144ddccb2f974dc41ea4908cc6a1d839f7ff91c5b98a"
+  },
+  "Persistent_Store/AssetBundles/ui_play_trialbattle.jp.unity3d": {
+   "before": "b64c7f58761d1b8fd5675e1a5302501309f273d2f57a499337099ad6dfd4bb4b",
+   "after": "0506eb80acfc5980f4969e073b2176ca323ec679946a100811d5b781133dc3c3",
+   "edits": [
+    [
+     "zs_battle_result_5",
+     "-2244077604760161578",
+     "-6271916563491075258",
+     "3576110295218365720",
+     "-788675085594331983",
+     [
+      488.0,
+      128.0
+     ],
+     [
+      875
+     ]
+    ]
+   ],
+   "original": "b64c7f58761d1b8fd5675e1a5302501309f273d2f57a499337099ad6dfd4bb4b"
+  },
+  "Persistent_Store/AssetBundles/ui_roguebossresult.jp.unity3d": {
+   "before": "5e0dbfb4adacb6c6a2f9a91ac465149c9cd3cc53998a20605a101ce6827eaa25",
+   "after": "b3fd114683e86c003b65431747ddbdba38af8611d8d93d558bc778bb082869d0",
+   "edits": [
+    [
+     "zs_battle_result_5",
+     "-6856383672851066997",
+     "-6435669970139889257",
+     "3576110295218365720",
+     "-788675085594331983",
+     [
+      487.0,
+      128.0
+     ],
+     [
+      1
+     ]
+    ],
+    [
+     "zs_result_win_1",
+     "-4951719301055844075",
+     "-118868817900353818",
+     "-7433200807601524032",
+     "8374308096288574690",
+     [
+      404.0,
+      108.0
+     ],
+     [
+      0
+     ]
+    ]
+   ],
+   "original": "5e0dbfb4adacb6c6a2f9a91ac465149c9cd3cc53998a20605a101ce6827eaa25"
+  },
+  "Persistent_Store/AssetBundles/ui_soldier.jp.unity3d": {
+   "before": "646a034391ff41507274a6d59d9349ee1c60ccbcc6168cc1fce149964eeeb90c",
+   "after": "9cecad63835605d0445556f4fcf2201fa1e81aadc98e7afed1f6db482023a6d2",
+   "edits": [
+    [
+     "zs_soldier_result_end_expansion_lang",
+     "8302632702352092249",
+     "4198019007922597471",
+     "-3866029587884109408",
+     "-8370939262115133656",
+     [
+      444.0,
+      136.0
+     ],
+     [
+      45459
+     ]
+    ],
+    [
+     "zs_soldier_result_end_lang",
+     "-4993459878817663654",
+     "-3586879874379517303",
+     "3707451154394681846",
+     "6826765628564675023",
+     [
+      444.0,
+      136.0
+     ],
+     [
+      45461
+     ]
+    ],
+    [
+     "zs_soldier_result_expansion_lang",
+     "-8034089457903367854",
+     "-1656456093014385182",
+     "-7364341688619559250",
+     "24710308451149888",
+     [
+      440.0,
+      136.0
+     ],
+     [
+      45458
+     ]
+    ]
+   ],
+   "original": "646a034391ff41507274a6d59d9349ee1c60ccbcc6168cc1fce149964eeeb90c"
+  },
+  "Persistent_Store/AssetBundles/ui_startower.jp.unity3d": {
+   "before": "c169d2d248a9f331aaf0ea90e432c1c3ab86a2ceab972cb4ecbeb5fe79093ce3",
+   "after": "cd1fe9fe7fb0d18cb0749e807af06526b7106a8ff8f35734693cd40bf6ce20f6",
+   "edits": [
+    [
+     "zs_battle_result_4",
+     "-7389308632706562142",
+     "-508281895674779819",
+     "-1275477473609685892",
+     "-7121136574022752682",
+     [
+      487.0,
+      128.0
+     ],
+     [
+      12179
+     ]
+    ],
+    [
+     "zs_favor_title",
+     "980427580743568014",
+     "-3752840066519210189",
+     "-2665926397953477051",
+     "-5780506385594780597",
+     [
+      414.0,
+      118.0
+     ],
+     [
+      12977
+     ]
+    ]
+   ],
+   "original": "d9708e4fb7c61317ea7e4cf7dd4383567fa66a383e107b65e57301b08da279e4",
+   "art_only": "1e9468035b95599dd1836f835b169e39199a720a26bd50378ee005da65286bf2"
+  },
+  "Persistent_Store/AssetBundles/ui_training.jp.unity3d": {
+   "before": "83f9d7701578948e7f65c07c40fd5aeefc3ff1906a5cfc4863e600e165349c43",
+   "after": "00ea15781c3447d9bd1ecae3d7b882aa276327e8059ff15e991f4c8ec75ee298",
+   "edits": [
+    [
+     "zs_battle_result_5",
+     "-2080994371447521540",
+     "-8100502495543172343",
+     "3576110295218365720",
+     "-788675085594331983",
+     [
+      488.0,
+      128.0
+     ],
+     [
+      546
+     ]
+    ]
+   ],
+   "original": "83f9d7701578948e7f65c07c40fd5aeefc3ff1906a5cfc4863e600e165349c43"
+  },
+  "Persistent_Store/AssetBundles/ui_travelerduellevelselect.jp.unity3d": {
+   "before": "8e97ce0746e87afafa84bcdec398fbd2410725c86c3bf43f5e6c7b7a87c12a69",
+   "after": "8957f3e17986bf6f8b4d7746d44666b1832b6ea1c28010991110a3be036b7a5d",
+   "edits": [
+    [
+     "zs_challenge_text",
+     "2649347876252597140",
+     "-7545852653811099870",
+     "8688086046214557064",
+     "-3051151779975915722",
+     [
+      446.0,
+      95.0
+     ],
+     [
+      1861
+     ]
+    ],
+    [
+     "zs_challenge_text",
+     "8572849769354790057",
+     "2531176773331604351",
+     "8688086046214557064",
+     "-3051151779975915722",
+     [
+      446.0,
+      95.0
+     ],
+     [
+      1861
+     ]
+    ]
+   ],
+   "original": "8e97ce0746e87afafa84bcdec398fbd2410725c86c3bf43f5e6c7b7a87c12a69"
+  },
+  "Persistent_Store/AssetBundles/ui_tutorial.jp.unity3d": {
+   "before": "7a4cfbced01b278e352e3e5bc7376b31f9cf4555ae8acf0f7e9ebe0919bbfbfd",
+   "after": "5b58b02a4c75e689b5e4ede4b47c5aa0333620d532966126a2d302c6afeebb3a",
+   "edits": [
+    [
+     "zs_battle_result_5",
+     "-4202259690399781291",
+     "-5190101236906968119",
+     "3576110295218365720",
+     "-788675085594331983",
+     [
+      488.0,
+      128.0
+     ],
+     [
+      453
+     ]
+    ]
+   ],
+   "original": "7a4cfbced01b278e352e3e5bc7376b31f9cf4555ae8acf0f7e9ebe0919bbfbfd"
+  },
+  "Persistent_Store/AssetBundles/ui_vampirebattle.jp.unity3d": {
+   "before": "d0204d47b39c2a69f65edf4e651e27c73f86a0b0382de35b3c81bcc9ac8caf4b",
+   "after": "0e99d52788a2dd895f66e04762d163e345cd3b03e57bf5f6bdcabd572ba3880f",
+   "edits": [
+    [
+     "zs_battle_result_5",
+     "-6014650183736075324",
+     "-1678393169217125360",
+     "3576110295218365720",
+     "-788675085594331983",
+     [
+      488.0,
+      128.0
+     ],
+     [
+      7117
+     ]
+    ],
+    [
+     "zs_survivor_victory",
+     "879271667829663495",
+     "6603336085170362570",
+     "3200754713473169103",
+     "7324233095108945204",
+     [
+      526.0,
+      137.0
+     ],
+     [
+      7116
+     ]
+    ]
+   ],
+   "original": "d0204d47b39c2a69f65edf4e651e27c73f86a0b0382de35b3c81bcc9ac8caf4b"
+  },
+  "StellaSora_Data/StreamingAssets/InstallResource/ui_activity__301001.jp.unity3d": {
+   "before": "e30cee31ea4e35bfb551fd920b3edeb5de392b64494ea8131393e5b196ddb448",
+   "after": "286ecd7d8c66b057b3deb358b2debcef7ad5c258018e644aa3e4d13c23348073",
+   "edits": [
+    [
+     "zs_activity_02_title",
+     "-5600912521803234661",
+     "-9000710744017917770",
+     "-2783985070628680435",
+     "-6870427789103813523",
+     [
+      422.0,
+      178.0
+     ],
+     [
+      890,
+      1813
+     ]
+    ],
+    [
+     "zs_activity_02_title",
+     "4358081725122007776",
+     "-6831236303704583607",
+     "-2783985070628680435",
+     "-6870427789103813523",
+     [
+      422.0,
+      178.0
+     ],
+     [
+      890,
+      1813
+     ]
+    ]
+   ],
+   "original": "e30cee31ea4e35bfb551fd920b3edeb5de392b64494ea8131393e5b196ddb448"
+  },
+  "StellaSora_Data/StreamingAssets/InstallResource/ui_activity__510001.jp.unity3d": {
+   "before": "ec8eb53a7c0b02f3ba6b3b2adc7923bb44fc9646cfcc4fa3c55fe90f63cd19a5",
+   "after": "dc6337a4e6b2fc504f7d50796e4274cbd639c0d7994d1532e54faa104979ba3a",
+   "edits": [
+    [
+     "zs_result_win_1",
+     "6061774880283769194",
+     "815864680066773298",
+     "-7433200807601524032",
+     "8374308096288574690",
+     [
+      404.0,
+      108.0
+     ],
+     [
+      4002
+     ]
+    ]
+   ],
+   "original": "3871645d77e3df7c8c956685d871f97a4c7e38ac46102a68a490934154c04604"
+  },
+  "StellaSora_Data/StreamingAssets/InstallResource/ui_activity__510005.jp.unity3d": {
+   "before": "7d756c8b4bebc0d02d1b363fd913411593decf4f4e0acee44a1f98ef841c47d6",
+   "after": "af6eecf239ff130baba7089e9cbd2b5d3b466da94413edf3a5920d60393b2d57",
+   "edits": [
+    [
+     "zs_result_win_1",
+     "5773985150511162095",
+     "-2469066612026922905",
+     "-7433200807601524032",
+     "8374308096288574690",
+     [
+      404.0,
+      108.0
+     ],
+     [
+      7992
+     ]
+    ]
+   ],
+   "original": "5d6937ee964f5c28231cb0e9c94f7cc13abe0d84aec1c105a61098e28e5b4066"
+  },
+  "StellaSora_Data/StreamingAssets/InstallResource/ui_activity__510006.jp.unity3d": {
+   "before": "200d9f7544a0c846302e1c4db76daa531de7755c58c2aaaaaf1de62b42326e85",
+   "after": "8e9e0db23f64679a571cb9883da9972be66dc9b5f67306e1872b6233cb35f1a8",
+   "edits": [
+    [
+     "zs_result_win_1",
+     "5469121015588542323",
+     "-4001685433638795667",
+     "-7433200807601524032",
+     "8374308096288574690",
+     [
+      404.0,
+      108.0
+     ],
+     [
+      10381
+     ]
+    ]
+   ],
+   "original": "0bec09be8dc99c36b7dbd3998ba7f0cff4019ea1b43a490b0ebcab0b13e5280b"
+  },
+  "StellaSora_Data/StreamingAssets/InstallResource/ui_activity__510007.jp.unity3d": {
+   "before": "8e5182a5a8f3f040c8df6ace795387e807d5c5ed2de045d0cf87111e79a7fda1",
+   "after": "ffbb735b7d9e585e316bf107a1eed18d586eca091c2da11e3ca8a0e119e4e339",
+   "edits": [
+    [
+     "zs_result_win_1",
+     "-3707447960747972538",
+     "4748252535820624495",
+     "-7433200807601524032",
+     "8374308096288574690",
+     [
+      404.0,
+      108.0
+     ],
+     [
+      3033
+     ]
+    ]
+   ],
+   "original": "695b20ae70cc1e4a27a210da3bdf5da7bfcbab51102793485aa316e92996c7cf"
+  },
+  "StellaSora_Data/StreamingAssets/InstallResource/ui_battleresult.jp.unity3d": {
+   "before": "ff269fbdcd99b8265c1ca9921b7436eb95abfe81352355b882dd9c5fb9d66ce7",
+   "after": "1d409d8d770cca8fad360a6504481ab2d120ab1476ce4dbbe329612372492b63",
+   "edits": [
+    [
+     "zs_battle_result_5",
+     "3126393788039124316",
+     "8924667288414456360",
+     "3576110295218365720",
+     "-788675085594331983",
+     [
+      487.0,
+      128.0
+     ],
+     [
+      1573,
+      2333
+     ]
+    ],
+    [
+     "zs_battle_result_5",
+     "5837924245092246062",
+     "-2511711964230699400",
+     "3576110295218365720",
+     "-788675085594331983",
+     [
+      488.0,
+      128.0
+     ],
+     [
+      1573,
+      2333
+     ]
+    ],
+    [
+     "zs_result_win_1",
+     "-7712957604054003940",
+     "7025164203166658194",
+     "-7433200807601524032",
+     "8374308096288574690",
+     [
+      404.0,
+      108.0
+     ],
+     [
+      2332
+     ]
+    ],
+    [
+     "zs_result_win_3",
+     "-5401095513684642472",
+     "-702213606562077981",
+     "3984462218339273748",
+     "-1290887186740574308",
+     [
+      404.0,
+      108.0
+     ],
+     [
+      1574
+     ]
+    ]
+   ],
+   "original": "ff269fbdcd99b8265c1ca9921b7436eb95abfe81352355b882dd9c5fb9d66ce7"
+  },
+  "StellaSora_Data/StreamingAssets/InstallResource/ui_characterfavour.jp.unity3d": {
+   "before": "a3299bb17aa2a7176cb3b704db57a56dfb120ae61d234f67f13860f9241ce52c",
+   "after": "6288b1df18cbd17ee21eb9ccbbfe1270ca2ce8609073ae38b408f09aed932ddb",
+   "edits": [
+    [
+     "zs_favor_title",
+     "-8706302241953278186",
+     "-7819710689276630830",
+     "-2665926397953477051",
+     "-5780506385594780597",
+     [
+      414.0,
+      118.0
+     ],
+     [
+      4
+     ]
+    ]
+   ],
+   "original": "a3299bb17aa2a7176cb3b704db57a56dfb120ae61d234f67f13860f9241ce52c"
+  },
+  "StellaSora_Data/StreamingAssets/InstallResource/ui_characterskin.jp.unity3d": {
+   "before": "4be8bf04aa29634b5bd1371b08a3c00a88b7b1cbc71a7334a0485c0a27c5cc07",
+   "after": "b3dd437e2a847972ac85af259fe0626a6d520a15b9d1efd25e923299e2d34627",
+   "edits": [
+    [
+     "zs_favor_cgunlock",
+     "-5807286504346054113",
+     "-2605709425082094832",
+     "174110387196792233",
+     "7748261034261945623",
+     [
+      214.0,
+      120.0
+     ],
+     [
+      1360
+     ]
+    ]
+   ],
+   "original": "4be8bf04aa29634b5bd1371b08a3c00a88b7b1cbc71a7334a0485c0a27c5cc07"
+  },
+  "StellaSora_Data/StreamingAssets/InstallResource/ui_dispatch.jp.unity3d": {
+   "before": "6b140330d883d3850b32a88d221386b9ee1fdf0d72b47fc62e3d2a5bdb5dcafa",
+   "after": "7b07e226e1a5c5a9238f4951abce94b8aaf556305bfed2aa7592e03a7be1a2c1",
+   "edits": [
+    [
+     "zs_agent_title",
+     "6409904472286764960",
+     "-6183525646743751629",
+     "-3870705485538285180",
+     "8882390911403021901",
+     [
+      361.0,
+      99.0
+     ],
+     [
+      4
+     ]
+    ]
+   ],
+   "original": "6b140330d883d3850b32a88d221386b9ee1fdf0d72b47fc62e3d2a5bdb5dcafa"
+  },
+  "StellaSora_Data/StreamingAssets/InstallResource/ui_dorm.jp.unity3d": {
+   "before": "6ca9cf11caea06c5735dd410a3971cc81cfd06590c3393938135b1a526a52d90",
+   "after": "df3cfea602320f158338595b421601717f3c4f4573103511d351aef2eea0157f",
+   "edits": [
+    [
+     "zs_favor_title",
+     "1553693868516214820",
+     "747866190870004470",
+     "-2665926397953477051",
+     "-5780506385594780597",
+     [
+      414.0,
+      118.0
+     ],
+     [
+      5902
+     ]
+    ]
+   ],
+   "original": "6ca9cf11caea06c5735dd410a3971cc81cfd06590c3393938135b1a526a52d90"
+  },
+  "StellaSora_Data/StreamingAssets/InstallResource/ui_infinitytower.jp.unity3d": {
+   "before": "84b584402ee8fb7c54f9d6945a4f7e3abff2e6ebea8429eb7a3637bb527f3719",
+   "after": "fcd5837e6a14597464180c821ee056ebd64bc47f780ddf9e4c54933c28760cf1",
+   "edits": [
+    [
+     "zs_battle_result_5",
+     "8755780081690547333",
+     "-5024235036678385630",
+     "3576110295218365720",
+     "-788675085594331983",
+     [
+      487.0,
+      128.0
+     ],
+     [
+      2257
+     ]
+    ],
+    [
+     "zs_infinitytower_complete",
+     "-4647630422931867273",
+     "3101463544102326896",
+     "5043427093987318570",
+     "1564855332534647158",
+     [
+      487.0,
+      134.0
+     ],
+     [
+      2258
+     ]
+    ],
+    [
+     "zs_infinitytower_complete",
+     "8021057750665513059",
+     "-8082089072679766639",
+     "5043427093987318570",
+     "1564855332534647158",
+     [
+      487.0,
+      134.0
+     ],
+     [
+      2258
+     ]
+    ]
+   ],
+   "original": "84b584402ee8fb7c54f9d6945a4f7e3abff2e6ebea8429eb7a3637bb527f3719"
+  },
+  "StellaSora_Data/StreamingAssets/InstallResource/ui_monthlycard.jp.unity3d": {
+   "before": "6d940e16d2b18bd1f8ef26e78bb55b947799452f2eddad819d00b82ff1522173",
+   "after": "20eed9197ddefe451074ebde2f43bfbf0849f4a812f1116a606be80d393bd7e3",
+   "edits": [
+    [
+     "zs_MonthlyCard_title",
+     "-3653931614081857113",
+     "2747319457278096138",
+     "-8244065981726619479",
+     "-4182172497463473417",
+     [
+      609.0,
+      155.0
+     ],
+     [
+      170
+     ]
+    ]
+   ],
+   "original": "6d940e16d2b18bd1f8ef26e78bb55b947799452f2eddad819d00b82ff1522173"
+  },
+  "StellaSora_Data/StreamingAssets/InstallResource/ui_play_scoreboss.jp.unity3d": {
+   "before": "583f51593d7e0b7fcab5b5952afe9b61bfce7a5bd2fc6014e2bbdb6181480f05",
+   "after": "67ee8650f01b9dd3afa94ea188dadd957735044e0b5bc66d4e5a80187716c6d7",
+   "edits": [
+    [
+     "zs_result_win_4",
+     "959474073034319773",
+     "156631081556789687",
+     "-3464990860793228096",
+     "9122571790068096226",
+     [
+      404.0,
+      108.0
+     ],
+     [
+      0
+     ]
+    ]
+   ],
+   "original": "583f51593d7e0b7fcab5b5952afe9b61bfce7a5bd2fc6014e2bbdb6181480f05"
+  },
+  "StellaSora_Data/StreamingAssets/InstallResource/ui_play_tracehuntbattle.jp.unity3d": {
+   "before": "1af4022a8d8fbec8a2891145164ea62b1bdbdab78f41303f233640512a16a4d5",
+   "after": "de7f988f36171dddd59b8d58d324895a21d505ebafeda953fe7bf3f8d41fa179",
+   "edits": [
+    [
+     "zs_th_result_end_lang",
+     "6903433895387941124",
+     "-6378547140925397717",
+     "-1297869912091638608",
+     "-5528414714968985856",
+     [
+      484.0,
+      132.0
+     ],
+     [
+      573
+     ]
+    ],
+    [
+     "zs_th_result_lang",
+     "-5946764999695842378",
+     "-7819802644401988645",
+     "-8466160315335543140",
+     "5789812890379847494",
+     [
+      484.0,
+      132.0
+     ],
+     [
+      572
+     ]
+    ],
+    [
+     "zs_th_result_lang",
+     "-4738673369415956832",
+     "4982417081658456306",
+     "-8466160315335543140",
+     "5789812890379847494",
+     [
+      487.0,
+      134.0
+     ],
+     [
+      572
+     ]
+    ]
+   ],
+   "original": "1af4022a8d8fbec8a2891145164ea62b1bdbdab78f41303f233640512a16a4d5"
+  },
+  "StellaSora_Data/StreamingAssets/InstallResource/ui_play_trialbattle.jp.unity3d": {
+   "before": "0dcc387a42273347875bb215b9b040a5067f32be941b2588d64ec36442e11376",
+   "after": "acbe13dc78f65c9e00de3d0e929afdd266e9ee4af271d249a8665ef2e5e277be",
+   "edits": [
+    [
+     "zs_battle_result_5",
+     "-5168289614652477785",
+     "-6792843337340030014",
+     "3576110295218365720",
+     "-788675085594331983",
+     [
+      488.0,
+      128.0
+     ],
+     [
+      875
+     ]
+    ]
+   ],
+   "original": "0dcc387a42273347875bb215b9b040a5067f32be941b2588d64ec36442e11376"
+  },
+  "StellaSora_Data/StreamingAssets/InstallResource/ui_roguebossresult.jp.unity3d": {
+   "before": "8c1bcb7c70642269ac79d61d650a21f762e9ab05f2e789daff3161f5c3ab198e",
+   "after": "f553780890ac6f958b0e67c8ac09f50ee4dbdf0a0ae7081375e896bd6b67ac06",
+   "edits": [
+    [
+     "zs_battle_result_5",
+     "-1864750748323315178",
+     "8874624625564122470",
+     "3576110295218365720",
+     "-788675085594331983",
+     [
+      487.0,
+      128.0
+     ],
+     [
+      1
+     ]
+    ],
+    [
+     "zs_result_win_1",
+     "-112806555639128916",
+     "-1124429435121680911",
+     "-7433200807601524032",
+     "8374308096288574690",
+     [
+      404.0,
+      108.0
+     ],
+     [
+      0
+     ]
+    ]
+   ],
+   "original": "8c1bcb7c70642269ac79d61d650a21f762e9ab05f2e789daff3161f5c3ab198e"
+  },
+  "StellaSora_Data/StreamingAssets/InstallResource/ui_soldier.jp.unity3d": {
+   "before": "d93f7a7a71459cf13623c3e54394c45fe8cf295434d1332c7e8b964d3833569d",
+   "after": "7e26a065fc16dcaa793eaa29dc0bb17eedede6fbca0eae5567269f488264f16a",
+   "edits": [
+    [
+     "zs_soldier_result_end_expansion_lang",
+     "1946527086601910660",
+     "2637088425032729655",
+     "-3866029587884109408",
+     "-8370939262115133656",
+     [
+      444.0,
+      136.0
+     ],
+     [
+      41730
+     ]
+    ],
+    [
+     "zs_soldier_result_end_lang",
+     "475237648537735536",
+     "6797597248309245667",
+     "3707451154394681846",
+     "6826765628564675023",
+     [
+      444.0,
+      136.0
+     ],
+     [
+      41733
+     ]
+    ],
+    [
+     "zs_soldier_result_expansion_lang",
+     "6741183217688411378",
+     "1723731988316886400",
+     "-7364341688619559250",
+     "24710308451149888",
+     [
+      440.0,
+      136.0
+     ],
+     [
+      41729
+     ]
+    ]
+   ],
+   "original": "d93f7a7a71459cf13623c3e54394c45fe8cf295434d1332c7e8b964d3833569d"
+  },
+  "StellaSora_Data/StreamingAssets/InstallResource/ui_startower.jp.unity3d": {
+   "before": "ae8a970ace1ef7497e9fa972a18b5fbbe4acd92d661c6aa841ebaf76f58fcde1",
+   "after": "56e67c05e16f9c1454266c088bea7a5b66224dfdba498158fa599b0299385cd5",
+   "edits": [
+    [
+     "zs_battle_result_4",
+     "-6619388339025317161",
+     "-9093480726242537812",
+     "-1275477473609685892",
+     "-7121136574022752682",
+     [
+      487.0,
+      128.0
+     ],
+     [
+      11960
+     ]
+    ],
+    [
+     "zs_favor_title",
+     "5823872763709141208",
+     "-3689880413118643326",
+     "-2665926397953477051",
+     "-5780506385594780597",
+     [
+      414.0,
+      118.0
+     ],
+     [
+      12758
+     ]
+    ]
+   ],
+   "original": "4aa1465cb58415fe2f941b9211da9b51e219f76f2b416a717870d0a298ae4abf",
+   "art_only": "a9c968552c037d23f0955b0887857c1c88274dea148059813304365057e74d28"
+  },
+  "StellaSora_Data/StreamingAssets/InstallResource/ui_travelerduellevelselect.jp.unity3d": {
+   "before": "9c100d3f1e4a16ee2b9130b487415beba70b2cfeff88a56e7a2c3762e61fd507",
+   "after": "fd16ead4d9327a26a04f0976facc2cd31756c7311828bb165f6db1dd984afc1a",
+   "edits": [
+    [
+     "zs_challenge_text",
+     "-2771871735637489376",
+     "-5020550767136191203",
+     "8688086046214557064",
+     "-3051151779975915722",
+     [
+      446.0,
+      95.0
+     ],
+     [
+      1861
+     ]
+    ],
+    [
+     "zs_challenge_text",
+     "-1454813861427687384",
+     "-7363977603491107926",
+     "8688086046214557064",
+     "-3051151779975915722",
+     [
+      446.0,
+      95.0
+     ],
+     [
+      1861
+     ]
+    ]
+   ],
+   "original": "9c100d3f1e4a16ee2b9130b487415beba70b2cfeff88a56e7a2c3762e61fd507"
+  },
+  "StellaSora_Data/StreamingAssets/InstallResource/ui_tutorial.jp.unity3d": {
+   "before": "6acc4ec73aa0b6f46b00ff2040c6a696f513893c319eb89efee1c7825eb499b8",
+   "after": "a95763b017311c8223c8d37d8ad770dc763a3aff0cfa37017fd15a3991176ff0",
+   "edits": [
+    [
+     "zs_battle_result_5",
+     "2404455293223170741",
+     "1949031288475037623",
+     "3576110295218365720",
+     "-788675085594331983",
+     [
+      488.0,
+      128.0
+     ],
+     [
+      453
+     ]
+    ]
+   ],
+   "original": "6acc4ec73aa0b6f46b00ff2040c6a696f513893c319eb89efee1c7825eb499b8"
+  },
+  "StellaSora_Data/StreamingAssets/InstallResource/ui_vampirebattle.jp.unity3d": {
+   "before": "f831b14b87fc42052b476fe787db14a42df7acb034bd6033ab5aad987404a5fd",
+   "after": "496419724ec8fdb6bab17854ac94d370648b803cd8441cecd3be6fa41d3fd17a",
+   "edits": [
+    [
+     "zs_battle_result_5",
+     "-6267140517710129919",
+     "1690805729944045609",
+     "3576110295218365720",
+     "-788675085594331983",
+     [
+      488.0,
+      128.0
+     ],
+     [
+      7050
+     ]
+    ],
+    [
+     "zs_survivor_victory",
+     "-5032915997050996484",
+     "4093165925228324323",
+     "3200754713473169103",
+     "7324233095108945204",
+     [
+      526.0,
+      137.0
+     ],
+     [
+      7049
+     ]
+    ]
+   ],
+   "original": "f831b14b87fc42052b476fe787db14a42df7acb034bd6033ab5aad987404a5fd"
+  }
+ }
+}

@@ -64,9 +64,112 @@ func OpenLauncher(parent context.Context, dataDirectory string, theme func(bool)
 
 // OpenLauncherWithAlerts also returns a main-thread callback for host warnings.
 func OpenLauncherWithAlerts(parent context.Context, dataDirectory string, theme func(bool) *ui.Theme, launchOnOpen bool, region string, protected bool) (*mygo.Window, func(string, bool, bool), func(string, string)) {
+	return OpenResidentLauncher(parent, dataDirectory, theme, launchOnOpen, region, protected, false, nil)
+}
+
+// OpenResidentLauncher can start hidden for a Steam launch with a linked account.
+func OpenResidentLauncher(parent context.Context, dataDirectory string, theme func(bool) *ui.Theme, launchOnOpen bool, region string, protected, hidden bool, migration *ProfileMigration) (*mygo.Window, func(string, bool, bool), func(string, string)) {
 	ctx, cancel := context.WithCancel(parent)
 	p := &panel{parent: ctx, dataDirectory: dataDirectory, theme: theme, animateUI: true}
 	p.appearance = readAppearance(dataDirectory)
+	ready := migration == nil && HasToolboxConsent(dataDirectory)
+	if ready {
+		p.loadPreferences()
+	}
+	var tray *mygo.Tray
+	start := func() {
+		if !ready {
+			p.loadPreferences()
+			ready = true
+		}
+		tray = p.installTray()
+		if tray == nil && hidden {
+			p.window.Show()
+		}
+		if HasCampConsent(dataDirectory) {
+			p.startCamp(false)
+		}
+		p.switchRegion(p.appearance.startRegion(dataDirectory, region))
+		p.startToolboxUpdates()
+		p.loadGames(region == "" && !launchOnOpen, false, p.publishRegionResult)
+		if launchOnOpen {
+			p.requestLaunch(protected)
+		}
+	}
+	window := mygo.NewWindow(mygo.WindowOptions{
+		Hidden: hidden && ready,
+		Title:  noyabox.NameZH, Width: launcherWidth, Height: launcherHeight, UseContentSize: true,
+		TitleBarStyle: mygo.TitleBarHidden, HideWindowButtons: true,
+		MinWidth: launcherMinWidth, MinHeight: launcherMinHeight, StateKey: "launcher",
+		DisableFullScreen: true,
+		Content: ui.View(func() {
+			p.launcherMigration(migration, mygo.App.Quit, func() {
+				p.launcherConsent(ready, start, mygo.App.Quit, func() {
+					p.view()
+					p.observeGames()
+				})
+			})
+		}),
+	})
+	p.window = window
+	if err := window.SetIcon(logoPNG); err != nil {
+		p.record("设置窗口图标", err.Error())
+	}
+	window.OnMaximize(func() { p.maximized = true; p.publish() })
+	window.OnUnmaximize(func() { p.maximized = false; p.publish() })
+	p.maximized = window.IsMaximized()
+	window.OnClose(func(event *mygo.CloseEvent) {
+		if p.installingUpdate && !p.restarting {
+			event.PreventDefault()
+			return
+		}
+		if migration != nil && migration.busy != nil && migration.busy.Peek() {
+			event.PreventDefault()
+			return
+		}
+		if !ready {
+			return
+		}
+		if !event.Quitting && !p.tracker.closing && tray != nil && tray.Visible() {
+			event.PreventDefault()
+			window.Hide()
+			return
+		}
+		if p.stopGameActions() {
+			p.quitAfterActions = event.Quitting
+			event.PreventDefault()
+		} else if p.tracker.stopBeforeClose() {
+			event.PreventDefault()
+		}
+	})
+	window.OnClosed(func() {
+		cancel()
+		if tray != nil {
+			tray.Destroy()
+		}
+	})
+	if ready {
+		start()
+	}
+	return window, func(requested string, launch, safe bool) {
+			if !ready {
+				region, launchOnOpen, protected = requested, launch, safe
+				return
+			}
+			if requested != "" {
+				p.switchRegion(launcherRegion(requested))
+			}
+			if launch && (requested == "" || launcherRegion(requested) == p.region) {
+				p.requestLaunch(safe)
+			}
+		}, func(title, message string) {
+			p.alertTitle, p.alertMessage = title, message
+			p.publish()
+		}
+}
+
+func (p *panel) loadPreferences() {
+	dataDirectory := p.dataDirectory
 	p.locSettings = loadPatchSettings(dataDirectory, regionJP)
 	p.cnLocSettings = loadPatchSettings(dataDirectory, regionCN)
 	p.tracker = newTracker(p, dataDirectory)
@@ -86,50 +189,6 @@ func OpenLauncherWithAlerts(parent context.Context, dataDirectory string, theme 
 	p.launchMode = readLaunchMode(dataDirectory)
 	p.checkFile = filepath.Join(dataDirectory, "stella-launch-check")
 	p.launchCheck = readLaunchCheck(dataDirectory)
-	window := mygo.NewWindow(mygo.WindowOptions{
-		Title: noyabox.NameZH, Width: launcherWidth, Height: launcherHeight, UseContentSize: true,
-		TitleBarStyle: mygo.TitleBarHidden, HideWindowButtons: true,
-		MinWidth: launcherMinWidth, MinHeight: launcherMinHeight, StateKey: "launcher",
-		DisableFullScreen: true,
-		Content: ui.View(func() {
-			p.view()
-			p.observeGames()
-		}),
-	})
-	p.window = window
-	if err := window.SetIcon(logoPNG); err != nil {
-		p.record("设置窗口图标", err.Error())
-	}
-	window.OnMaximize(func() { p.maximized = true; p.publish() })
-	window.OnUnmaximize(func() { p.maximized = false; p.publish() })
-	p.maximized = window.IsMaximized()
-	window.OnClose(func(event *mygo.CloseEvent) {
-		if p.stopGameActions() {
-			event.PreventDefault()
-		} else if p.tracker.stopBeforeClose() {
-			event.PreventDefault()
-		}
-	})
-	window.OnClosed(func() {
-		cancel()
-	})
-	selected := p.appearance.startRegion(dataDirectory, region)
-	p.switchRegion(selected)
-	p.loadGames(region == "" && !launchOnOpen, false, p.publishRegionResult)
-	if launchOnOpen {
-		p.requestLaunch(protected)
-	}
-	return window, func(region string, launch, protected bool) {
-			if region != "" {
-				p.switchRegion(launcherRegion(region))
-			}
-			if launch && (region == "" || launcherRegion(region) == p.region) {
-				p.requestLaunch(protected)
-			}
-		}, func(title, message string) {
-			p.alertTitle, p.alertMessage = title, message
-			p.publish()
-		}
 }
 
 func initialRegion(dataDirectory, region string) launcherRegion {
@@ -164,7 +223,7 @@ func savedInstallDirectory(dataDirectory string, profile regionProfile) string {
 func (p *panel) profile() regionProfile { return p.region.profile() }
 func (p *panel) regionLabel() string    { return p.profile().label }
 func (p *panel) canSwitchRegion() bool {
-	return p.cancel == nil && !p.confirmingWrite && p.launchDecision == nil
+	return !p.installingUpdate && p.cancel == nil && !p.confirmingWrite && p.launchDecision == nil
 }
 
 const (
@@ -457,6 +516,9 @@ func gameVersionStatus(label, remote, local string) string {
 }
 
 type panel struct {
+	campLink
+	toolboxUpdater
+	quitAfterActions                    bool
 	transfers                           map[launcherRegion]*gameTransfer
 	limiter                             downloadLimiter
 	scanning                            bool
@@ -790,6 +852,12 @@ func (p *panel) runWithSource(action, source string) {
 			if p.window.IsDestroyed() {
 				return
 			}
+			defer func() {
+				if p.quitAfterActions && p.cancel == nil && len(p.transfers) == 0 {
+					p.quitAfterActions = false
+					mygo.App.Quit()
+				}
+			}()
 			if transfer != nil && !p.finishTransfer(transfer, message, err) {
 				p.publish()
 				return

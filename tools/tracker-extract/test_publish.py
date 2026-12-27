@@ -26,7 +26,7 @@ class PublishTests(unittest.TestCase):
         items = [{"id": 123, "name": "Traveler", "kind": "traveler"},
                  {"id": 214001, "name": "Disc", "kind": "disc"}]
         banners = [{"gid": 1, "name": "Banner"}]
-        portraits = {Path(folder, "1.png"): b"sample" for folder in ("travelers", "discs", "emblems")}
+        portraits = {Path(folder, "1.png"): b"sample" for folder in ("travelers", "discs", "emblems", "rewards")}
         with (patch.object(sys, "argv", self.arguments(self.publish)),
               patch.object(extract, "Archive"), patch.object(extract, "extract_data", return_value=(items, banners)),
               patch.object(extract, "extract_portraits", return_value=portraits)):

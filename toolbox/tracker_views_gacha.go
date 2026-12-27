@@ -34,6 +34,17 @@ func recordDate(n int64) string {
 	return time.Unix(n, 0).Format("2006-01-02")
 }
 
+func poolEntryDetail(e tracker.PoolEntry) string {
+	if e.Interval == nil {
+		return recordDate(e.Time)
+	}
+	detail := intervalText(e.Interval)
+	if e.Time > 0 {
+		detail += " · " + time.Unix(e.Time, 0).Format("01-02")
+	}
+	return detail
+}
+
 func averageText(v *float64) string {
 	if v == nil {
 		return "—"
@@ -291,7 +302,7 @@ func (s *trackerController) recordsView() {
 				})
 			}
 
-			if r.Total == 0 {
+			if r.Total == 0 && s.app.Summary.Pulls > 0 {
 				ui.Text("没有符合条件的招募记录").Style(style.TextColor(style.Palette.TextMuted))
 			}
 		})
@@ -321,7 +332,7 @@ func (s *trackerController) poolCard(v tracker.Pool) {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10)).Children(func() {
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
-					ui.Text(v.Name).Style(style.FontSize(16), style.FontWeight(style.Bold), style.SingleLine(true), style.Ellipsis("…"))
+					ui.Text(v.Name).Tooltip(v.Name).Style(style.FontSize(16), style.FontWeight(style.Bold), style.SingleLine(true), style.Ellipsis("…"))
 					if v.Well {
 						pill("井", pal.well)
 					}
@@ -351,13 +362,20 @@ func (s *trackerController) poolCard(v tracker.Pool) {
 		ui.Box().Style(style.Width(style.Fill), style.Columns(style.Repeat(2, style.Fr(1))), style.Gap(8)).Children(func() {
 			for _, e := range v.Entries {
 				color := resultColor(e.Result)
-				ui.Row().Style(style.MinWidth(0), style.Align(style.Center), style.Gap(10), style.Padding(6, 10, 6, 6), style.Radius(cardRadius)).Material(smoothFill(pal.sunken.Alpha(.7))).Children(func() {
+				row := ui.Row().Style(style.MinWidth(0), style.Align(style.Center), style.Gap(8), style.Padding(6, 10, 6, 6), style.Radius(cardRadius)).Material(smoothFill(pal.sunken.Alpha(.7)))
+				if e.Kind == "reward" {
+					row.Style(style.ColumnSpan(2))
+				}
+				row.Children(func() {
 					s.avatar(e.Kind, e.ItemID, e.Name, 40, color.Alpha(.7))
 					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(1)).Children(func() {
-						ui.Text(e.Name).Style(style.FontSize(14), style.FontWeight(style.Bold), style.SingleLine(true), style.Ellipsis("…"))
-						ui.Text(intervalText(e.Interval)+" · "+recordDate(e.Time)).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true))
+						ui.Text(e.Name).Tooltip(e.Name).Style(style.FontSize(14), style.FontWeight(style.Bold), style.SingleLine(true), style.Ellipsis("…"))
+						ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(4)).Children(func() {
+							ui.Text(poolEntryDetail(e)).Tooltip(recordTime(e.Time)).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true))
+							ui.Spacer()
+							resultPill(e.Result)
+						})
 					})
-					resultPill(e.Result)
 				})
 			}
 		})

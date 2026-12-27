@@ -17,6 +17,8 @@ import (
 
 const (
 	locInstall          = "安装 / 更新补丁"
+	locAdaptive         = "安装自适应补丁"
+	locPreload          = "预载自适应包"
 	locImport           = "导入离线包"
 	locReapply          = "热更后安全重打"
 	locExternal         = "导入外部备份还原"
@@ -262,7 +264,7 @@ func protectLocLaunch(ctx context.Context, m locGuard, region launcherRegion, en
 		if remoteVer != "" {
 			verNote = fmt.Sprintf("（资源版本 %s）", remoteVer)
 		}
-		if region == regionJP && d.PatchedCount == 0 {
+		if d.PatchedCount == 0 {
 			return "", &launchDecision{
 				kind:         decisionHotfix,
 				title:        "检测到" + meta.regionName + "热更新",
@@ -355,7 +357,7 @@ func excludeLocalized(files []gameFile, status jploc.InstallStatus) []gameFile {
 }
 
 func isLocAction(action string) bool {
-	return action == locInstall || action == locImport || action == locReapply || action == locRestore || action == locRestoreForUpdate || action == locExternal
+	return action == locAdaptive || action == locPreload || action == locInstall || action == locImport || action == locReapply || action == locRestore || action == locRestoreForUpdate || action == locExternal
 }
 
 func runLocAction(ctx context.Context, m *jploc.Manager, region launcherRegion, s locSettings, dir, action, path string, rate *downloadRate, progress func(string, int, int)) (string, error) {
@@ -384,8 +386,65 @@ func runLocAction(ctx context.Context, m *jploc.Manager, region launcherRegion, 
 		}
 		return fmt.Sprintf("已还原 %d 个%s文件。", r.Changed, meta.originalName), nil
 	}
-	if len(s.JPLocEnabledModules) == 0 {
+	if action != locPreload && len(s.JPLocEnabledModules) == 0 {
 		return "", fmt.Errorf("请先至少勾选一项%s内容", meta.noun)
+	}
+	var selected *jploc.Manager
+	if action == locImport {
+		progress("正在识别离线包", 0, 1)
+		var err error
+		selected, _, err = m.ImportAdaptivePackage(ctx, path, progress)
+		if err != nil {
+			return "", err
+		}
+	} else {
+		progress("正在核对基础包版本", 0, 1)
+		status, err := m.Inspect(dir)
+		if err != nil {
+			return "", err
+		}
+		probe := m.ProbeClient.ProbePatch(ctx, dir)
+		if action != locPreload && probe.Status == jploc.ProbeUpdate {
+			return "", errors.New("请先完成游戏内更新并退出，再安装补丁")
+		}
+		selected, err = m.SelectAdaptive(ctx, status.Local, probe)
+		if err != nil {
+			return "", err
+		}
+		if selected == nil {
+			if action == locAdaptive || action == locPreload {
+				return "", errors.New("暂无匹配当前游戏和客户端版本的基础包，请刷新状态")
+			}
+			latest, err := m.RemoteClient.Latest(ctx)
+			if err != nil {
+				return "", err
+			}
+			if !staticPatchMatches(status.Local, latest, probe) {
+				return "", errors.New("当前游戏版本尚未适配，请稍后刷新状态")
+			}
+		} else {
+			selected.RemoteClient.RateLimit = rate.wait
+			if action != locPreload && status.HasPatchedFiles && !selected.AdaptiveInstalled(status) {
+				return "", errors.New("请先还原原版，再安装新补丁")
+			}
+			if err := selected.PreloadAdaptive(ctx, progress); err != nil {
+				return "", err
+			}
+		}
+	}
+	if selected != nil {
+		game := selected.AdaptiveInfo().Game
+		if action == locPreload {
+			return "已预载 " + game + " 自适应包。游戏内更新并校验完成后退出游戏，再点击安装。", nil
+		}
+		result, err := selected.ApplyAdaptive(ctx, dir, s.JPLocEnabledModules, progress)
+		if err != nil {
+			return "", err
+		}
+		if result == nil {
+			return "已预载 " + game + " 自适应包，未写入游戏。请还原旧补丁，完成游戏内更新和校验后再安装。", nil
+		}
+		return fmt.Sprintf("已验证%s自适应补丁，资源 %s，本次写入 %d 个文件。", meta.noun, result.State.ResVer, result.Changed), nil
 	}
 	profile := meta.profile
 	var source jploc.Source = jploc.RemoteClient{
@@ -411,6 +470,11 @@ func runLocAction(ctx context.Context, m *jploc.Manager, region launcherRegion, 
 		return fmt.Sprintf("当前所选%s模块均已处于最新状态（%s），无需改动文件。", meta.noun, r.State.ReleaseID), nil
 	}
 	return fmt.Sprintf("已完成%s（%s），本次同步 %d 个文件。", meta.noun, r.State.ReleaseID, r.Changed), nil
+}
+
+func staticPatchMatches(local jploc.LocalInfo, latest jploc.Latest, probe jploc.ProbeResult) bool {
+	return latest.ReleaseID != "" && local.GameVersion != "" && latest.GameVersion == local.GameVersion &&
+		probe.Status != jploc.ProbeUpdate && (probe.Remote.GameVersion == "" || probe.Remote.GameVersion == local.GameVersion)
 }
 
 func reportVerification(region launcherRegion, files, damaged []gameFile, s jploc.InstallStatus) (string, error) {

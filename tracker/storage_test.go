@@ -56,6 +56,51 @@ func storageGolden(t *testing.T) *store {
 	return storageOpen(t, root)
 }
 
+func TestCachedTravelerNamesFollowCatalogWithoutRewritingSave(t *testing.T) {
+	t.Setenv("STELLASORA_SERVER", "cn")
+	root := t.TempDir()
+	affinityPath := gameCachePath(root, "", "affinity")
+	rosterPath := gameCachePath(root, "", "roster")
+	affinity := []byte(`{"entries":[
+		{"id":166,"name":"旅人 #166","level":8,"exp":1,"need":4,"favorite":true},
+		{"id":121,"level":6,"exp":0},
+		{"id":114,"name":"原有名称","level":2,"exp":0},
+		{"id":199,"name":"旅人 #199","level":1,"exp":0}
+	]}`)
+	roster := []byte(`{"characters":[{"id":121,"name":"旅人 #121","level":60},{"id":166,"name":""}]}`)
+	storageOK(t, writeDiskFile(affinityPath, affinity))
+	storageOK(t, writeDiskFile(rosterPath, roster))
+	c, err := Start(t.Context(), Options{OutputDir: root, Offline: true}, nil)
+	storageOK(t, err)
+	defer c.Close(t.Context())
+	for _, tc := range []struct{ server, maple, nazuna string }{
+		{"cn", "枫", "小禾（圣夜）"}, {"jp", "カエデ", "ナズナ（聖夜）"},
+	} {
+		_, err = c.ServerSave(t.Context(), tc.server, new(true))
+		storageOK(t, err)
+		a, err := c.AffinityLoad(t.Context())
+		storageOK(t, err)
+		if len(a.Entries) != 4 || a.Entries[0].Name != tc.nazuna || !a.Entries[0].Favorite || a.Entries[0].Ratio != .25 ||
+			a.Entries[1].Name != tc.maple || a.Entries[2].Name != "原有名称" || a.Entries[3].Name != "旅人 #199" {
+			t.Fatalf("%s affinity: %+v", tc.server, a.Entries)
+		}
+		r, err := c.RosterLoad(t.Context())
+		storageOK(t, err)
+		if len(r.Characters) != 2 || r.Characters[0].Name != tc.maple || r.Characters[1].Name != tc.nazuna {
+			t.Fatalf("%s roster: %+v", tc.server, r.Characters)
+		}
+		home, err := c.HomeSummary(t.Context())
+		storageOK(t, err)
+		if len(home.Affinity.Portraits) != 3 || home.Affinity.Portraits[0].Name != tc.nazuna ||
+			len(home.Roster.Portraits) != 2 || home.Roster.Portraits[0].Name != tc.maple {
+			t.Fatalf("%s home: %+v", tc.server, home)
+		}
+	}
+	if !bytes.Equal(storageBytes(t, affinityPath), affinity) || !bytes.Equal(storageBytes(t, rosterPath), roster) {
+		t.Fatal("reading cached names modified the saved files")
+	}
+}
+
 func TestStorageFrozenExportAndCaches(t *testing.T) {
 	s := storageGolden(t)
 	cat, err := loadCatalog(s.root, serverProfiles["cn"])
@@ -115,7 +160,7 @@ func TestStorageFrozenExportAndCaches(t *testing.T) {
 			if !reflect.DeepEqual(r, wantR) {
 				t.Fatalf("roster %s\ngot %#v\nwant %#v", key, r, wantR)
 			}
-			a, err := tx.loadAffinity()
+			a, err := tx.loadAffinity(cat)
 			storageOK(t, err)
 			a.Path = "<OUTPUT_DIR>/" + filepath.Base(a.Path)
 			var wantA AffinityData

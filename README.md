@@ -1,75 +1,89 @@
-# 尘沙工具箱 · NoyaBox · セイナの道具箱
+<p align="center">
+  <img src="toolbox/noyabox.png" width="112" alt="尘沙工具箱图标">
+</p>
 
-尘沙工具箱是《星塔旅人》的 Windows 原生工具箱，支持国服官服、B 服、台服、日服、国际服和韩服。
+<h1 align="center">尘沙工具箱 · NoyaBox</h1>
 
-- 六个区服均由工具箱直接安装、更新、修复、校验和启动，支持断点续传和限速。B 服使用哔哩哔哩的版本服务、逐文件 MD5 清单和主备下载源，启动前检查渠道和程序数字签名。
-- B 服与官服共用「国服反和谐」资源，各自保存选项、安装状态和备份。日服保留「日服汉化」。台服、国际服和韩服提供标准启动器功能。
-- 国服官服增量更新保留官方内容未变、仍存在的手动资源补丁（`xtlr_Data/StreamingAssets` 下的资源和 `xtlr_Data` 下的 `.unity3d`，不含 EXE、DLL、SYS）。这些资源意外损坏时请手动修复。其他使用官方清单的区服更新和各服手动修复均复核完整基础包。工具箱维护前会先还原由它管理且备份有效的补丁。
-- 支持桌面和 Steam 快捷方式、本地诊断导出。工具箱卸载游戏时删除清单内的文件，保留清单外的文件。国服官服、台服和日服还会清除当前 Windows 用户的对应游戏设置。国际服和韩服共用的设置会保留。
-- 新安装的游戏下载暂停后，可在首页「更多操作 → 卸载游戏」或设置「游戏与下载」里清除未完成的下载。只清理与清单匹配的游戏文件和临时分片，保留登录信息、游戏设置和其他文件。旧版未保存下载清单时，需要联网核对官方清单。
-- 从各区服官方服务加载活动、公告和壁纸，已校验的壁纸可离线使用。
-- 内置原生 Go 招募档案引擎，支持本地账号、招募记录导入导出、卡池统计、旅人图鉴和活动日历。
+<p align="center">
+  《星塔旅人》的 Windows 工具箱，由星塔咖啡厅的玩家制作。<br>
+  <strong>国服官服 · B 服 · 台服 · 日服 · 国际服 · 韩服</strong>
+</p>
 
-## 启动和切换游戏
+<p align="center">
+  <a href="https://www.stellasora.cafe/noyabox/"><strong>下载 Windows 版</strong></a>　·　
+  <a href="https://github.com/stellasora-cafe/NoyaBox/releases">版本记录与下载</a>　·　
+  <a href="https://docs.stellasora.cafe/noyabox/">使用文档</a>　·　
+  <a href="https://camp.stellasora.cafe/">旅人营地</a>　·　
+  <a href="CONTRIBUTING.md">贡献手册</a>
+</p>
 
-每个数据目录首次打开新版工具箱时，工具箱会查找一次官方启动器记录和本机固定磁盘的常用安装位置，记住找到的游戏。之后启动和切换区服只读取已关联的目录。需要重新查找时，点击「下载游戏 → 自动检测」。检测会保留有效的关联和未完成的下载。同一区服有多个未关联的副本时，请用「导入已有游戏」指定其中一个。
+![尘沙工具箱首页，可切换区服、启动游戏和查看活动资讯](docs/images/launcher.png)
 
-每个区服只记住一个游戏位置。在「下载游戏 → 本机游戏 → 更改位置」选好空文件夹后，工具箱立即记住新位置，原目录的文件保持不变。可在下载页或返回首页后点击「安装游戏」。想用回原来的游戏时，重新选择原目录即可。
+今天想在国服收菜，顺便给日服下个更新？打开尘沙工具箱就能边玩边下。等下载的工夫，还能翻翻上次出金用了多少抽。
 
-安装、更新或修复期间，可以切换并启动其他区服，或进入「下载游戏」管理其他版本。各区服的任务独立运行，共用下载限速。在首页切回对应区服或在「全部区服」选中它，就能查看进度和暂停。更改该区服的目录前，请先暂停任务。
+## 第一次打开
 
-手动导入时选择包含游戏配置和清单的游戏目录。B 服可选择包含 `xtlr.exe` 的 `StellaSora Game` 目录或其上一级启动器目录。下载页把官服和 B 服归在国服下。
+1. **选一种下载。** 想从开始菜单打开，就选文件名带 `Setup` 的安装版。想直接运行，选单文件版。两种都能用同一份本机档案。
+2. **找到游戏。** 阅读并同意工具箱协议后，工具箱会自动查找一次已安装的游戏。没找到就点「导入已有游戏」，选中游戏所在的文件夹。还没安装的话，点「下载游戏」选择区服。官服和 B 服都在「国服」下。
+3. **选服出发。** 点击首页启动卡上的游戏名切换区服。下载可以暂停、续传和限速，更新一个服时也能玩另一个服。「更多操作」里还能创建桌面和 Steam 快捷方式。
 
-首页只显示本机游戏。安装多个客户端后，点击启动卡上的游戏名可以切换，也可以点列表右侧的播放图标直接启动。已运行的客户端会显示「运行中」。在「设置 → 启动器首页」可以选择默认区服、关闭快捷启动按钮或收起资讯。
+> [!TIP]
+> 从「星塔工具箱」升级？先从系统托盘退出旧版，再打开新版。想继续用原来的设置、游戏路径和抽卡档案，请选 **「迁移档案」**。校验并保存成功后，工具箱会删除旧档案目录。选 **「使用全新档案」** 会保留旧文件，以后不再询问。
 
-命令行用 `--region` 指定区服，配合 `--launch-game` 直接启动。例如 `noyabox.exe --region=bili --launch-game`。国服官服、B 服、台服、日服、国际服、韩服依次使用 `cn`、`bili`、`tw`、`jp`、`intl`、`kr`，国际服也接受 `en`。
+## 看看这次抽得怎么样
 
-窗口可以拖动边缘调整大小，也可以最大化。小窗口会自动收起资讯，点击标题栏的铃铛即可查看。按 Esc 退出当前页面。
+在游戏里打开 **招募 → 保底详情 → 招募记录**。从左上角依次切换旅人常驻、秘纹常驻、秘纹限时和旅人限时，每次等列表显示后再切换。
 
-## 构建和运行
+- **本机记录**　回到「游戏工具」，选中游戏进程，点「抓取记录」。可以按卡池查看抽数、保底进度和五星记录，也能在「数据管理」里导入、导出。
+- **旅人营地**　在「设置 → 旅人营地」连接账号，核对区服、昵称和 UID 后确认绑定。此后工具箱会自动同步已加载的抽卡记录、旅人好感度和游戏资料。换台电脑，连接同一营地账号就能找回档案。
 
-在 Windows 安装 Go 1.27.3 或更新版本。普通版和开发版均使用 `go build` 直接生成单个 EXE，招募档案引擎、游戏表和头像随程序嵌入。构建和运行均无需 Python。从仓库根目录执行：
+在[旅人营地](https://camp.stellasora.cafe/)的个人主页，可以把称号、签名和旅团成员做成一张资料卡。**新卡默认仅自己可见**，想分享哪几项就公开哪几项。多个游戏账号可以分别设置。[查看绑定、分享和解绑说明 →](CAMP.md)
 
-```powershell
-go test ./...
-$env:CGO_ENABLED = '0'
-go build -trimpath -ldflags='-s -w -H=windowsgui' -o build/noyabox.exe ./cmd/noyabox
-.\build\noyabox.exe
-```
+## 常见问题
 
-也可用 `go run ./cmd/noyabox` 从源码启动。工具箱使用 MyGo 的原生窗口和系统字体，可直接运行 EXE。安装、更新和在线内容需要连接对应区服的官方服务。
+<details>
+<summary><strong>有新版时怎么更新？</strong></summary>
 
-普通版首次使用时默认将设置、招募档案、诊断和壁纸缓存保存在 `%APPDATA%\noyabox`。可用 `--data-dir <目录>` 指定数据目录。再次启动会聚焦已打开的工具箱窗口。
+正式版会在后台下载并校验更新。看到「重启更新」时，点一下就能在原位置更新工具箱。也可以从[发布页](https://github.com/stellasora-cafe/NoyaBox/releases)手动下载安装包。
 
-工具箱使用内置的 Go CRC64 校验官方清单内的文件。安装时逐文件下载并回读校验，成功后才替换目标文件。普通版和开发版均可单独分发 EXE。
+</details>
 
-### 从星塔工具箱升级
+<details>
+<summary><strong>换了游戏目录，怎么重新关联？</strong></summary>
 
-先退出旧版，再打开 `noyabox.exe`。如果只有旧目录 `%APPDATA%\ss-cafe-tool`，普通版会继续使用它，不会移动或复制文件。两个目录都存在时优先使用 `%APPDATA%\noyabox`。游戏目录中的未完成操作标记和续传文件沿用原有格式。
+在「下载游戏 → 本机游戏 → 更改位置」选择新目录。每个区服只记住一个位置，更改位置不会移动原文件。也可以点「下载游戏 → 自动检测」重新查找。B 服可选包含 `xtlr.exe` 的 `StellaSora Game` 文件夹或上一级启动器目录。
 
-旧快捷方式仍指向原来的 EXE。需要改用新版时，在设置中重新创建桌面快捷方式，或在「更多操作」中注册或更新 Steam 快捷方式。
+</details>
 
-### 单文件开发版
+<details>
+<summary><strong>日服汉化、国服反和谐在哪里？</strong></summary>
 
-从仓库根目录运行以下命令：
+切到相应区服，再打开「游戏工具」。日服可用「日服汉化」，国服官服和 B 服可用「国服反和谐」，两个服分别保留设置和备份。更新或修复游戏前，工具箱会先还原它管理且有有效备份的资源。自行修改过的文件请另行备份，修复可能覆盖这些改动。
 
-```powershell
-$env:CGO_ENABLED = '0'
-go build -tags devbuild -trimpath -ldflags='-s -w -H=windowsgui -linkmode=internal' -o build/noyabox-dev-build.exe ./cmd/noyabox
-```
+</details>
 
-分发时只需复制 `noyabox-dev-build.exe`。开发版在左上角显示 `DEV BUILD`。请将 EXE 放在可写目录。开发版默认直接在 EXE 旁保存区服（`stella-launcher-region`）、启动选项和其他配置，招募档案位于同目录的 `tracker` 子目录。快捷方式从其他目录启动也使用同一份配置。普通构建默认关闭开发标记。
+<details>
+<summary><strong>为什么关掉窗口后工具箱还在运行？</strong></summary>
 
-## 更新招募档案数据
+点 × 会收起到系统托盘，游戏结束后仍会驻留。右键托盘图标可以重新打开窗口或退出工具箱。只在本机查看记录时，可以跳过营地连接。
 
-原生引擎位于 `tracker`，在工具箱进程内运行，直接读取内嵌的图鉴、卡池表和头像。维护这些资源时可用 [数据提取工具](tools/tracker-extract/README.md) 从本机游戏归档离线生成 `tracker/data` 中的游戏表和 `tracker/assets` 中的旅人与秘纹头像及纹章图标，再重新构建 EXE。资源提取工具单独使用 Python。
+</details>
 
-「账号与设置 → 服务器与偏好 → 同步资源」默认从 `https://assets-nova-cn.stellasora.cafe/tracker` 更新所选区服的 `<区服>/catalog.json`、`<区服>/banners.json`，并从 `assets/travelers/` 和 `assets/discs/` 补齐本地缺少的头像。离线时沿用已缓存和内嵌资源。可用环境变量 `SS_CAFE_TRACKER_DATA_URL` 或招募档案目录中 `server.json` 的 `data_url` 指定静态目录，设为 `off` 可关闭资源联网同步。
+<details>
+<summary><strong>清除下载、卸载游戏和卸载工具箱有什么区别？</strong></summary>
 
-档案同步、补丁下载和工具箱更新均直接访问各自的资源域名，由 CDN 选择节点。工具箱检查更新时先读取 `https://assets-nova-cn.stellasora.cafe/toolbox/latest.json`（例如 `{"tag_name":"v1.2.3"}`），镜像不可用时回退 GitHub Releases。当前发布源仍用 `stellasora-cafe/ss-cafe-tool`。
+- **清除未完成的下载**　暂停新游戏的下载后，在「设置 → 游戏与下载」清除。会保留登录信息和游戏设置，再次安装需要重新下载。
+- **卸载游戏**　删除所选游戏清单里的文件。国服官服、台服和日服还会清除当前 Windows 用户的对应游戏设置，B 服、国际服和韩服保留设置。
+- **卸载工具箱**　在 Windows「已安装的应用」里卸载安装版，游戏、本机档案、设置和备份都会保留。
 
-## 代码和许可
+</details>
 
-Go 模块名为 `github.com/stellasora-cafe/noyabox`。`cmd/noyabox` 管理独立应用的窗口生命周期和数据目录。`toolbox` 包包含原生界面、游戏管理逻辑和测试。`toolbox.Open` 接收调用方提供的上下文、数据目录和主题，也可供其他 Go 应用嵌入。
+## 一起完善工具箱
 
-工具箱源码采用 [MIT 许可证](LICENSE)。在启动器「设置 → 关于」中可以了解星塔咖啡厅（StellaSora Cafe），访问[旅人营地](https://camp.stellasora.cafe/)和[产品文档](https://docs.stellasora.cafe/)。点击「第三方许可」可离线查看[完整声明](THIRD_PARTY_NOTICES)，包括招募档案引擎的来源、Go 依赖和官方游戏素材的归属。
+发现问题？请在 [Issues](https://github.com/stellasora-cafe/NoyaBox/issues) 写下工具箱版本、区服、操作步骤和遇到的情况。附图或诊断记录前，请遮住 UID、账号和个人路径。想改文案、修复问题或增加功能，可以从[贡献手册](CONTRIBUTING.md)开始。
+
+工具箱源码采用 [MIT 许可证](LICENSE)。游戏素材和依赖的归属见[第三方声明](THIRD_PARTY_NOTICES)，也可在「设置 → 关于」离线查看。
+
+---
+
+[星塔咖啡厅](https://www.stellasora.cafe/)　·　[工具箱服务条款](https://www.stellasora.cafe/noyabox/terms/)　·　[隐私政策](https://www.stellasora.cafe/noyabox/privacy/)　·　[营地服务条款](https://www.stellasora.cafe/trekker-camp/terms/)　·　[营地隐私政策](https://www.stellasora.cafe/trekker-camp/privacy/)
