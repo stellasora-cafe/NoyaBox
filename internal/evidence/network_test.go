@@ -100,3 +100,22 @@ func TestCompletionAcrossMinuteBoundary(t *testing.T) {
 		t.Fatal("timeout retained")
 	}
 }
+
+func TestCacheValidationIsNotNetworkPressure(t *testing.T) {
+	now := time.Unix(1800000059, 0)
+	m := &Meter{now: func() time.Time { return now }}
+	for range 100 {
+		m.Cache(Artwork, CacheCorruptMiss)
+	}
+	m.Cache(Artwork, CacheHit)
+	m.Cache(Artwork, CacheMiss)
+	m.Cache(Artwork, CacheResult(255))
+	_, rows := m.Summary("off", false)
+	if len(rows) != 1 || rows[0].Cache != [3]int{1, 101, 100} || rows[0].Requests != 0 || rows[0].Bytes != 0 || rows[0].Abnormal() {
+		t.Fatal(rows)
+	}
+	now = now.Add(time.Second)
+	if _, bad := m.Summary("off", true); len(bad) != 0 {
+		t.Fatal("cache results must not trigger reports")
+	}
+}

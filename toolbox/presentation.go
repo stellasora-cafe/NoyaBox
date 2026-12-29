@@ -60,6 +60,18 @@ func (profile regionProfile) fetchArtwork(ctx context.Context, raw string) ([]by
 	return io.ReadAll(io.LimitReader(response.Body, maxArtworkBytes+1))
 }
 
+// Optional bannerCacheObserver for builds with the carousel disk cache.
+// Never infer a hit from an absent HTTP request (it may be a shared fetch).
+func (regionProfile) observeBannerCache(hit, invalid bool) {
+	result := evidence.CacheMiss
+	if hit {
+		result = evidence.CacheHit
+	} else if invalid {
+		result = evidence.CacheCorruptMiss
+	}
+	evidence.Traffic.Cache(evidence.Artwork, result)
+}
+
 type wallpaperPresentation struct {
 	bitmap *ui.Bitmap
 	hash   string
@@ -83,7 +95,7 @@ func (profile regionProfile) loadBackground(ctx context.Context, dataDir string,
 			current.bitmap, current.hash = bitmap, hash(data)
 			show(current)
 		} else if readErr == nil || !os.IsNotExist(readErr) {
-			evidence.Traffic.Cache(evidence.Artwork, 2)
+			evidence.Traffic.Cache(evidence.Artwork, evidence.CacheInvalid)
 		}
 	}
 
@@ -102,16 +114,16 @@ func (profile regionProfile) loadBackground(ctx context.Context, dataDir string,
 	}
 	if config.Hash == "" || (current.bitmap != nil && current.hash == config.Hash) {
 		if config.Hash != "" {
-			evidence.Traffic.Cache(evidence.Artwork, 0)
+			evidence.Traffic.Cache(evidence.Artwork, evidence.CacheHit)
 		}
 		return current, true
 	}
-	evidence.Traffic.Cache(evidence.Artwork, 1)
+	evidence.Traffic.Cache(evidence.Artwork, evidence.CacheMiss)
 	show(current)
 	fresh, err := profile.fetchArtwork(ctx, config.URL)
 	if err != nil || hash(fresh) != config.Hash {
 		if err == nil {
-			evidence.Traffic.Cache(evidence.Artwork, 2)
+			evidence.Traffic.Cache(evidence.Artwork, evidence.CacheInvalid)
 		}
 		return current, false
 	}

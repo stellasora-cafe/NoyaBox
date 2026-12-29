@@ -107,13 +107,29 @@ func (m *Meter) current(c Class, now time.Time) *cell {
 	}
 	return a
 }
-func (m *Meter) Cache(c Class, kind int) {
-	if c >= classes || kind < 0 || kind >= 3 {
+
+type CacheResult uint8
+
+const (
+	CacheHit CacheResult = iota
+	CacheMiss
+	CacheInvalid
+	CacheCorruptMiss
+)
+
+func (m *Meter) Cache(c Class, kind CacheResult) {
+	if c >= classes || kind > CacheCorruptMiss {
 		return
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	a := m.current(c, m.now())
+	// A corrupt slot is one miss and one validation failure in the same
+	// window. Keep the wire format [hit, miss, invalid] and update atomically.
+	if kind == CacheCorruptMiss {
+		inc(&a.data.Cache[CacheInvalid])
+		kind = CacheMiss
+	}
 	inc(&a.data.Cache[kind])
 }
 func inc(x *int) { *x = min(*x+1, 65535) }
