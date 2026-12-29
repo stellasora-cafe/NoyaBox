@@ -45,7 +45,7 @@ func TestDiagnosticSettingsAndFault(t *testing.T) {
 			body = text
 		}
 	}
-	for _, want := range []string{p.selected.Event.IssueID, "仅本机", "工具箱问题请向星塔咖啡厅反馈，勿联系游戏官方。", "提交 Issue 或在 QQ 群反馈时，请附上问题 ID。"} {
+	for _, want := range []string{p.selected.Event.IssueID, "仅本机", "请附问题 ID 向星塔咖啡厅反馈（Issue 或 QQ 群），勿联系游戏官方。"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("missing %q in fault dialog", want)
 		}
@@ -107,10 +107,10 @@ func TestDiagnosticPlainLanguage(t *testing.T) {
 			t.Errorf("unexpected detail %q", bad)
 		}
 	}
-	if strings.Count(offerSummary, "。") != 2 || len([]rune(offerSummary)) > 55 || strings.Count(privacyDetail, "•") != 3 {
+	if strings.Count(offerSummary, "。") != 2 || len([]rune(offerSummary)) > 55 || strings.Count(privacyDetail, "•") != 3 || strings.Count(privacyDetail, "。") != 2 || len([]rune(privacyDetail)) > 130 {
 		t.Fatal("keep offer compact")
 	}
-	for _, word := range []string{"授权维护者", "第三方服务辅助排查故障", "30 天", "匿名硬件统计长期保留", "关闭上报", "申请删除报告", "系统版本", "显卡和驱动", "区服", "补丁摘要"} {
+	for _, word := range []string{"授权维护者", "第三方服务排障", "30 天", "匿名硬件统计长期保留", "关闭或申请删除", "本地诊断", "系统", "显卡及驱动", "区服", "补丁摘要"} {
 		if !strings.Contains(privacyDetail, word) {
 			t.Errorf("missing %q", word)
 		}

@@ -381,9 +381,9 @@ func (p *panel) setReports(on bool) {
 	if err := p.reports.Set(on); err != nil {
 		p.notice = "发送已暂停。请检查目录写入权限后重新设置。"
 	} else {
-		p.notice = "已关闭，待发报告已清空。"
+		p.notice = "已关闭并清空待发报告。"
 		if on {
-			p.notice = "已开启，仅发送之后发生的指定故障。"
+			p.notice = "诊断已开启。"
 		}
 	}
 	p.closeReport()
@@ -421,7 +421,7 @@ func (p *panel) reportDialog() {
 				if e.Kind != d.Finish {
 					body = faultTip(e) + patchSummary(e) + "\n\n"
 				}
-				body += hardwareNotice + "\n可在预览时移除硬件明细。"
+				body += hardwareNotice
 				if e.Kind == d.Account {
 					body = r.Tip + "\n仅包含账号匹配摘要。可在预览时选择附上 UID。"
 				}
@@ -444,7 +444,7 @@ func (p *panel) reportDialog() {
 			if d.ValidReference(e.IssueID) {
 				body += "\n\n问题 ID  " + e.IssueID + "\n" + p.delivery(e.IssueID)
 				if mode == "fault" || mode == "reference" {
-					body += "\n\n" + feedbackRoute + "\n" + feedbackTip
+					body += "\n\n" + feedbackTip
 				}
 			}
 		case "loading":
@@ -519,7 +519,7 @@ func (p *panel) reportDialog() {
 	})
 }
 
-const hardwareNotice = "包含系统、处理器、内存、显卡和驱动，按需附磁盘或显示信息。"
+const hardwareNotice = "含系统和硬件信息，预览时可移除硬件明细。"
 
 func (p *panel) diagnosticsView() {
 	t, v := p.skin(), p.signals

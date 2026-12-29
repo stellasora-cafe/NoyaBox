@@ -58,7 +58,7 @@ func TestDiagnosticConsent(t *testing.T) {
 	}
 	view.SetScale(1)
 	details := strings.Join(view.Texts(), "")
-	if !strings.Contains(details, shortNotice) || strings.Contains(details, d.Disclosure) || !strings.Contains(details, "匿名硬件统计长期保留") || !strings.Contains(details, "第三方服务辅助排查故障") || !view.HasText("返回摘要") {
+	if !strings.Contains(details, shortNotice) || strings.Contains(details, d.Disclosure) || !strings.Contains(details, "匿名硬件统计长期保留") || !strings.Contains(details, "第三方服务排障") || !view.HasText("返回摘要") {
 		t.Fatal("missing disclosure")
 	}
 	clickDashboard(t, view, "返回摘要")

@@ -97,7 +97,7 @@ func (p *panel) aboutPage() {
 							ui.Text("星塔咖啡厅").Style(s.FontSize(18), s.FontWeight(s.Bold))
 							ui.Text("StellaSora Cafe").Style(s.FontSize(14), s.TextColor(t.TextMuted))
 						})
-						ui.Text("尘沙工具箱是玩家制作的非官方项目。"+feedbackRoute).Style(s.Width(s.Fill), s.FontSize(14))
+						ui.Text("非官方玩家项目。"+feedbackRoute).Style(s.Width(s.Fill), s.FontSize(14))
 						ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8), s.Padding(4, 0, 0, 0)).Children(func() {
 							p.aboutLink("about-feedback", "反馈问题", "https://github.com/"+releaseRepo+"/issues/new")
 							p.aboutLink("about-camp", "旅人营地", "https://camp.stellasora.cafe/")
