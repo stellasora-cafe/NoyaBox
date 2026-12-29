@@ -15,6 +15,7 @@ import (
 
 // Diagnostics returns to the previously selected settings tab.
 const diagnosticsTab = 2
+const aboutTab = 4
 
 func (p *panel) settingsPage() {
 	t, v := p.skin(), p.signals

@@ -25,7 +25,8 @@ const toolboxModule = "github.com/stellasora-cafe/noyabox"
 const toolboxMirrorOrigin = updatefeed.Origin
 const toolboxUpdateMirrorURL = toolboxMirrorOrigin + "/toolbox/latest.json"
 const releaseRepo = "stellasora-cafe/NoyaBox"
-const toolboxGitHubReleaseURL = "https://api.github.com/repos/" + releaseRepo + "/releases/latest"
+const toolboxGitHubReleases = "https://api.github.com/repos/" + releaseRepo + "/releases"
+const toolboxGitHubReleaseURL = toolboxGitHubReleases + "/latest"
 
 // Release builds can set this with -ldflags "-X github.com/stellasora-cafe/noyabox/toolbox.buildVersion=v1.2.3".
 var buildVersion string
@@ -157,27 +158,31 @@ func (r toolboxRelease) mirrorDownload(installed func() bool) string {
 
 func fetchToolboxRelease(ctx context.Context, client *http.Client, address string) (toolboxRelease, bool) {
 	var release toolboxRelease
-	u, err := url.Parse(address)
-	if err != nil || !allowedToolboxUpdateURL(u) {
-		return release, false
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
-	if err != nil {
-		return release, false
-	}
-	res, err := toolboxUpdateHTTPClient(client).Do(req)
-	if err != nil {
-		return release, false
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return release, false
-	}
-	body, err := io.ReadAll(io.LimitReader(res.Body, (1<<20)+1))
-	if err != nil || len(body) > 1<<20 || json.Unmarshal(body, &release) != nil {
+	if !fetchToolboxJSON(ctx, client, address, &release) {
 		return toolboxRelease{}, false
 	}
 	return release, true
+}
+
+func fetchToolboxJSON(ctx context.Context, client *http.Client, address string, dst any) bool {
+	u, err := url.Parse(address)
+	if err != nil || !allowedToolboxUpdateURL(u) {
+		return false
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return false
+	}
+	res, err := toolboxUpdateHTTPClient(client).Do(req)
+	if err != nil {
+		return false
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return false
+	}
+	body, err := io.ReadAll(io.LimitReader(res.Body, (1<<20)+1))
+	return err == nil && len(body) <= 1<<20 && json.Unmarshal(body, dst) == nil
 }
 
 func toolboxReleaseStatus(local, tag string) (string, string) {

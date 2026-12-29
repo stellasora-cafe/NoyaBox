@@ -96,9 +96,9 @@ func (p *panel) titleBar(t *ui.Theme, compact func() bool, expanded *ui.Signal[b
 				ui.Text("DEV BUILD").Style(s.FontSize(10), s.FontWeight(s.Bold), s.TextColor(t.TextMuted), s.Radius(4), s.Padding(3, 6), s.Background(t.Text.Alpha(.08)))
 			}
 		})
-		ui.Show(func() bool { return v.updateReady.Get() != "" }, func() {
-			primaryButton("重启更新").Key("restart-update").Tooltip(func() string { return "尘沙工具箱 " + v.updateReady.Get() + " 已下载并通过校验" }).
-				Style(s.Margin(0, 10), p.slideIn(titleEnterMotion, 0, -6)).OnClick(p.installSelfUpdate)
+		ui.Show(func() bool { return v.updateReady.Get().tag != "" && v.updateNotes.Get() == "" }, func() {
+			primaryButton("重启更新").Key("restart-update").Tooltip(func() string { return "尘沙工具箱 " + v.updateReady.Get().tag + " 已下载并通过校验" }).
+				Style(s.Margin(0, 10), p.slideIn(titleEnterMotion, 0, -6)).OnClick(p.reviewOrInstallUpdate)
 		})
 		iconButton(iconGlobe, "区服官网").Key("official").Tooltip(func() string { return "打开" + v.region.Get().profile().label + "官网" }).OnClick(func() { _ = mygo.Shell.OpenExternal(p.profile().site) })
 		showNews := func() bool {

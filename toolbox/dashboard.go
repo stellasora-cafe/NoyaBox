@@ -13,10 +13,11 @@ import (
 )
 
 type launcherAppearance struct {
-	Dark      bool           `json:"dark"`
-	HideNews  bool           `json:"hideNews"`
-	HideQuick bool           `json:"hideQuick"`
-	Home      launcherRegion `json:"home"`
+	Dark       bool           `json:"dark"`
+	HideNews   bool           `json:"hideNews"`
+	HideQuick  bool           `json:"hideQuick"`
+	Home       launcherRegion `json:"home"`
+	SeenUpdate string         `json:"seenUpdate,omitempty"`
 }
 
 const appearanceFile = "stella-appearance.json"

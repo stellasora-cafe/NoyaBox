@@ -139,6 +139,7 @@ func (p *panel) view() {
 	p.bindView()
 	v := p.signals
 	ui.Dynamic(func() { v.dark.Get(); p.launcherView() })
+	p.updateNotesView()
 	p.campDialog()
 	ui.Show(v.installingUpdate, func() {
 		p.animatedModal(nil, p.skin(), func() { ui.Text("正在更新尘沙工具箱…").Style(style.FontSize(16)) })
