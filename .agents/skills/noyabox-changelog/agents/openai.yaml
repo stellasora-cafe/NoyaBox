@@ -1,0 +1,4 @@
+interface:
+  display_name: "NoyaBox 更新日志"
+  short_description: "按正式版本核对玩家能感受到的变化，起草和检查中文更新日志"
+  default_prompt: "用 $noyabox-changelog 核对本次发版范围和测试结果，起草供客户端和官网共用的 GitHub Release 正文，列出待确认项。"

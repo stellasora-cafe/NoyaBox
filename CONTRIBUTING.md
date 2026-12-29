@@ -152,4 +152,5 @@ go build -trimpath -ldflags='-s -w -H=windowsgui' -o build/noyabox.exe ./cmd/noy
 - 共用 `https://assets-nova-cn.stellasora.cafe/toolbox/latest.json`。顶层 `tag_name` 固定为 `v2.3.2`，用于旧版迁移。`noyabox.tag_name` 等嵌套字段供新工具箱和官网使用。分别测试两种读取方式。
 - 保留历史下载地址和旧客户端会拼接的 `/packages/ss-cafe-tool-<tag>.exe`。新单文件版与安装包分别为 `/packages/NoyaBox-<tag>.exe`、`/packages/NoyaBox-Setup-<tag>.exe`。使用对应版本的完整标签，含 `v` 前缀。
 - 正式版后台下载并校验成功后提示「重启更新」。安装版和单文件版均在原位置更新 EXE。手动下载可另选安装包。用临时目录验证两种路径，校验失败时保留原程序。
-- 正式构建时给脚本传入 `-Version` 和发布标签。先核对程序内版本、文件名、下载地址和校验值，再更新公开清单。发布前检查 [GitHub Releases](https://github.com/stellasora-cafe/NoyaBox/releases) 与官网指向同一正式版本。
+- 正式构建时给脚本传入 `-Version` 和发布标签。先核对程序内版本、文件名、下载地址和校验值，再更新公开清单。
+- 每次发版前按[更新日志清单](.agents/skills/noyabox-changelog/SKILL.md)撰写并预览正文。核对客户端、官网和 [GitHub Releases](https://github.com/stellasora-cafe/NoyaBox/releases) 的正式版本与更新内容一致。
