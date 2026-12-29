@@ -58,7 +58,8 @@ type filters struct {
 }
 type viewSignals struct {
 	campSignals
-	updateReady                                        *ui.Signal[string]
+	updateReady                                        *ui.Signal[updateOffer]
+	updateNotes                                        *ui.Signal[string]
 	installingUpdate                                   *ui.Signal[bool]
 	hiddenGuides                                       *ui.Signal[map[string]bool]
 	scanning                                           *ui.Signal[bool]
@@ -116,6 +117,7 @@ func bindSnapshot[T any](field **ui.Signal[T], value T) {
 
 func (p *panel) bindView() {
 	v := &viewSignals{portraits: ui.NewSignal(0), covers: ui.NewSignal(0)}
+	v.updateNotes = ui.NewSignal("")
 	v.hiddenGuides = ui.NewSignalFunc(map[string]bool{}, maps.Equal[map[string]bool, map[string]bool])
 	p.signals = v
 	p.publish()
@@ -138,7 +140,7 @@ func (p *panel) publish() {
 		return
 	}
 	bind(&v.region, p.region)
-	bind(&v.updateReady, p.pendingUpdate.Tag)
+	bind(&v.updateReady, p.updateOffer())
 	bind(&v.installingUpdate, p.installingUpdate)
 	bindSnapshot(&v.campState, p.campState)
 	bind(&v.campPrompt, p.campPrompt)

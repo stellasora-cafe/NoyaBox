@@ -71,11 +71,15 @@ func (p *panel) aboutPage() {
 			})
 			ui.Dynamic(func() {
 				opt := p.signals.options.Get()
+				tag := p.signals.updateReady.Get().tag
 				detail := opt.toolbox
 				if detail == "" {
 					detail = "正式版会在后台下载并校验更新，准备好后可一键重启。"
 				}
 				settingLine("工具箱更新", detail, func() {
+					if tag != "" {
+						actionButton("更新日志").Key("about-update-notes").OnClick(func() { p.signals.updateNotes.Set(tag) })
+					}
 					if opt.url != "" {
 						p.aboutLink("about-release", "查看新版", opt.url)
 					}

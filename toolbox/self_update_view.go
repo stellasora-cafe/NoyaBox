@@ -77,7 +77,7 @@ func (p *panel) checkSelfUpdate(interactive bool) {
 			if interactive || notify {
 				p.record("检查工具箱更新", status)
 			}
-			if notify && (!p.window.IsVisible() || p.window.IsMinimized()) {
+			if notify && r.Tag != p.appearance.SeenUpdate && (!p.window.IsVisible() || p.window.IsMinimized()) {
 				n := mygo.NewNotification(mygo.NotificationOptions{Title: noyabox.NameZH + " " + r.Tag + " 已就绪", Body: "打开工具箱，点击「重启更新」即可安装。", Silent: true})
 				n.OnClick(p.showWindow)
 				_ = n.Show()
