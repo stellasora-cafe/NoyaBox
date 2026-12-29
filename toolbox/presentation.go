@@ -151,7 +151,7 @@ type newsPresentation struct {
 }
 
 // The launcher exposes official news and limited-time banners under one catalog.
-func (profile regionProfile) loadNews(ctx context.Context, showNews func([]announcementGroup)) (newsPresentation, error) {
+func (profile regionProfile) loadNews(ctx context.Context, dataDir string, showNews func([]announcementGroup)) (newsPresentation, error) {
 	var config struct {
 		Enabled  bool `json:"operations_resource_open"`
 		Loop     bool `json:"banner_loop"`
@@ -234,12 +234,12 @@ func (profile regionProfile) loadNews(ctx context.Context, showNews func([]annou
 		if !bannerActive(now, row.Start, row.End) || (row.URL != "" && !allowedURL(row.URL, profile.pages)) {
 			continue
 		}
-		data, err := profile.fetchArtwork(ctx, row.Image)
-		if err != nil {
+		if !allowedURL(row.Image, profile.images) {
 			result.bannersOK = false
 			continue
 		}
-		image, err := decodeArtwork(data)
+		slot := "stella-banner-" + string(profile.id) + "-" + strconv.Itoa(len(result.banners))
+		image, err := loadBanner(ctx, dataDir, filepath.Join(dataDir, slot), row.Image, profile.fetchArtwork)
 		if err != nil {
 			result.bannersOK = false
 			continue
