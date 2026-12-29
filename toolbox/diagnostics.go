@@ -405,13 +405,13 @@ func (p *panel) reportDialog() {
 		var yes func()
 		switch mode {
 		case "consent", "disclosure":
-			title = "愿意开启诊断遥测吗？"
+			title = "帮助改进尘沙工具箱"
 			body = offerSummary
 			if mode == "disclosure" {
 				title = "诊断报告详情"
-				body = privacyDetail + "\n" + d.Disclosure
+				body = reportDetails(d.Disclosure)
 			}
-			label = "开启诊断遥测（推荐）"
+			label = "开启诊断（推荐）"
 			yes = func() { p.setReports(true) }
 		case "fault", "reference", "export":
 			e := p.selected.Event
@@ -443,8 +443,8 @@ func (p *panel) reportDialog() {
 			}
 			if d.ValidReference(e.IssueID) {
 				body += "\n\n问题 ID  " + e.IssueID + "\n" + p.delivery(e.IssueID)
-				if mode == "fault" {
-					body += "\n\n可提交 Issue 或在星塔咖啡厅 QQ 群反馈，请附上问题 ID。"
+				if mode == "fault" || mode == "reference" {
+					body += "\n\n" + feedbackRoute + "\n" + feedbackTip
 				}
 			}
 		case "loading":
@@ -467,12 +467,14 @@ func (p *panel) reportDialog() {
 				if mode == "consent" || mode == "disclosure" {
 					ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() {
 						if mode == "consent" {
-							actionButton("查看收集内容").Key("report-details").OnClick(func() { p.prompt = "disclosure"; p.reportChange() })
+							actionButton("了解详情").Key("report-details").OnClick(func() { p.prompt = "disclosure"; p.reportChange() })
 						} else {
 							actionButton("返回摘要").Key("report-back").OnClick(func() { p.prompt = "consent"; p.reportChange() })
 						}
-						p.agreementLinks(toolboxAgreement)
-						p.aboutLink("report-recipients", "查看接收方", toolboxAgreement.link("third-parties")+"#diagnostic-provider")
+						p.aboutLink("noyabox-review-privacy", "隐私政策", toolboxAgreement.link("privacy"))
+						if mode == "disclosure" {
+							p.aboutLink("report-recipients", "第三方服务", toolboxAgreement.link("third-parties")+"#diagnostic-provider")
+						}
 					})
 				}
 				if (mode == "fault" || mode == "reference" || mode == "export") && d.ValidReference(p.selected.Event.IssueID) {

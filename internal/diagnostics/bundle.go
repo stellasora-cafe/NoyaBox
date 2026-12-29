@@ -69,7 +69,7 @@ type rule struct {
 
 var rules = []rule{
 	{"local", "operation", "unknown", 0, "请再试一次，若问题持续可保存诊断包。"},
-	{"app.update", "verify_feed", "signature_invalid", 0, "无法确认更新来源。请停止安装，稍后从官方渠道下载。"},
+	{"app.update", "verify_feed", "signature_invalid", 0, "无法确认更新来源。请停止安装，稍后从星塔咖啡厅重新下载。"},
 	{"app.update", "verify_file", "hash_mismatch", 0, "更新文件校验失败。请重新检查更新，不要运行未验证文件。"},
 	{"app.update", "swap", "replace_failed", 5, "程序目录拒绝写入。请核对安装目录的权限。"},
 	{"app.update", "swap", "replace_failed", 32, "更新文件正被占用。请关闭其他工具箱窗口后再试。"},

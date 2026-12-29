@@ -97,8 +97,9 @@ func (p *panel) aboutPage() {
 							ui.Text("星塔咖啡厅").Style(s.FontSize(18), s.FontWeight(s.Bold))
 							ui.Text("StellaSora Cafe").Style(s.FontSize(14), s.TextColor(t.TextMuted))
 						})
-						ui.Text("我们是一群喜欢《星塔旅人》的玩家，一起做了尘沙工具箱和旅人营地。欢迎来营地聊聊攻略，分享你的旅途。").Style(s.Width(s.Fill), s.FontSize(14))
+						ui.Text("尘沙工具箱是玩家制作的非官方项目。"+feedbackRoute).Style(s.Width(s.Fill), s.FontSize(14))
 						ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8), s.Padding(4, 0, 0, 0)).Children(func() {
+							p.aboutLink("about-feedback", "反馈问题", "https://github.com/"+releaseRepo+"/issues/new")
 							p.aboutLink("about-camp", "旅人营地", "https://camp.stellasora.cafe/")
 							p.aboutLink("about-docs", "产品文档", "https://docs.stellasora.cafe/noyabox/")
 							p.aboutLink("about-contact", "投诉与监管联系", "https://www.stellasora.cafe/contact/")

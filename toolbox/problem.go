@@ -10,21 +10,32 @@ import (
 	d "github.com/stellasora-cafe/noyabox/internal/diagnostics"
 )
 
-const offerSummary = "默认关闭。仅在特定故障时发送系统、硬件、驱动和相关网络或补丁摘要，用于排障和匿名硬件统计。\n\n授权维护者可查看报告，并按需借助 AI 排障。报告最多可读 30 天，匿名硬件统计长期保留。可随时关闭。"
+const feedbackRoute = "工具箱问题请向星塔咖啡厅反馈，勿联系游戏官方。"
+const feedbackTip = "提交 Issue 或在 QQ 群反馈时，请附上问题 ID。"
 
-const privacyDetail = `收集内容
-• Windows 版本和架构、处理器、内存、显卡、显存、驱动和渲染方式
-• 问题 ID、版本、区服、相关设置、故障类型、步骤、错误码和耗时
-• 按需附磁盘空间、文件系统、下载量、网络错误、补丁模块和处理数量
-不含 UID、账号、路径或凭据。
+const offerSummary = "开启后，工具箱会在发生特定故障时发送诊断报告，用于问题排查和匿名硬件统计。你可以随时在设置中关闭。"
 
-用途与访问
-开启后，仅在更新、下载、修复、补丁或网络出现特定故障时发送。
-授权维护者可按问题 ID 将一份完整报告交给第三方 AI 排障，不会自动转交。
+const privacyDetail = `报告包含
+• 系统版本、处理器、内存、显卡和驱动
+• 工具箱和游戏版本、区服、相关设置
+• 故障类型、步骤、耗时及相关磁盘、网络或补丁摘要
 
-保存与删除
-报告最多可读 30 天，到期删除。在「本地诊断」可关闭发送或请求删除。
-匿名硬件统计永久保留，可能公开汇总。关闭后停止新增，已有统计保留。`
+授权维护者可查看诊断报告，并按需使用第三方服务辅助排查故障。
+
+报告最多可读 30 天，匿名硬件统计长期保留。
+可在「本地诊断」关闭上报或申请删除报告。`
+
+// Bind consent to the full reviewed release notice. Only this exact notice
+// has a matching short presentation. Never silently hide a changed disclosure.
+const reviewedNotice = "星塔咖啡厅玩家团队（hello@stellasora.cafe）运营。诊断默认关闭，需单独同意，旧授权不沿用。自动上传的脱敏故障报告用于排障和匿名硬件统计。仅授权维护者可查看，并可主动按问题 ID 将对应的一份完整报告交给第三方 AI 排障，不自动转交。全球接入，亚太存储，可能跨境。团队最多可读 30 天，备份清理可能延后，安全日志另存。匿名计数永久保留。可在本地诊断关闭或申请删除。"
+const shortNotice = "星塔咖啡厅玩家团队 · hello@stellasora.cafe · 存于亚太地区，可能跨境处理。"
+
+func reportDetails(notice string) string {
+	if notice == reviewedNotice {
+		notice = shortNotice
+	}
+	return privacyDetail + "\n\n" + notice
+}
 
 // Only the fixed vocabulary, a bounded release and the public reference
 // cross the browser boundary. Never interpolate error strings or queue data.
@@ -115,9 +126,9 @@ func (p *panel) issueActions(e d.Event, release string) {
 		clipboard.SetText(e.IssueID)
 		copied.Set(true)
 	})
-	actionButton("提交 Issue").Key("open-issue").Tooltip("打开 GitHub 公开反馈页，确认后由你提交").OnClick(func() {
+	actionButton("提交 Issue").Key("open-issue").Tooltip("打开公开反馈页，由你确认提交").OnClick(func() {
 		if openIssuePage(link) != nil {
-			p.notice = "无法打开浏览器，请复制问题 ID，到工具箱的 GitHub 仓库反馈。"
+			p.notice = "无法打开浏览器，请复制问题 ID 向星塔咖啡厅反馈。"
 			p.status = p.notice
 			p.publish()
 		}

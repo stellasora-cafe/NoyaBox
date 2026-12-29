@@ -55,7 +55,11 @@ openssl pkey -in /安全目录/owner-encrypted.pem | node owner.mjs "$ORIGIN" "$
 
 每 UTC 日最多 1,000 张票、250 次正文准入。16 KiB 上限对应每月约 117 MiB 入站，按 31 个 UTC 日额度约 121.1 MiB 新报告在线存储，另计历史对象、回收延迟和请求。R2 免费档 Standard 每月 10 GB-month、100 万 A、1000 万 B；Workers Free 每日 10 万请求、每次 10 ms CPU，D1 Free 每日 500 万读行及 10 万写行。无效流量仍消耗调用与查询，额度不是账单硬上限。上线前实测 AJV、Access 验签和 D1 行数，超出免费 CPU 就维持关闭或另做付费审批。预算 50% 告警，80% 停止新签发，不能停删除与 Cron。参考 [Workers](https://developers.cloudflare.com/workers/platform/limits/)、[D1](https://developers.cloudflare.com/d1/platform/pricing/)、[R2](https://developers.cloudflare.com/r2/pricing/) 和 [Access JWT](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/)。
 
-先核实并公布处理主体、地点、跨境和未成年人适用条件、网络日志与恢复期限，发布官网两文档和第三方清单，确认工具箱 1.6 与独立诊断告知的准确对应。远程开放前必须再次审阅。批准后可在发行流水线用 PowerShell 7 执行 `./tools/build-windows.ps1 -Version $ApprovedTag -DiagnosticsOrigin $ReviewedHttpsOrigin -DiagnosticsDisclosure $ReviewedPublicNotice`。接收地址必须是无端口、无路径的 HTTPS 子域名。告知使用不含单双引号的单行公开文字，需包含经审核的服务主体、联系渠道、处理地点和跨境情况，处理服务类别和服务隐私链接见官网第三方信息共享清单，日志和备份详情放在隐私政策中。与本次政策和界面验证匹配的短句为「星塔咖啡厅玩家团队 · hello@stellasora.cafe · 存于亚太地区，可能跨境处理。」参数最多 1500 个 UTF-16 代码单元。两项都是可见的发行参数，禁止填入秘密。严格使用 v 开头正式标签，对应后台 RELEASE。两项缺失时客户端无法开启。修改字段、用途或告知必须同步更新代码内 Policy、协议、服务版本与后台。版本变动不继承旧授权。保留旧接收域名的状态和删除接口，不能将凭证发到其他接收方。
+先核实并公布处理主体、地点、跨境和未成年人适用条件、网络日志与恢复期限，发布官网两文档和第三方清单，确认工具箱 1.6 与独立诊断告知的准确对应。远程开放前必须再次审阅。批准后可在发行流水线用 PowerShell 7 执行 `./tools/build-windows.ps1 -Version $ApprovedTag -DiagnosticsOrigin $ReviewedHttpsOrigin -DiagnosticsDisclosure $ReviewedPublicNotice`。接收地址必须是无端口、无路径的 HTTPS 子域名。告知使用不含单双引号的单行公开文字，需包含经审核的服务主体、联系渠道、处理地点和跨境情况，处理服务类别和服务隐私链接见官网第三方信息共享清单，日志和备份详情放在隐私政策中。界面按下文的精简告知展示。参数最多 1500 个 UTF-16 代码单元。两项都是可见的发行参数，禁止填入秘密。严格使用 v 开头正式标签，对应后台 RELEASE。两项缺失时客户端无法开启。修改字段、用途或告知必须同步更新代码内 Policy、协议、服务版本与后台。版本变动不继承旧授权。保留旧接收域名的状态和删除接口，不能将凭证发到其他接收方。
+
+1.6 发行参数 `DiagnosticsDisclosure` 使用下列完整单行，保留标点和空格。它与接收地址一起绑定授权。客户端只对这个精确匹配的版本显示已经审阅的分类摘要和联系信息，链接到官网隐私政策和第三方信息共享清单。告知变动须重新审核和征得同意。禁止把服务商品牌、实现或访问凭据填入发行告知。
+
+> 星塔咖啡厅玩家团队（hello@stellasora.cafe）运营。诊断默认关闭，需单独同意，旧授权不沿用。自动上传的脱敏故障报告用于排障和匿名硬件统计。仅授权维护者可查看，并可主动按问题 ID 将对应的一份完整报告交给第三方 AI 排障，不自动转交。全球接入，亚太存储，可能跨境。团队最多可读 30 天，备份清理可能延后，安全日志另存。匿名计数永久保留。可在本地诊断关闭或申请删除。
 
 ## 1.6 诊断协议与兼容边界
 

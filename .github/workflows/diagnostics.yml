@@ -82,6 +82,8 @@ jobs:
           ./tools/mygo-ui.ps1 -Compact -DiagnosticOffer -Scenario {
             Invoke-MyGoButton key=theme
             Invoke-MyGoButton key=settings
+            Invoke-MyGoButton key=settings-about
+            Save-MyGoScreen about-feedback
             Invoke-MyGoButton key=diagnostics
             Save-MyGoScreen settings-off
             Invoke-MyGoButton key=reports-on
@@ -118,6 +120,7 @@ jobs:
             build/diagnostics.png
             build/consent.png
             build/consent-*.png
+            build/noyabox-*/about-feedback.png
             build/noyabox-*/account-*.png
             build/noyabox-*/report-export.png
             build/noyabox-*/settings-*.png

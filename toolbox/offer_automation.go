@@ -9,7 +9,7 @@ import (
 
 func init() {
 	d.Endpoint = "https://test.invalid"
-	d.Disclosure = "星塔咖啡厅玩家团队 · hello@stellasora.cafe · 存于亚太地区，可能跨境处理。"
+	d.Disclosure = reviewedNotice
 	availabilityStub = func() bool { return true }
 	openIssuePage = func(string) error { return nil }
 	// Second press exercises the local-only mismatch branch.

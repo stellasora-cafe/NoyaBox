@@ -21,19 +21,19 @@ func TestDiagnosticConsent(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	endpoint, disclosure := d.Endpoint, d.Disclosure
 	defer func() { d.Endpoint, d.Disclosure = endpoint, disclosure }()
-	d.Endpoint, d.Disclosure = "https://example.invalid", "星塔咖啡厅玩家团队 · hello@stellasora.cafe · 存于亚太地区，可能跨境处理。"
+	d.Endpoint, d.Disclosure = "https://example.invalid", reviewedNotice
 	p.reports = d.Open(ctx, p.dataDirectory, "v0.0.2", true, func() {})
 	defer func() { cancel(); <-p.reports.Done() }()
 	view := ui.NewTester(p.view, launcherMinWidth, launcherMinHeight)
 	clickDashboard(t, view, "设置")
 	clickDashboard(t, view, "本地诊断")
 	clickDashboard(t, view, "了解并开启")
-	if !view.HasText("查看收集内容") || !view.HasText("查看接收方") || strings.Contains(strings.Join(view.Texts(), ""), d.Disclosure) || !view.HasText(offerSummary) || !strings.Contains(offerSummary, "匿名硬件统计长期保留") || !strings.Contains(offerSummary, "30 天") {
+	if !view.HasText("了解详情") || !view.HasText("隐私政策") || view.HasText("第三方服务") || strings.Contains(strings.Join(view.Texts(), ""), d.Disclosure) || !view.HasText(offerSummary) || !strings.Contains(offerSummary, "特定故障") || !strings.Contains(offerSummary, "匿名硬件统计") || !strings.Contains(offerSummary, "随时在设置中关闭") {
 		t.Fatal("missing summary")
 	}
 	checkReportLanguage(t, view)
 	captureDiagnostic(t, view, "")
-	if view.Focused("开启诊断遥测（推荐）") {
+	if view.Focused("开启诊断（推荐）") {
 		t.Fatal("default acceptance focus")
 	}
 	view.Key(0, ui.KeyEnter)
@@ -44,12 +44,12 @@ func TestDiagnosticConsent(t *testing.T) {
 	if _, on, _, _ := p.reports.Status(); p.prompt != "consent" || on {
 		t.Fatal("unexpected keyboard choice", p.prompt)
 	}
-	clickDashboard(t, view, "查看收集内容")
+	clickDashboard(t, view, "了解详情")
 	checkReportLanguage(t, view)
 	captureDiagnostic(t, view, "-details")
 	for _, scale := range []float32{1, 1.5, 2} {
 		view.SetScale(scale)
-		for _, name := range []string{"返回摘要", "隐私政策", "查看接收方", "暂不开启", "开启诊断遥测（推荐）"} {
+		for _, name := range []string{"返回摘要", "隐私政策", "第三方服务", "暂不开启", "开启诊断（推荐）"} {
 			a, ok := view.AccessNamed(name)
 			if !ok || a.Disabled || clippedDiagnostic(a) {
 				t.Fatalf("details action %q clipped at %g", name, scale)
@@ -58,7 +58,7 @@ func TestDiagnosticConsent(t *testing.T) {
 	}
 	view.SetScale(1)
 	details := strings.Join(view.Texts(), "")
-	if !strings.Contains(details, d.Disclosure) || !strings.Contains(details, "匿名硬件统计永久保留") || !strings.Contains(details, "关闭后停止新增") || !strings.Contains(details, "不会自动转交") || !strings.Contains(offerSummary, "按需借助 AI 排障") || !strings.Contains(details, "按问题 ID 将一份完整报告交给第三方 AI 排障") || !view.HasText("返回摘要") {
+	if !strings.Contains(details, shortNotice) || strings.Contains(details, d.Disclosure) || !strings.Contains(details, "匿名硬件统计长期保留") || !strings.Contains(details, "第三方服务辅助排查故障") || !view.HasText("返回摘要") {
 		t.Fatal("missing disclosure")
 	}
 	clickDashboard(t, view, "返回摘要")
@@ -72,7 +72,7 @@ func TestDiagnosticConsent(t *testing.T) {
 	assertOn(false)
 	captureDiagnostic(t, view, "-off")
 	clickDashboard(t, view, "了解并开启")
-	clickDashboard(t, view, "开启诊断遥测（推荐）")
+	clickDashboard(t, view, "开启诊断（推荐）")
 	assertOn(true)
 	checkReportLanguage(t, view)
 	captureDiagnostic(t, view, "-on")
@@ -150,14 +150,14 @@ func TestDiagnosticUpgradeDecision(t *testing.T) {
 					t.Fatal("asked offline")
 				}
 			} else {
-				if p.prompt != "consent" || !p.updateBlocked() || !v.HasText("愿意开启诊断遥测吗？") {
+				if p.prompt != "consent" || !p.updateBlocked() || !v.HasText("帮助改进尘沙工具箱") {
 					t.Fatal("offer missing or update not deferred", p.prompt)
 				}
 				if choice == "decline" {
 					clickDashboard(t, v, "暂不开启")
 				}
 				if choice == "accept" {
-					clickDashboard(t, v, "开启诊断遥测（推荐）")
+					clickDashboard(t, v, "开启诊断（推荐）")
 				}
 			}
 			stop()
@@ -196,9 +196,9 @@ func TestDiagnosticConsentThemes(t *testing.T) {
 			if contextUI.Theme().Dark != tt.dark || contextUI.Preferences().HighContrast != tt.hc {
 				t.Fatal("incorrect test theme")
 			}
-			for _, label := range []string{offerSummary, "开启诊断遥测（推荐）", "暂不开启", "查看收集内容"} {
+			for _, label := range []string{offerSummary, "开启诊断（推荐）", "暂不开启", "了解详情"} {
 				a, ok := v.AccessNamed(label)
-				if !ok || a.Disabled || a.Checked || clippedDiagnostic(a) || label == "开启诊断遥测（推荐）" && a.Focused {
+				if !ok || a.Disabled || a.Checked || clippedDiagnostic(a) || label == "开启诊断（推荐）" && a.Focused {
 					t.Fatalf("%s unavailable or preselected: %+v", label, a)
 				}
 			}
@@ -232,7 +232,7 @@ func TestDiagnosticRenewalWindow(t *testing.T) {
 	v := ui.NewTester(func() { p.launcherConsent(HasToolboxConsent(p.dataDirectory), func() {}, func() {}, p.view) }, launcherMinWidth, launcherMinHeight)
 	defer v.Close()
 	v.Advance(time.Second)
-	if !v.HasText("工具箱协议更新") || !v.HasText("v1.6") || v.HasText("欢迎使用尘沙工具箱") || v.HasText("开启诊断遥测（推荐）") {
+	if !v.HasText("工具箱协议更新") || !v.HasText("v1.6") || v.HasText("欢迎使用尘沙工具箱") || v.HasText("开启诊断（推荐）") {
 		t.Fatal("expected updated terms only")
 	}
 	checkReportLanguage(t, v)

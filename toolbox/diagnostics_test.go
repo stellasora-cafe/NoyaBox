@@ -45,7 +45,7 @@ func TestDiagnosticSettingsAndFault(t *testing.T) {
 			body = text
 		}
 	}
-	for _, want := range []string{p.selected.Event.IssueID, "仅本机", "可提交 Issue 或在星塔咖啡厅 QQ 群反馈，请附上问题 ID。"} {
+	for _, want := range []string{p.selected.Event.IssueID, "仅本机", "工具箱问题请向星塔咖啡厅反馈，勿联系游戏官方。", "提交 Issue 或在 QQ 群反馈时，请附上问题 ID。"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("missing %q in fault dialog", want)
 		}
@@ -102,15 +102,21 @@ func TestDiagnosticTypedError(t *testing.T) {
 }
 
 func TestDiagnosticPlainLanguage(t *testing.T) {
-	for _, bad := range []string{"ChatGPT", "OpenAI", "硬件组合", "Worker", "Cloudflare", "R2", "D1", "SQL", "JWE", "密钥", "签名", "协议号", "阈值", "重试", "配额", ".json", "ZIP"} {
-		if strings.Contains(offerSummary+privacyDetail+hardwareNotice, bad) {
+	for _, bad := range []string{"问题 ID", "ChatGPT", "OpenAI", "硬件组合", "Worker", "Cloudflare", "R2", "D1", "SQL", "JWE", "密钥", "签名", "协议号", "阈值", "重试", "配额", ".json", "ZIP"} {
+		if strings.Contains(offerSummary+reportDetails(reviewedNotice)+hardwareNotice, bad) {
 			t.Errorf("unexpected detail %q", bad)
 		}
 	}
-	for _, word := range []string{"授权维护者", "AI 排障", "特定故障", "匿名硬件统计", "30 天", "关闭"} {
-		if !strings.Contains(offerSummary, word) || !strings.Contains(privacyDetail, word) {
+	if strings.Count(offerSummary, "。") != 2 || len([]rune(offerSummary)) > 55 || strings.Count(privacyDetail, "•") != 3 {
+		t.Fatal("keep offer compact")
+	}
+	for _, word := range []string{"授权维护者", "第三方服务辅助排查故障", "30 天", "匿名硬件统计长期保留", "关闭上报", "申请删除报告", "系统版本", "显卡和驱动", "区服", "补丁摘要"} {
+		if !strings.Contains(privacyDetail, word) {
 			t.Errorf("missing %q", word)
 		}
+	}
+	if !strings.Contains(reportDetails("其他发行告知"), "其他发行告知") || strings.Contains(reportDetails(reviewedNotice), reviewedNotice) {
+		t.Fatal("incorrect release notice mapping")
 	}
 	for state, want := range map[string]string{"pending": "待发送", "received": "已接收", "deleting": "处理中", "deleted": "已删除", "expired": "已过期", "uncertain": "待确认", "cancelled": "已取消", "failed": "未接收", "rejected": "未接收", "other": "待确认"} {
 		if !strings.Contains(deliveryLabel(state), want) {

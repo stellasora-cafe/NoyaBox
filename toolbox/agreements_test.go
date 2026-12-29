@@ -126,7 +126,7 @@ func TestLauncherConsentRenewal(t *testing.T) {
 	for _, action := range []string{"不同意并退出", "同意并继续"} {
 		v := ui.NewTester(launch, launcherMinWidth, launcherMinHeight)
 		if p.signals != nil || HasToolboxConsent(p.dataDirectory) || !v.HasText("工具箱协议更新") || v.HasText("欢迎使用尘沙工具箱") ||
-			!v.HasText("服务条款") || !v.HasText("隐私政策") || !v.HasText("v1.6") || v.HasText("查看收集内容") {
+			!v.HasText("服务条款") || !v.HasText("隐私政策") || !v.HasText("v1.6") || v.HasText("了解详情") {
 			t.Fatal("expected only the updated terms before startup", v.Texts())
 		}
 		clickDashboard(t, v, action)
