@@ -5,6 +5,7 @@ CREATE TABLE reports (
 );
 CREATE INDEX expiry ON reports(purge);
 CREATE INDEX ready ON reports(state,expires);
+CREATE INDEX IF NOT EXISTS reports_state_purge ON reports(state,purge);
 CREATE TABLE budget (slot TEXT PRIMARY KEY, used INTEGER NOT NULL);
 CREATE TABLE audit (at INTEGER, action TEXT, ref TEXT, expires INTEGER);
 CREATE INDEX audit_expiry ON audit(expires);
