@@ -2,6 +2,12 @@
 package toolbox
 
 import (
+	"context"
+	"net"
+	"net/url"
+	"os"
+	"syscall"
+
 	d "github.com/stellasora-cafe/noyabox/internal/diagnostics"
 	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"github.com/stellasora-cafe/noyabox/jploc"
@@ -38,5 +44,33 @@ func TestDiagnosticDisabledAndRecovery(t *testing.T) {
 	s.base = jploc.AdaptiveInfo{}
 	if k, _, ok := availability(s, a, false); !ok || k != d.PatchWaiting {
 		t.Fatal("unpublished release")
+	}
+}
+
+func TestDiagnosticPatchWriteVersusOffline(t *testing.T) {
+	p := dashboardPanel(t)
+	p.region = regionCN
+	p.reports = &d.Manager{}
+	for _, c := range []struct {
+		err  error
+		want d.Kind
+	}{
+		{&os.PathError{Op: "rename", Path: "LEAK_CANARY", Err: syscall.Errno(32)}, d.PatchFailure},
+		{&os.PathError{Op: "open", Path: "LEAK_CANARY", Err: syscall.Errno(5)}, d.PatchFailure},
+		{&url.Error{Op: "Get", URL: "https://test.invalid/CANARY", Err: syscall.Errno(32)}, d.PatchSummary},
+		{&net.DNSError{Name: "CANARY"}, d.PatchSummary},
+		{context.DeadlineExceeded, d.PatchSummary},
+	} {
+		op := p.beginReport(locInstall)
+		ctx, trace := evidence.Track(t.Context(), evidence.NewPatch("cn", []string{"standing"}))
+		op.trace = trace
+		evidence.Mark(ctx, "write", "write_failed")
+		failure := evidence.WrapFailure(ctx, c.err)
+		evidence.Mark(ctx, "restore", "no_backup")
+		op.finish(p, failure, nil)
+		e := p.current.Event
+		if e.Kind != c.want || e.Patch == nil || e.Patch.Stage != "write" || !e.Valid() {
+			t.Fatal("unexpected patch classification", e)
+		}
 	}
 }

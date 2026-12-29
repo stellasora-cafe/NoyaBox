@@ -11,6 +11,7 @@ import (
 	d "github.com/stellasora-cafe/noyabox/internal/diagnostics"
 	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"net"
+	"net/url"
 	"os"
 	"strings"
 	"syscall"
@@ -67,10 +68,18 @@ type reportUI struct {
 	notice                                    string
 }
 
+// syscall.Errno also implements net.Error on Windows, including access
+// denied and sharing violations. Only transport errors imply offline failure.
+func transportFailure(err error) bool {
+	var u *url.Error
+	var op *net.OpError
+	var dns *net.DNSError
+	var ne net.Error
+	return errors.Is(err, context.DeadlineExceeded) || errors.As(err, &u) || errors.As(err, &op) || errors.As(err, &dns) || errors.As(err, &ne) && ne.Timeout()
+}
 func partialRepair(summary string, err error) error {
 	wrapped := fmt.Errorf("%s\n热更层修复未完成：%w", summary, err)
-	var ne net.Error
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.As(err, &ne) {
+	if errors.Is(err, context.Canceled) || transportFailure(err) {
 		return wrapped
 	}
 	return diagnosed{d.PartialRepair, wrapped}
@@ -182,7 +191,7 @@ func (o operation) finish(p *panel, err error, rate *downloadRate) {
 	e := &o.snap.Event
 	e.Elapsed = d.Duration(time.Since(o.started))
 	var cause diagnosed
-	var ne net.Error
+	offline := transportFailure(err)
 	switch {
 	case err == nil:
 		e.Kind = d.Finish
@@ -190,7 +199,7 @@ func (o operation) finish(p *panel, err error, rate *downloadRate) {
 		e.Kind = cause.kind
 	case errors.Is(err, syscall.Errno(112)):
 		e.Kind = d.Space
-	case errors.As(err, &ne):
+	case offline:
 		e.Kind = d.Network
 	case e.Op == "launch":
 		e.Kind = d.Launch
@@ -214,7 +223,7 @@ func (o operation) finish(p *panel, err error, rate *downloadRate) {
 				e.Kind = d.PatchSummary
 				if err == nil {
 					e.Kind = d.PatchSuccess
-				} else if a.Failed() && !errors.As(err, &ne) && !errors.Is(err, context.DeadlineExceeded) {
+				} else if a.Failed() && !offline {
 					e.Kind = d.PatchFailure
 				}
 			}

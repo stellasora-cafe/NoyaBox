@@ -262,7 +262,8 @@ func (m *Meter) Summary(limit string, previous bool) (int64, []Stats) {
 			longest = max(longest, a.longest)
 			speed = max(speed, a.peakRate)
 		}
-		if v.Requests+v.Peak+v.Cache[0]+v.Cache[1]+v.Cache[2] == 0 && v.Bytes == 0 {
+		// A previous minute's request can finish without reading a byte.
+		if v.Requests == 0 && v.Peak == 0 && v.Bytes == 0 && v.Cache == [3]int{} && v.HTTP == [7]int{} && v.Failures == [4]int{} {
 			continue
 		}
 		v.Duration = "ge15s"

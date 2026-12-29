@@ -78,3 +78,25 @@ func TestNetworkFailures(t *testing.T) {
 		t.Fatal(rows)
 	}
 }
+
+func TestCompletionAcrossMinuteBoundary(t *testing.T) {
+	now := time.Unix(1800000059, 0)
+	m := &Meter{now: func() time.Time { return now }}
+	client := &http.Client{Transport: synthetic(func(*http.Request) (*http.Response, error) {
+		now = now.Add(time.Second)
+		return nil, context.DeadlineExceeded
+	})}
+	r, _ := http.NewRequest("GET", "https://example.invalid", nil)
+	if _, err := m.do(client, r, Artwork); err == nil {
+		t.Fatal("expected failure")
+	}
+	now = now.Add(4 * time.Minute)
+	_, rows := m.Summary("off", false)
+	if len(rows) != 1 || rows[0].Requests != 0 || rows[0].Failures[2] != 1 {
+		t.Fatal(rows)
+	}
+	now = now.Add(time.Minute)
+	if _, rows := m.Summary("off", false); len(rows) != 0 {
+		t.Fatal("timeout retained")
+	}
+}
