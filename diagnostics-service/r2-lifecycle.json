@@ -1,5 +1,6 @@
 {
   "rules": [
+    {"id": "expire-v5", "enabled": true, "conditions": {"prefix": "v5/"}, "deleteObjectsTransition": {"condition": {"type": "Age", "maxAge": 2592000}}},
     {"id": "expire-v4", "enabled": true, "conditions": {"prefix": "v4/"}, "deleteObjectsTransition": {"condition": {"type": "Age", "maxAge": 2592000}}},
     {"id": "expire-0", "enabled": true, "conditions": {"prefix": "0"}, "deleteObjectsTransition": {"condition": {"type": "Age", "maxAge": 604800}}},
     {"id": "expire-1", "enabled": true, "conditions": {"prefix": "1"}, "deleteObjectsTransition": {"condition": {"type": "Age", "maxAge": 604800}}},

@@ -110,7 +110,10 @@ export function build(docs) {
   short(0);
   return out.slice(0, n);
 }
-export function verify(raw, release, family, onVerified) {
+// Revalidate a stored automatic report independently of the current release.
+// Reading uses the same allowlist and canonical-byte comparison as ingestion.
+function checked(raw) {
+  check(raw instanceof Uint8Array && raw.length >= 512 && raw.length <= 16384);
   const view = new DataView(raw.buffer, raw.byteOffset, raw.length),
     docs = {};
   let n = 0;
@@ -133,8 +136,10 @@ export function verify(raw, release, family, onVerified) {
     f = docs[names[1]],
     s = docs[names[2]],
     t = docs[names[4]];
-  check(validate(docs) && m.release === release && m.family === family);
-  if (f.patch) checkPatch(f.patch, docs[names[3]], family);
+  check(
+    validate(docs) && /^v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$/.test(m.release),
+  );
+  if (f.patch) checkPatch(f.patch, docs[names[3]], m.family);
   if (f.network) {
     const a = f.network[0];
     check(
@@ -162,7 +167,16 @@ export function verify(raw, release, family, onVerified) {
   );
   const out = build(docs);
   check(out.length === raw.length && out.every((b, i) => b === raw[i]));
-  onVerified?.(s);
+  return { docs, out };
+}
+export function verifyStored(raw) {
+  return checked(raw).docs;
+}
+export function verify(raw, release, family, onVerified) {
+  const { docs, out } = checked(raw);
+  const m = docs[names[0]];
+  check(m.release === release && m.family === family);
+  onVerified?.(docs[names[2]]);
   return out;
 }
 function checkPatch(p, config, family) {

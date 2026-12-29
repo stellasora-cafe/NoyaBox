@@ -27,7 +27,7 @@ func TestDiagnosticSettingsAndFault(t *testing.T) {
 	if item, ok := v.AccessNamed("了解并开启"); !ok || !item.Disabled {
 		t.Fatal("unconfigured service must stay disabled", v.Texts())
 	}
-	clickDashboard(t, v, "预览并导出 ZIP")
+	clickDashboard(t, v, "导出诊断包")
 	if !v.HasText("预览诊断包") {
 		t.Fatal(v.Texts())
 	}
@@ -96,6 +96,35 @@ func TestDiagnosticTypedError(t *testing.T) {
 		var f diagnosed
 		if !errors.As(err, &f) || f.kind.Rule().Win32 != 32 || strings.Contains(f.kind.Rule().Tip, "CANARY") {
 			t.Fatal("unsafe mapping")
+		}
+	}
+}
+
+func TestDiagnosticPlainLanguage(t *testing.T) {
+	for _, bad := range []string{"Worker", "Cloudflare", "R2", "D1", "SQL", "JWE", "密钥", "签名", "协议号", "阈值", "重试", "配额", ".json", "ZIP"} {
+		if strings.Contains(offerSummary+privacyDetail+hardwareNotice, bad) {
+			t.Errorf("unexpected detail %q", bad)
+		}
+	}
+	for _, word := range []string{"ChatGPT", "问题 ID", "特定故障", "匿名硬件统计", "30 天", "关闭"} {
+		if !strings.Contains(offerSummary, word) || !strings.Contains(privacyDetail, word) {
+			t.Errorf("missing %q", word)
+		}
+	}
+	for state, want := range map[string]string{"pending": "待发送", "received": "已接收", "deleting": "处理中", "deleted": "已删除", "expired": "已过期", "uncertain": "待确认", "cancelled": "已取消", "failed": "未接收", "rejected": "未接收", "other": "待确认"} {
+		if !strings.Contains(deliveryLabel(state), want) {
+			t.Errorf("wrong state %q", state)
+		}
+	}
+	snap := d.Snapshot{Release: "v0.0.2", Event: d.Event{Kind: d.Account, Op: "sync", Region: "cn", Elapsed: d.Unknown}}
+	for _, uid := range []string{"", "100001"} {
+		bundle, err := snap.Manual(uid, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := reportPreview(bundle)
+		if strings.Contains(text, ".json") || strings.Contains(text, "schema") || strings.Contains(text, "policy") || !strings.Contains(text, "v0.0.2") || strings.Contains(text, "UID") != (uid != "") || strings.Contains(text, "100001") != (uid != "") {
+			t.Fatal("incorrect identity preview")
 		}
 	}
 }

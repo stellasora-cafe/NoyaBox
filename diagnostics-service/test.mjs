@@ -9,17 +9,10 @@ import { createServer } from "node:http";
 import { promisify } from "node:util";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  generateKeyPair,
-  exportSPKI,
-  exportJWK,
-  SignJWT,
-  compactDecrypt,
-  CompactEncrypt,
-} from "jose";
+import { generateKeyPair, exportJWK, SignJWT, CompactEncrypt } from "jose";
 import { dimensions, accept } from "./hardware.js";
-import { hash, now } from "./shared.js";
-import { verify, build } from "./zip.js";
+import { hash, now, random } from "./shared.js";
+import { verify, build, verifyStored } from "./zip.js";
 
 const temp = mkdtempSync(join(tmpdir(), "noyabox-"));
 const target = join(temp, "fixture.zip");
@@ -131,8 +124,6 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
         bindings: {
           INGRESS: "input.invalid",
           RELEASE: release,
-          KID: "test",
-          OWNER_SPKI: await exportSPKI(owner.publicKey),
           ENABLED: "yes",
         },
       },
@@ -177,7 +168,8 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
   const issue = async (b, reportFamily = family, extra = {}) =>
     post("grants", {
       family: reportFamily,
-      policy: 5,
+      policy: 6,
+      nonce: random(32),
       stats: 1,
       ...extra,
       release,
@@ -202,7 +194,10 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
     method: "HEAD",
   });
   assert.equal(ready.status, 204);
-  assert.equal(ready.headers.get("Noyabox-Policy"), "5");
+  assert.equal(ready.headers.get("Noyabox-Policy"), "6");
+  assert.equal(ready.headers.get("Noyabox-Storage-Format"), "zip-1");
+  assert.equal((await issue(raw, family, { policy: 5 })).status, 422);
+  assert.equal((await issue(raw, family, { nonce: undefined })).status, 400);
   assert.equal(ready.headers.get("Noyabox-Retention-Days"), "30");
   assert.equal(ready.headers.get("Noyabox-Hardware"), "2");
   assert.equal(
@@ -233,7 +228,13 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
     (await (await post("status", { id }, receipt)).json()).state,
     "ready",
   );
-  const read = async (sub, target = id, route = "read", body) => {
+  const read = async (
+    sub,
+    target = id,
+    route = "read-plain",
+    body,
+    service = admin,
+  ) => {
     const jwt = await new SignJWT({})
       .setProtectedHeader({ alg: "RS256", kid: "key" })
       .setIssuedAt()
@@ -242,7 +243,7 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
       .setIssuer(issuer)
       .setAudience("test")
       .sign(access.privateKey);
-    return admin.fetch("https://admin.invalid/" + route, {
+    return service.fetch("https://admin.invalid/" + route, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -257,48 +258,155 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
   assert.equal((await read("other")).status, 403);
   const r = await read("owner");
   assert.equal(r.status, 200);
-  const text = await r.text();
-  assert.equal(
-    (await openReport(text, owner.privateKey, id, release, "test"))[
-      "fault.json"
-    ].win32,
-    32,
-  );
-  await assert.rejects(
-    openReport(text, owner.privateKey, "0".repeat(32), release, "test"),
-  );
-  assert(!text.includes("Intel"));
-  const { plaintext, protectedHeader } = await compactDecrypt(
-    text,
-    owner.privateKey,
-  );
-  assert.equal(protectedHeader.id, id);
-  assert.equal(protectedHeader.schema, 2);
+  assert.equal(r.headers.get("content-type"), "application/zip");
+  assert.equal(r.headers.get("cache-control"), "private, no-store");
+  const body = Buffer.from(await r.arrayBuffer());
+  assert.deepEqual(body, raw);
+  const docs = verifyStored(body);
+  assert.deepEqual(Object.keys(docs), [
+    "manifest.json",
+    "fault.json",
+    "system.json",
+    "launcher.json",
+    "timeline.json",
+  ]);
+  assert.equal(docs["fault.json"].win32, 32);
   assert(
-    protectedHeader.expires >= acceptedAt + 30 * 86400 &&
-      protectedHeader.expires <= now() + 30 * 86400,
+    !body.includes("uid") &&
+      !body.includes("identity.json") &&
+      !body.includes("issue_id"),
+  );
+  assert.equal((await read("owner", id, "read")).status, 404);
+  for (const invalid of [
+    {},
+    { id: id.toUpperCase() + "X" },
+    { id, uid: "123" },
+    { id, limit: 3 },
+  ]) {
+    assert.equal((await read("owner", id, "read-plain", invalid)).status, 400);
+  }
+  assert.equal(
+    (
+      await admin.fetch("https://admin.invalid/read-plain", {
+        method: "POST",
+        body: JSON.stringify({ id }),
+        headers: { "Content-Type": "application/json" },
+      })
+    ).status,
+    403,
+  );
+  const row = await db
+    .prepare("SELECT * FROM reports WHERE id=?")
+    .bind(id)
+    .first();
+  assert.match(row.object_key, /^v5\/[0-9a-f]{48}$/);
+  assert.equal(row.digest, null);
+  assert.equal(row.family, null);
+  assert.equal(row.release, null);
+  assert(
+    row.expires >= acceptedAt + 30 * 86400 && row.expires <= now() + 30 * 86400,
   );
   assert.equal(
     (await (await post("status", { id }, receipt)).json()).expires,
-    protectedHeader.expires,
+    row.expires,
+  );
+  // Pause at the R2 boundary with real D1 and the same signed Access token.
+  // The response must not leak even a partial body after a concurrent change.
+  const { default: ownerWorker } = await import("./admin.js");
+  const realFetch = globalThis.fetch;
+  const jwks = t.mock.method(globalThis, "fetch", async (url, ...args) =>
+    String(url) === issuer + "/cdn-cgi/access/certs"
+      ? Response.json({ keys: [{ ...jwk, kid: "key" }] })
+      : realFetch(url, ...args),
+  );
+  try {
+    for (const race of ["deleting", "expired", "replaced"]) {
+      let raced = false;
+      const service = {
+        fetch: (url, init) =>
+          ownerWorker.fetch(new Request(url, init), {
+            ADMIN: "admin.invalid",
+            ISSUER: issuer,
+            AUD: "test",
+            OWNER_SUB: "owner",
+            DB: db,
+            REPORTS: {
+              async get(key) {
+                const obj = await bucket.get(key);
+                const expires = race === "expired" ? now() : row.expires;
+                await db
+                  .prepare(
+                    "UPDATE reports SET state=?,expires=?,purge=?,object_key=? WHERE id=?",
+                  )
+                  .bind(
+                    race === "deleting" ? "deleting" : "ready",
+                    expires,
+                    expires,
+                    race === "replaced" ? "v5/" + random(24) : key,
+                    id,
+                  )
+                  .run();
+                raced = true;
+                return obj;
+              },
+            },
+          }),
+      };
+      const denied = await read("owner", id, "read-plain", undefined, service);
+      assert(raced, race);
+      assert.equal(denied.status, 404);
+      assert.equal(await denied.text(), "{}");
+      await db
+        .prepare(
+          "UPDATE reports SET state='ready',expires=?,purge=?,object_key=? WHERE id=?",
+        )
+        .bind(row.expires, row.expires, row.object_key, id)
+        .run();
+    }
+  } finally {
+    jwks.mock.restore();
+  }
+  const opts = { httpMetadata: { contentType: "application/zip" } };
+  const badDocs = unpack();
+  badDocs["manifest.json"].release = "LEAK_CANARY";
+  const manual = unpack();
+  manual["manifest.json"].kind = "manual";
+  const uid = unpack();
+  uid["launcher.json"].uid = "100001";
+  for (const data of [
+    build(badDocs),
+    build(manual),
+    build(uid),
+    Buffer.alloc(16385),
+    Buffer.concat([raw, Buffer.from("extra")]),
+  ]) {
+    await bucket.put(row.object_key, data, opts);
+    assert.equal((await read("owner")).status, 404);
+  }
+  await bucket.put(row.object_key, raw, {
+    httpMetadata: { contentType: "application/jose" },
+  });
+  assert.equal((await read("owner")).status, 404);
+  await bucket.put(row.object_key, raw, opts);
+  assert.equal((await read("owner")).status, 200);
+  assert(
+    await db
+      .prepare("SELECT 1 FROM audit WHERE action='read-plain' AND ref=?")
+      .bind(await hash(id))
+      .first(),
   );
   assert.equal((await read("other", id, "list")).status, 403);
   const list = await (await read("owner", id, "list")).json();
   assert.equal(list.length, 1);
-  assert.equal(list[0].expires, protectedHeader.expires);
+  assert.equal(list[0].expires, row.expires);
   assert.deepEqual(Object.keys(list[0]).sort(), ["expires", "id"]);
   assert.equal((await read("owner", id, "delete")).status, 404);
   for (const name of ["patch.blocked", "patch.failure", "network.pressure"]) {
     const data = cases.find((c) => c[0] === name + ".zip")[1];
     const grant = await (await issue(data, name)).json();
     assert.equal((await post("reports", data, grant.upload)).status, 201);
-    const sealed = await (await read("owner", grant.id)).text();
-    const docs = await openReport(
-      sealed,
-      owner.privateKey,
-      grant.id,
-      release,
-      "test",
+    const docs = verifyStored(
+      new Uint8Array(await (await read("owner", grant.id)).arrayBuffer()),
     );
     assert.equal(docs["manifest.json"].schema, 3);
     assert.equal(docs["manifest.json"].family, name);
@@ -308,9 +416,6 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
     );
     assert.equal((await read("owner", grant.id)).status, 404);
   }
-  assert.deepEqual(Buffer.from(plaintext), raw);
-  const wrong = await generateKeyPair("RSA-OAEP-256");
-  await assert.rejects(compactDecrypt(text, wrong.privateKey));
   assert.equal((await bucket.list()).objects.length, 1);
   for (const b of [
     Buffer.concat([raw, Buffer.from("x")]),
@@ -365,11 +470,10 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
     ).object_key,
     ref,
   );
-  const sealed = await (await read("owner", ref)).text();
   assert.equal(
-    (await openReport(sealed, owner.privateKey, ref, release, "test"))[
-      "fault.json"
-    ].win32,
+    verifyStored(
+      new Uint8Array(await (await read("owner", ref)).arrayBuffer()),
+    )["fault.json"].win32,
     32,
   );
   assert.equal((await post("delete", { id: ref }, fresh.receipt)).status, 200);
@@ -393,42 +497,66 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
   const prior = await samples();
   // Six successful, eligible synthetic reports, including three extended families.
   assert.equal(prior, 6);
-  // Protocol 3/4 grants are never upgraded, while existing short-lived
-  // reports remain readable and deletable under their original receipt.
-  const old = await (await issue(raw)).json();
-  for (const prefix of ["", "NoyaBox/grant/4/0/", "NoyaBox/grant/4/1/"]) {
+  // Seed both generations of historical JWE without rewriting their payload.
+  const history = async (prefix, days) => {
+    const old = await (await issue(raw)).json();
+    const legacyKey = prefix + "d".repeat(48),
+      legacyExpiry = now() + days * 86400;
+    for (const domain of [
+      "",
+      "NoyaBox/grant/4/0/",
+      "NoyaBox/grant/4/1/",
+      "NoyaBox/grant/5/1/",
+    ]) {
+      await db
+        .prepare("UPDATE reports SET upload=? WHERE id=?")
+        .bind(await hash(domain + old.upload), old.id)
+        .run();
+      assert.equal((await post("reports", raw, old.upload)).status, 403);
+    }
+    const oldSealed = await new CompactEncrypt(raw)
+      .setProtectedHeader({
+        alg: "RSA-OAEP-256",
+        enc: "A256GCM",
+        kid: "test",
+        schema: 2,
+        id: old.id,
+        expires: legacyExpiry,
+      })
+      .encrypt(owner.publicKey);
+    await bucket.put(legacyKey, oldSealed);
     await db
-      .prepare("UPDATE reports SET upload=? WHERE id=?")
-      .bind(await hash(prefix + old.upload), old.id)
+      .prepare(
+        "UPDATE reports SET state='ready',object_key=?,expires=?,purge=?,upload=NULL WHERE id=?",
+      )
+      .bind(legacyKey, legacyExpiry, legacyExpiry, old.id)
       .run();
-    assert.equal((await post("reports", raw, old.upload)).status, 403);
-  }
-  const legacyKey = "d".repeat(48),
-    legacyExpiry = now() + 7 * 86400;
-  const oldSealed = await new CompactEncrypt(raw)
-    .setProtectedHeader({
-      alg: "RSA-OAEP-256",
-      enc: "A256GCM",
-      kid: "test",
-      schema: 2,
-      id: old.id,
-      expires: legacyExpiry,
-    })
-    .encrypt(owner.publicKey);
-  await bucket.put(legacyKey, oldSealed);
-  await db
-    .prepare(
-      "UPDATE reports SET state='ready',object_key=?,expires=?,purge=?,upload=NULL WHERE id=?",
-    )
-    .bind(legacyKey, legacyExpiry, legacyExpiry, old.id)
-    .run();
-  await ingress.scheduled();
-  assert.equal(
-    (await (await post("status", { id: old.id }, old.receipt)).json()).expires,
-    legacyExpiry,
-  );
-  assert.equal(await (await read("owner", old.id)).text(), oldSealed);
-  assert.equal(await samples(), prior);
+    await ingress.scheduled();
+    assert.equal(
+      (await (await post("status", { id: old.id }, old.receipt)).json())
+        .expires,
+      legacyExpiry,
+    );
+    assert.equal((await read("owner", old.id)).status, 404);
+    const response = await read("owner", old.id, "read");
+    assert.equal(response.headers.get("content-type"), "application/jose");
+    assert.equal(await response.text(), oldSealed);
+    const docs = await openReport(
+      oldSealed,
+      owner.privateKey,
+      old.id,
+      release,
+      "test",
+    );
+    assert.equal(docs["fault.json"].win32, 32);
+    await assert.rejects(
+      openReport(oldSealed, owner.privateKey, "0".repeat(32), release, "test"),
+    );
+    assert.equal(await samples(), prior);
+    return old;
+  };
+  const old = await history("", 7),
+    encrypted = await history("v4/", 30);
   const board = async () => (await read("owner", id, "hardware")).json();
   assert.equal((await read("other", id, "hardware")).status, 403);
   for (const body of [
@@ -557,8 +685,9 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
   assert.deepEqual(await board(), expected);
   // Simulate the clock at the cutoff by shifting only the stored deadlines.
   // Both new and legacy must fail closed even when the scheduled job is late.
-  for (const entry of [sample, old]) {
+  for (const entry of [sample, old, encrypted]) {
     const { id, receipt } = entry;
+    const path = entry === sample ? "read-plain" : "read";
     const obj = await db
       .prepare("SELECT object_key FROM reports WHERE id=?")
       .bind(id)
@@ -570,11 +699,11 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
         .bind(until, purge, id)
         .run();
     await set(now() + (entry === old ? 8 : 31) * 86400);
-    assert.equal((await read("owner", id)).status, 404);
+    assert.equal((await read("owner", id, path)).status, 404);
     await set(now() + 10);
-    assert.equal((await read("owner", id)).status, 200);
+    assert.equal((await read("owner", id, path)).status, 200);
     await set(now());
-    assert.equal((await read("owner", id)).status, 404);
+    assert.equal((await read("owner", id, path)).status, 404);
     assert.equal(
       (await (await post("status", { id }, receipt)).json()).state,
       "expired",
@@ -612,7 +741,7 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
   );
 
   // Use the real Go queue and HTTP client against the isolated Worker.
-  // Match the manual ZIP ID to the owner-only read and decrypted object.
+  // Match the manual ZIP ID to the owner-only validated archive.
   const dir = mkdtempSync(join(tmpdir(), "reference-"));
   const routes = [];
   let delivered = "";
@@ -641,12 +770,8 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
         assert.equal(response.status, 201);
         const ownerResponse = await read("owner", ack.id);
         assert.equal(ownerResponse.status, 200);
-        const result = await openReport(
-          await ownerResponse.text(),
-          owner.privateKey,
-          ack.id,
-          release,
-          "test",
+        const result = verifyStored(
+          new Uint8Array(await ownerResponse.arrayBuffer()),
         );
         assert.equal(result["fault.json"].win32, 32);
         delivered = ack.id;
@@ -755,9 +880,9 @@ test("single-axis statistics omit unknown, ambiguous and free-form fields", () =
   s.ram_mib = "unknown";
   assert.deepEqual(dimensions(s), []);
 });
-test("R2 expiry rules cover the two disjoint key formats and additive D1 upgrade", () => {
+test("R2 expiry rules cover the three disjoint key formats and additive D1 upgrade", () => {
   const { rules } = JSON.parse(readFileSync("r2-lifecycle.json", "utf8"));
-  for (const prefix of ["v4/", ..."0123456789abcdef"]) {
+  for (const prefix of ["v5/", "v4/", ..."0123456789abcdef"]) {
     const key = prefix + "0".repeat(48);
     const matches = rules.filter(
       (r) => r.enabled && key.startsWith(r.conditions.prefix),
@@ -765,12 +890,55 @@ test("R2 expiry rules cover the two disjoint key formats and additive D1 upgrade
     assert.equal(matches.length, 1);
     assert.deepEqual(matches[0].deleteObjectsTransition.condition, {
       type: "Age",
-      maxAge: 86400 * (prefix === "v4/" ? 30 : 7),
+      maxAge: 86400 * (prefix.endsWith("/") ? 30 : 7),
     });
   }
   const migration = readFileSync("upgrade-v4.sql", "utf8");
   assert(readFileSync("schema.sql", "utf8").endsWith(migration));
   assert.doesNotMatch(migration, /UPDATE|DELETE|DROP|ALTER/i);
+});
+
+test("pre-v4 -> v4 -> v5 preserves reports, expiry and hardware totals", async (t) => {
+  const mf = new Miniflare({
+    modules: true,
+    script: "export default {}",
+    d1Databases: ["DB"],
+  });
+  t.after(() => mf.dispose());
+  const db = await mf.getD1Database("DB");
+  const apply = (s) => db.exec(s.replaceAll("\n", " ").replaceAll(";", ";\n"));
+  const schema = readFileSync("schema.sql", "utf8"),
+    v4 = readFileSync("upgrade-v4.sql", "utf8"),
+    index = readFileSync("upgrade-purge-index.sql", "utf8");
+  const insert = (id, prefix, days) =>
+    db
+      .prepare(
+        "INSERT INTO reports(id,state,receipt,expires,purge,object_key) VALUES(?, 'ready','fixture',?,?,?)",
+      )
+      .bind(id, days * 86400, days * 86400, prefix + id.repeat(48))
+      .run();
+  const rows = async () =>
+    (await db.prepare("SELECT * FROM reports ORDER BY id").all()).results;
+  await apply(schema.replace(v4, "").replace(index, ""));
+  await insert("a", "", 7);
+  const legacy = await rows();
+  await apply(v4);
+  assert.deepEqual(await rows(), legacy);
+  await insert("b", "v4/", 30);
+  await db.exec(
+    "INSERT INTO hardware(dimension,label,samples) VALUES('ram','unknown',1)",
+  );
+  const prev = await rows();
+  await apply(index);
+  await apply(index);
+  assert.deepEqual(await rows(), prev);
+  // v5 uses existing indexes, no UPDATE or schema migration of old data.
+  await insert("c", "v5/", 30);
+  assert.deepEqual((await rows()).slice(0, 2), prev);
+  assert.equal(
+    (await db.prepare("SELECT samples FROM hardware").first()).samples,
+    1,
+  );
 });
 
 test("cleanup index upgrades populated D1 without changing the purge batch", async (t) => {

@@ -1,4 +1,3 @@
-import { CompactEncrypt, importSPKI } from "jose";
 import {
   now,
   response,
@@ -7,6 +6,8 @@ import {
   validID,
   read,
   fields,
+  objectDays,
+  plainKey,
 } from "./shared.js";
 import { verify } from "./zip.js";
 
@@ -14,7 +15,7 @@ import { accept, dimensions } from "./hardware.js";
 const day = 86400;
 // Only a new combined opt-in can mint this capability. Never repurpose a
 // legacy diagnosis-only token, even for the same release and ZIP bytes.
-const ticket = (token) => hash("NoyaBox/grant/5/1/" + token);
+const ticket = (token) => hash("NoyaBox/grant/6/1/" + token);
 const confirmation = (id, receipt) =>
   hash("NoyaBox/removed/" + id + "/" + receipt);
 async function spend(db, kind, limit) {
@@ -28,15 +29,14 @@ async function spend(db, kind, limit) {
 async function issue(req, e) {
   const input = await fields(
     req,
-    "family,policy,release,schema,sha256,size,stats",
     "family,nonce,policy,release,schema,sha256,size,stats",
   );
   const { family, nonce, policy, release, schema, sha256, size, stats } = input;
   if (
-    (nonce !== undefined &&
-      (typeof nonce !== "string" || !/^[0-9a-f]{64}$/.test(nonce))) ||
+    typeof nonce !== "string" ||
+    !/^[0-9a-f]{64}$/.test(nonce) ||
     stats !== 1 ||
-    policy !== 5 ||
+    policy !== 6 ||
     schema !== 3 ||
     release !== e.RELEASE ||
     !/^v\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(release) ||
@@ -58,10 +58,7 @@ async function issue(req, e) {
   // Public ID is a commitment, not client-selected input. An Issue link
   // alone cannot reserve a future report or acquire a receipt. The nonce
   // never goes into D1, R2, the ZIP, the response or any log.
-  const id =
-      nonce === undefined
-        ? random(16)
-        : (await hash("NoyaBox/issue/v1/" + nonce)).slice(0, 32),
+  const id = (await hash("NoyaBox/issue/v1/" + nonce)).slice(0, 32),
     upload = random(32),
     receipt = random(32);
   // A lost grant response can be retried with the same reference after
@@ -70,7 +67,7 @@ async function issue(req, e) {
     `INSERT INTO reports VALUES(?,?,?,'issued',?,?,?,?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET upload=excluded.upload,receipt=excluded.receipt,
       expires=excluded.expires,purge=excluded.purge,object_key=excluded.object_key
-    WHERE reports.state='issued' AND reports.expires<=? AND reports.digest=excluded.digest
+    WHERE reports.state='issued' AND reports.object_key GLOB 'v5/*' AND reports.expires<=? AND reports.digest=excluded.digest
       AND reports.family=excluded.family AND reports.release=excluded.release AND reports.size=excluded.size
     RETURNING id`,
   )
@@ -84,7 +81,7 @@ async function issue(req, e) {
       size,
       now() + 120,
       now() + 120,
-      "v4/" + random(24),
+      "v5/" + random(24),
       now(),
     )
     .first();
@@ -95,11 +92,11 @@ async function upload(req, e, token) {
   const db = e.DB;
   const record = await db
     .prepare(
-      "UPDATE reports SET state='checking',upload=NULL,purge=? WHERE upload=? AND state='issued' AND expires>? AND release=? RETURNING *",
+      "UPDATE reports SET state='checking',upload=NULL,purge=? WHERE upload=? AND state='issued' AND object_key GLOB 'v5/*' AND expires>? AND release=? RETURNING *",
     )
     .bind(now() + 300, await ticket(token), now(), e.RELEASE)
     .first();
-  if (!record) return response(403);
+  if (!record || !plainKey.test(record.object_key)) return response(403);
   const { id, size, digest, family, release, object_key: key } = record;
   await db
     .prepare(
@@ -122,24 +119,7 @@ async function upload(req, e, token) {
     } catch {
       return response(422);
     }
-    const pub = await importSPKI(e.OWNER_SPKI, "RSA-OAEP-256");
-    if (
-      pub.algorithm.modulusLength < 3072 ||
-      !/^[a-zA-Z0-9_-]{1,40}$/.test(e.KID ?? "")
-    )
-      throw Error();
     const expiry = now() + 30 * day;
-    const sealed = await new CompactEncrypt(data)
-      .setProtectedHeader({
-        alg: "RSA-OAEP-256",
-        enc: "A256GCM",
-        kid: e.KID,
-        id,
-        expires: expiry,
-        schema: 2,
-      })
-      .encrypt(pub);
-    if (sealed.length > 32768) throw Error();
     // A deletion can win during any await. Never publish bytes before the CAS.
     const started = await db
       .prepare(
@@ -149,10 +129,10 @@ async function upload(req, e, token) {
       .run();
     if (!started.meta.changes) return response(409);
     if (
-      !(await e.REPORTS.put(key, sealed, {
+      !(await e.REPORTS.put(key, data, {
         onlyIf: { etagDoesNotMatch: "*" },
         httpMetadata: {
-          contentType: "application/jose",
+          contentType: "application/zip",
           cacheControl: "private, no-store",
         },
       }))
@@ -246,8 +226,7 @@ async function manage(req, e, auth, remove) {
       : ["issued", "ready"].includes(r.state) &&
           (!Number.isSafeInteger(r.expires) ||
             r.expires <= now() ||
-            r.expires >
-              now() + (r.object_key.startsWith("v4/") ? 30 : 7) * day ||
+            r.expires > now() + objectDays(r.object_key) * day ||
             (r.state === "ready" && r.expires !== r.purge))
         ? "expired"
         : r.state;
@@ -280,8 +259,6 @@ export default {
           req.body ||
           e.ENABLED !== "yes" ||
           !e.RELEASE ||
-          !e.OWNER_SPKI ||
-          !e.KID ||
           !e.REPORTS ||
           !e.DB ||
           !(await e.LIMIT.limit({ key: "availability" })).success
@@ -295,7 +272,8 @@ export default {
           status: 204,
           headers: {
             "Cache-Control": "no-store",
-            "Noyabox-Policy": "5",
+            "Noyabox-Policy": "6",
+            "Noyabox-Storage-Format": "zip-1",
             "Noyabox-Retention-Days": "30",
             "Noyabox-Hardware": "2",
             "Noyabox-Reference": "1",

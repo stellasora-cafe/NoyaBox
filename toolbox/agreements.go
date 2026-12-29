@@ -20,7 +20,7 @@ type agreement struct {
 }
 
 var (
-	toolboxAgreement = agreement{"noyabox", "noyabox-consent.txt", "1.5"}
+	toolboxAgreement = agreement{"noyabox", "noyabox-consent.txt", "1.6"}
 	campAgreement    = agreement{"trekker-camp", "camp-consent.txt", "1.0"}
 )
 
@@ -71,11 +71,13 @@ func (p *panel) launcherConsent(accepted bool, start, quit, launcher func()) {
 
 func (p *panel) agreementDialog(a agreement, proceed, decline func()) {
 	t, ctx := p.skin(), ui.Current()
+	const localDiagnostics = "本机保留 7 天故障摘要，可预览和导出。检查诊断服务时，对方会看到来源 IP。"
+	const optionalReports = "诊断遥测默认关闭，需另行同意。开启后，授权维护者可通过 ChatGPT 按问题 ID 查看完整报告。报告最多可读 30 天，匿名硬件统计长期保留。"
 	title, yes, no := "欢迎使用尘沙工具箱", "同意并继续", "不同意并退出"
 	lines := []string{
 		"打开后，工具箱会查找电脑上的《星塔旅人》，联网更新游戏资讯。工具箱新版会在后台下载并校验，等你点击「重启更新」后安装。",
 		"抓取记录时，工具箱会从游戏进程读取 UID、招募记录和好感度，保存在这台电脑上。你可以稍后再连接旅人营地。",
-		"新版在本机保留最多 7 天的故障摘要。诊断 ZIP 含硬件与显卡驱动，可预览后另存。仅配置服务的版本会匿名检查服务可用性，连接会暴露来源 IP。诊断遥测默认关闭，需另行同意。开启后，报告最多可读 30 天，匿名硬件统计永久保留。",
+		localDiagnostics + optionalReports,
 		"关闭窗口会收起到托盘，右键托盘图标即可退出。",
 	}
 	var dismiss func()
@@ -87,6 +89,9 @@ func (p *panel) agreementDialog(a agreement, proceed, decline func()) {
 			"新资料只有你能看到。解绑后历史仍会保留，随时可以在营地删除。",
 		}
 		dismiss = decline
+	} else if previous, err := os.ReadFile(filepath.Join(p.dataDirectory, a.filename)); err == nil && string(previous) == "1.5" {
+		title = "工具箱协议更新"
+		lines = []string{localDiagnostics, optionalReports}
 	}
 	problem := ui.NewSignal("")
 	p.animatedModal(dismiss, t, func() {

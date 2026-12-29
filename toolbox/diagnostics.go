@@ -139,7 +139,7 @@ func (p *panel) initReports() {
 	if availabilityStub != nil && d.Endpoint == "https://test.invalid" {
 		version, configured = "v0.0.2", true
 	}
-	p.reports = d.Open(ctx, p.dataDirectory, version, configured && toolboxAgreement.version == "1.5", func() {
+	p.reports = d.Open(ctx, p.dataDirectory, version, configured && toolboxAgreement.version == d.AgreementVersion, func() {
 		p.render(ctx, func() {
 			p.reportVersion++
 			_, _, _, items := p.reports.Status()
@@ -281,11 +281,10 @@ func (p *panel) diagnosticText() string {
 		events := p.reports.Recent()
 		for i := len(events) - 1; i >= 0; i-- {
 			e := events[i]
-			r := e.Kind.Rule()
 			if d.ValidReference(e.IssueID) {
 				fmt.Fprintf(&out, "问题 ID  %s\n", e.IssueID)
 			}
-			fmt.Fprintf(&out, "%s  %s %s · %s / %s · %s\n", time.Unix(e.At, 0).Format("01-02 15:04"), e.Region, e.Op, r.Stage, r.Code, e.Elapsed)
+			fmt.Fprintf(&out, "%s  %s %s · %s\n", time.Unix(e.At, 0).Format("01-02 15:04"), previewLabel(e.Region), historyCaption(e), previewLabel(e.Elapsed))
 		}
 	}
 	if p.reports == nil || len(p.reports.Recent()) == 0 {
@@ -361,7 +360,7 @@ func (p *panel) savePreview() {
 	if err != nil {
 		return
 	}
-	path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: p.window, Title: "保存诊断 ZIP", DefaultPath: "NoyaBox-diagnostics.zip", Filters: []mygo.FileFilter{{Name: "ZIP", Extensions: []string{"zip"}}}})
+	path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: p.window, Title: "保存诊断包", DefaultPath: "NoyaBox-diagnostics.zip", Filters: []mygo.FileFilter{{Name: "诊断包", Extensions: []string{"zip"}}}})
 	if err == nil && path == "" {
 		return
 	}
@@ -380,11 +379,11 @@ func (p *panel) setReports(on bool) {
 		return
 	}
 	if err := p.reports.Set(on); err != nil {
-		p.notice = "本次运行已停止发送。选择未能完整保存，请确认数据目录可写并重试。"
+		p.notice = "发送已暂停。请检查目录写入权限后重新设置。"
 	} else {
-		p.notice = "已关闭上报和后续统计，已清理待发包。"
+		p.notice = "已关闭，待发报告已清空。"
 		if on {
-			p.notice = "已开启。仅对之后符合条件的故障上报并累计匿名硬件统计。"
+			p.notice = "已开启，仅发送之后发生的指定故障。"
 		}
 	}
 	p.closeReport()
@@ -409,7 +408,7 @@ func (p *panel) reportDialog() {
 			title = "愿意开启诊断遥测吗？"
 			body = offerSummary
 			if mode == "disclosure" {
-				title = "诊断遥测收集哪些内容？"
+				title = "诊断报告详情"
 				body = privacyDetail + "\n\n" + d.Disclosure
 			}
 			label = "开启诊断遥测（推荐）"
@@ -418,13 +417,13 @@ func (p *panel) reportDialog() {
 			e := p.selected.Event
 			r := e.Kind.Rule()
 			if mode == "export" {
-				title = "预览并导出诊断 ZIP"
+				title = "导出诊断包"
 				if e.Kind != d.Finish {
-					body = r.Tip + patchSummary(e) + "\n\n"
+					body = faultTip(e) + patchSummary(e) + "\n\n"
 				}
 				body += hardwareNotice + "\n只保存到本机，可移除硬件明细。"
 				if e.Kind == d.Account {
-					body = r.Tip + "\n仅生成账号匹配摘要，不含硬件和 UID。可在预览中单次附上 UID。"
+					body = r.Tip + "\n仅包含账号匹配摘要。可在预览时选择附上 UID。"
 				}
 				label = "预览诊断包"
 				yes = func() { p.makePreview(true, false) }
@@ -451,10 +450,11 @@ func (p *panel) reportDialog() {
 		case "loading":
 			body = "正在生成本次摘要…"
 		case "preview", "pending":
-			title = "报告内容"
-			body = p.preview.Preview()
+			title = "已取消发送"
+			body = reportPreview(p.preview)
 			if mode == "preview" {
-				body = "明文 ZIP，请勿公开分享。\n" + body
+				title = "诊断包预览"
+				body = "仅供排查，请勿公开分享。\n" + body
 				label = "只保存到本机"
 				yes = p.savePreview
 			}
@@ -481,7 +481,7 @@ func (p *panel) reportDialog() {
 					if p.selected.Event.Kind == d.Account {
 						if p.campState.MismatchUID != "" && p.campState.MismatchRegion == p.selected.Event.Region {
 							enabled := ui.NewSignal(p.attached)
-							checkBox(enabled, "仅本次附上区服和 UID，关联此游戏身份").Key("diagnostic-uid")
+							checkBox(enabled, "仅本次附上区服和 UID，与问题关联").Key("diagnostic-uid")
 							ui.Watch(enabled.Get, func(next, previous bool) {
 								if next != previous {
 									p.makePreview(false, next)
@@ -514,7 +514,7 @@ func (p *panel) reportDialog() {
 	})
 }
 
-const hardwareNotice = "生成报告时读取 Windows 版本、构建号、架构、CPU 型号及核心和线程数、总内存、各显卡型号、显存、驱动和工具箱渲染信息，按需附目标卷空间区间与文件系统，手动排查显示问题也会附当前屏分辨率与窗口 DPI。这些信息组合后可能辨认出你的电脑。"
+const hardwareNotice = "包含系统、处理器、内存、显卡和驱动，按需附磁盘或显示信息。"
 
 func (p *panel) diagnosticsView() {
 	t, v := p.skin(), p.signals
@@ -524,9 +524,9 @@ func (p *panel) diagnosticsView() {
 				v.reportVersion.Get()
 				ready, on, _, list := p.reports.Status()
 				settingCard(t, iconRecords, "诊断遥测", func() {
-					detail := "仅指定故障发送硬件与驱动等摘要。报告最多可读 30 天，匿名硬件统计长期保留。"
+					detail := "仅在特定故障时发送。授权维护者可通过 ChatGPT 查看完整报告。报告最多可读 30 天，匿名硬件统计长期保留。"
 					if !ready {
-						detail = "当前版本未开放远程服务。导出 ZIP 只保存在本机。"
+						detail = "当前版本仅支持导出到本机。"
 					}
 					settingLine("自动发送故障报告", detail, func() {
 						if syntheticFailure != nil {
@@ -544,7 +544,10 @@ func (p *panel) diagnosticsView() {
 					for i := len(list) - 1; i >= 0; i-- {
 						item := list[i]
 						name := map[string]string{"pending": "待发送", "cancelled": "已取消", "received": "已接收", "deleting": "删除中", "deleted": "已删除", "uncertain": "结果待确认", "rejected": "未接收", "expired": "已过期", "failed": "发送失败"}[item.State]
-						settingLine(time.Unix(item.Created, 0).Format("01-02 15:04")+" · "+name, item.Kind.Rule().Code+" "+item.ID, func() {
+						if name == "" {
+							name = "结果待确认"
+						}
+						settingLine(time.Unix(item.Created, 0).Format("01-02 15:04")+" · "+name, "问题 ID  "+item.ID, func() {
 							if d.ValidReference(item.ID) {
 								actionButton("问题详情").OnClick(func() {
 									p.selected = d.Snapshot{Event: d.Event{Kind: item.Kind, IssueID: item.ID}, Release: item.Release}
@@ -553,7 +556,7 @@ func (p *panel) diagnosticsView() {
 								})
 							}
 							if item.Pending {
-								actionButton("预览并取消").OnClick(func() {
+								actionButton("取消并预览").OnClick(func() {
 									p.preview = p.reports.Take(item.Created)
 									if p.preview != nil {
 										p.prompt = "pending"
@@ -585,15 +588,15 @@ func (p *panel) diagnosticsView() {
 					}
 					p.reportChange()
 				}
-				settingLine("在本机保存摘要", "仅控制历史记录，不改变上方独立授权。关闭时清除已保存的摘要。", func() {
+				settingLine("在本机保存摘要", "关闭将清空本机记录，不会改变遥测选择。", func() {
 					actionButton(map[bool]string{true: "启用记录", false: "停止记录"}[pref.NoLog]).OnClick(func() { pref.NoLog = !pref.NoLog; apply() })
 				})
-				settingLine("出错时主动提示", "每次运行最多一次。关闭后仍可手动导出。", func() {
+				settingLine("出错时主动提示", "关闭后仍可手动导出。", func() {
 					actionButton(map[bool]string{true: "开启提示", false: "关闭提示"}[pref.NoPrompt]).OnClick(func() { pref.NoPrompt = !pref.NoPrompt; apply() })
 				})
 			})
 			settingCard(t, iconRecords, "本机摘要", func() {
-				settingLine("网络诊断", "近五分钟工具箱自身请求汇总，不读取其他应用。", func() {
+				settingLine("网络诊断", "只统计工具箱最近的网络请求。", func() {
 					actionButton("预览网络摘要").Key("report-network").OnClick(func() {
 						_, stats := evidence.Traffic.Summary(p.reportLimit(), false)
 						p.selected = d.Snapshot{Release: currentToolboxVersion(), Network: stats, Event: d.Event{Kind: d.Traffic, Op: "network", Elapsed: d.Unknown}}
@@ -601,8 +604,8 @@ func (p *panel) diagnosticsView() {
 						p.reportChange()
 					})
 				})
-				settingLine("保留 7 天，最多 80 条", "只导出所选故障，不打包历史文件。", func() {
-					actionButton("显示问题").OnClick(func() {
+				settingLine("本机保留 7 天", "仅导出所选记录。", func() {
+					actionButton("排查显示问题").OnClick(func() {
 						p.selected = p.beginReport("").snap
 						p.selected.Event.Kind = d.Display
 						p.selected.Event.Op = "display"
@@ -630,7 +633,7 @@ func (p *panel) diagnosticsView() {
 							continue
 						}
 						shown++
-						detail := time.Unix(e.At, 0).Format("01-02 15:04") + " · " + e.Region
+						detail := time.Unix(e.At, 0).Format("01-02 15:04") + " · " + previewLabel(e.Region)
 						if d.ValidReference(e.IssueID) {
 							detail += " · " + e.IssueID
 						}

@@ -1,9 +1,24 @@
 // Independent Access application. Never expose this service on the intake host.
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { now, response, fields, validID, hash } from "./shared.js";
+import {
+  now,
+  response,
+  fields,
+  validID,
+  hash,
+  plainKey,
+  sealedKey,
+} from "./shared.js";
 import { leaderboard } from "./hardware.js";
+import { verifyStored } from "./zip.js";
 const keys = new Map();
-const visible = `state='ready' AND typeof(expires)='integer' AND expires=purge AND expires>? AND expires<=?+CASE WHEN object_key LIKE 'v4/%' THEN 2592000 ELSE 604800 END`;
+// D1's LIKE is case insensitive. Reject any unknown or malformed generation.
+const visible = `state='ready' AND typeof(expires)='integer' AND typeof(purge)='integer'
+ AND expires=purge AND expires>? AND expires<=?+CASE
+ WHEN length(object_key)=51 AND substr(object_key,1,3) IN ('v4/','v5/')
+   AND substr(object_key,4) NOT GLOB '*[^0-9a-f]*' THEN 2592000
+ WHEN length(object_key)=48 AND object_key NOT GLOB '*[^0-9a-f]*' THEN 604800
+ ELSE 0 END`;
 export default {
   async fetch(req, e) {
     try {
@@ -35,16 +50,22 @@ export default {
         maxTokenAge: "15m",
       });
       const list = url.pathname === "/list",
-        hardware = url.pathname === "/hardware";
-      if (!list && !hardware && url.pathname !== "/read") return response(404);
-      const { id } = await fields(req, list || hardware ? "" : "id");
+        hardware = url.pathname === "/hardware",
+        plain = url.pathname === "/read-plain";
+      if (!list && !hardware && !plain && url.pathname !== "/read")
+        return response(404);
+      const input = await fields(req, list || hardware ? "" : "id").catch(
+        () => null,
+      );
+      if (!input || Array.isArray(input)) return response(400);
+      const { id } = input;
       if (!list && !hardware && !validID(id)) return response(400);
       await e.DB.prepare(
         "INSERT INTO audit VALUES(?,?,CASE WHEN EXISTS (SELECT 1 FROM reports WHERE id=? AND state='ready') THEN ? ELSE '-' END,?)",
       )
         .bind(
           now(),
-          list ? "list" : hardware ? "hardware" : "read",
+          list ? "list" : hardware ? "hardware" : plain ? "read-plain" : "read",
           id ?? null,
           list || hardware ? "-" : await hash(id),
           now() + 2592000,
@@ -64,26 +85,48 @@ export default {
           ).results.filter((r) => r.expires > now()),
         );
       const r = await e.DB.prepare(
-        `SELECT object_key FROM reports WHERE id=? AND ${visible}`,
+        `SELECT object_key,expires FROM reports WHERE id=? AND ${visible}`,
       )
         .bind(id, t, t)
         .first();
-      if (!r) return response(404);
+      if (!r || !(plain ? plainKey : sealedKey).test(r.object_key))
+        return response(404);
       const obj = await e.REPORTS.get(r.object_key);
-      if (
-        !obj ||
-        obj.size > 32768 ||
-        !(await e.DB.prepare(
-          `SELECT id FROM reports WHERE id=? AND object_key=? AND ${visible}`,
+      if (!obj || obj.size < 1 || obj.size > (plain ? 16384 : 32768))
+        return response(404);
+      let bytes;
+      try {
+        bytes = new Uint8Array(await obj.arrayBuffer());
+        if (bytes.length !== obj.size) return response(404);
+        if (plain) {
+          if (obj.httpMetadata?.contentType !== "application/zip")
+            return response(404);
+          verifyStored(bytes);
+        } else if (
+          !/^[A-Za-z0-9_-]+\.([A-Za-z0-9_-]+\.){3}[A-Za-z0-9_-]+$/.test(
+            new TextDecoder().decode(bytes),
+          )
         )
-          .bind(id, r.object_key, now(), now())
-          .first())
+          return response(404);
+      } catch {
+        return response(404);
+      }
+      // Buffer and validate before the last read: deletion or expiry during
+      // object I/O must take effect before any byte reaches the response.
+      const end = now();
+      if (
+        !(await e.DB.prepare(
+          `SELECT id FROM reports WHERE id=? AND object_key=? AND expires=? AND ${visible}`,
+        )
+          .bind(id, r.object_key, r.expires, end, end)
+          .first()) ||
+        r.expires <= now()
       )
         return response(404);
-      return new Response(obj.body, {
+      return new Response(bytes, {
         headers: {
           "Cache-Control": "private, no-store",
-          "Content-Type": "application/jose",
+          "Content-Type": plain ? "application/zip" : "application/jose",
           "X-Content-Type-Options": "nosniff",
         },
       });

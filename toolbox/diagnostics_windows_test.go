@@ -30,16 +30,21 @@ func TestDiagnosticConsent(t *testing.T) {
 	if !view.HasText("查看收集内容") || strings.Contains(strings.Join(view.Texts(), ""), d.Disclosure) || !view.HasText(offerSummary) || !strings.Contains(offerSummary, "匿名硬件统计长期保留") || !strings.Contains(offerSummary, "30 天") {
 		t.Fatal("missing summary")
 	}
-	if path := os.Getenv("NOYABOX_CONSENT_SCREEN"); path != "" {
-		f, e := os.Create(path)
-		if e != nil {
-			t.Fatal(e)
-		}
-		defer f.Close()
-		if e := png.Encode(f, view.Image()); e != nil {
-			t.Fatal(e)
+	capture := func(suffix string) {
+		t.Helper()
+		if path := os.Getenv("NOYABOX_CONSENT_SCREEN"); path != "" {
+			view.Advance(time.Second)
+			f, e := os.Create(strings.TrimSuffix(path, ".png") + suffix + ".png")
+			if e != nil {
+				t.Fatal(e)
+			}
+			defer f.Close()
+			if e := png.Encode(f, view.Image()); e != nil {
+				t.Fatal(e)
+			}
 		}
 	}
+	capture("")
 	if view.Focused("开启诊断遥测（推荐）") {
 		t.Fatal("default acceptance focus")
 	}
@@ -52,8 +57,19 @@ func TestDiagnosticConsent(t *testing.T) {
 		t.Fatal("unexpected keyboard choice", p.prompt)
 	}
 	clickDashboard(t, view, "查看收集内容")
+	capture("-details")
+	for _, scale := range []float32{1, 1.5, 2} {
+		view.SetScale(scale)
+		for _, name := range []string{"返回摘要", "隐私政策", "暂不开启", "开启诊断遥测（推荐）"} {
+			a, ok := view.AccessNamed(name)
+			if !ok || a.Disabled || clippedDiagnostic(a) {
+				t.Fatalf("details action %q clipped at %g", name, scale)
+			}
+		}
+	}
+	view.SetScale(1)
 	details := strings.Join(view.Texts(), "")
-	if !strings.Contains(details, d.Disclosure) || !strings.Contains(details, "匿名计数永久保留") || !strings.Contains(details, "关闭后不再发送新报告或贡献统计") || !view.HasText("返回摘要") {
+	if !strings.Contains(details, d.Disclosure) || !strings.Contains(details, "匿名硬件统计永久保留") || !strings.Contains(details, "关闭后停止新增") || !strings.Contains(details, "不会自动转交") || !strings.Contains(offerSummary, "ChatGPT") || !view.HasText("返回摘要") {
 		t.Fatal("missing disclosure")
 	}
 	clickDashboard(t, view, "返回摘要")
@@ -65,9 +81,11 @@ func TestDiagnosticConsent(t *testing.T) {
 		}
 	}
 	assertOn(false)
+	capture("-off")
 	clickDashboard(t, view, "了解并开启")
 	clickDashboard(t, view, "开启诊断遥测（推荐）")
 	assertOn(true)
+	capture("-on")
 	if view.HasText("停止统计并清空待发") || !strings.Contains(strings.Join(view.Texts(), ""), "匿名硬件统计长期保留") {
 		t.Fatal("unexpected separate statistics control or missing notice")
 	}

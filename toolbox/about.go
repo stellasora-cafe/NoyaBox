@@ -128,7 +128,7 @@ func (p *panel) aboutPage() {
 		})
 	})
 	ui.Show(withdraw, func() {
-		p.messageModal("撤回工具箱协议同意", "工具箱将退出，自动上报停止并清空待发包。已发送的报告需在本地诊断中另行请求删除。下次启动时会再次询问。已保存的档案不会删除。旅人营地授权独立保留，如需停止连接，请先在旅人营地设置中断开。", "撤回并退出", func(ok bool) {
+		p.messageModal("撤回工具箱协议同意", "撤回后退出工具箱并清空待发报告，下次启动需重新同意。已发报告可在「本地诊断」中删除。档案和营地授权保留，如需断开，请先在旅人营地设置中操作。", "撤回并退出", func(ok bool) {
 			withdraw.Set(false)
 			if ok {
 				if p.reports != nil && p.reports.Set(false) != nil {

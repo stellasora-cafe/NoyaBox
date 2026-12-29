@@ -88,6 +88,7 @@ func TestProtectedLegacyCannotJoinStatistics(t *testing.T) {
 		name, version, suffix string
 		days                  int64
 	}{
+		{"old-encrypted", "1.5/diagnostics-3/ref-1/30d/hardware-2", "/diagnosis+statistics", 30},
 		{"old-seven-days", "1.3/diagnostics-3/ref-1", "", 7},
 		{"old-diagnosis-only", "1.4/diagnostics-3/ref-1/30d/hardware-1", "/diagnosis", 30},
 		{"old-separate-consent", "1.4/diagnostics-3/ref-1/30d/hardware-1", "/diagnosis+statistics", 30},
