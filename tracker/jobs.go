@@ -178,6 +178,9 @@ func (j *jobManager) log(e *jobEntry, msg string) {
 }
 
 func (j *jobManager) persist(t Task) {
+	// Logs and error text can contain profile filenames. Only keep a typed outcome.
+	t.Logs = nil
+	t.Error = ""
 	if os.MkdirAll(j.logDir, 0700) != nil {
 		return
 	}

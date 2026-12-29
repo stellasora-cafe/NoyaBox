@@ -1,0 +1,248 @@
+import { openReport } from "./owner.mjs";
+import { Miniflare } from "miniflare";
+import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  generateKeyPair,
+  exportSPKI,
+  exportJWK,
+  SignJWT,
+  compactDecrypt,
+} from "jose";
+import { hash, now } from "./shared.js";
+import { verify, build } from "./zip.js";
+
+const temp = mkdtempSync(join(tmpdir(), "noyabox-"));
+const target = join(temp, "fixture.zip");
+execFileSync(
+  "go",
+  ["test", "-count=1", "-run", "^TestSyntheticZIP$", "./internal/diagnostics"],
+  { cwd: "..", env: { ...process.env, NOYABOX_TEST_ZIP: target } },
+);
+const raw = readFileSync(target);
+rmSync(temp, { recursive: true });
+const release = "v0.0.2",
+  family = "game.transfer";
+function unpack() {
+  let p = 0;
+  const docs = {};
+  for (let i = 0; i < 5; i++) {
+    const size = raw.readUInt32LE(p + 18),
+      len = raw.readUInt16LE(p + 26);
+    p += 30;
+    const name = raw.toString("ascii", p, p + len);
+    p += len;
+    docs[name] = JSON.parse(raw.toString("ascii", p, p + size));
+    p += size;
+  }
+  return docs;
+}
+test("real Go ZIP and closed vocabulary", () => {
+  assert.deepEqual(Buffer.from(verify(raw, release, family)), raw);
+  for (const mutate of [
+    (s) => (s.gpus[0].model += " CANARY"),
+    (s) => (s.gpus[0].luid = "FAKE"),
+    (s) => (s.gpus[1].vendor = "intel"),
+    (s) => (s.gpus[1].driver_umd = [1, 2, 3, 65535]),
+    (s) => (s.gpus[1].driver_umd = "CANARY"),
+    (s) => (s.gpus[0].model = "C:\\Users\\FAKE"),
+    (s) => s.gpus.push(...s.gpus, ...s.gpus),
+    (s) => (s.render_slot = 2),
+    (s) => (s.uid = "100001"),
+    (s) => (s.cpu.cores = 42),
+    (s) => (s.cpu.model += "@CANARY"),
+    (s) => (s.volume.path = "CANARY"),
+    (s) => (s.display = {}),
+    (_, d) => (d["manifest.json"].policy = 1),
+    (_, d) => (d["launcher.json"].token = "CANARY"),
+    (_, d) => (d["fault.json"].win32 = 5),
+    (_, d) => (d["timeline.json"][1].phase = "range"),
+  ]) {
+    const d = unpack();
+    mutate(d["system.json"], d);
+    assert.throws(() => verify(build(d), release, family));
+  }
+  for (const index of [
+    0,
+    4,
+    6,
+    8,
+    10,
+    14,
+    18,
+    22,
+    26,
+    28,
+    30,
+    raw.length - 1,
+  ]) {
+    const bad = Buffer.from(raw);
+    bad[index] ^= 1;
+    assert.throws(() => verify(bad, release, family));
+  }
+  assert.throws(() => verify(Buffer.concat([raw, raw]), release, family));
+});
+test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", async (t) => {
+  const owner = await generateKeyPair("RSA-OAEP-256", { modulusLength: 3072 }),
+    access = await generateKeyPair("RS256");
+  const jwk = await exportJWK(access.publicKey);
+  const issuer = "https://fixture.cloudflareaccess.com";
+  const common = {
+    compatibilityDate: "2026-06-01",
+    modules: true,
+    d1Databases: { DB: "test" },
+    r2Buckets: { REPORTS: "test" },
+  };
+  const mf = new Miniflare({
+    workers: [
+      {
+        ...common,
+        name: "ingest",
+        scriptPath: "dist/worker.js",
+        ratelimits: {
+          LIMIT: { namespace_id: "11", simple: { limit: 100, period: 10 } },
+        },
+        bindings: {
+          INGRESS: "input.invalid",
+          RELEASE: release,
+          KID: "test",
+          OWNER_SPKI: await exportSPKI(owner.publicKey),
+          ENABLED: "yes",
+        },
+      },
+      {
+        ...common,
+        name: "admin",
+        scriptPath: "dist/admin.js",
+        bindings: {
+          ADMIN: "admin.invalid",
+          ISSUER: issuer,
+          AUD: "test",
+          OWNER_SUB: "owner",
+        },
+        outboundService: async (req) => {
+          assert.equal(req.url, issuer + "/cdn-cgi/access/certs");
+          return Response.json({ keys: [{ ...jwk, kid: "key" }] });
+        },
+      },
+    ],
+  });
+  t.after(() => mf.dispose());
+  const db = await mf.getD1Database("DB", "ingest"),
+    bucket = await mf.getR2Bucket("REPORTS", "ingest");
+  await db.exec(
+    readFileSync("schema.sql", "utf8")
+      .replaceAll("\n", " ")
+      .replaceAll(";", ";\n"),
+  );
+  const ingress = await mf.getWorker("ingest"),
+    admin = await mf.getWorker("admin");
+  async function post(route, b, key = "") {
+    const zip = route === "reports";
+    return ingress.fetch("https://input.invalid/v2/" + route, {
+      method: "POST",
+      headers: {
+        "Content-Type": zip ? "application/zip" : "application/json",
+        ...(key ? { Authorization: "Bearer " + key } : {}),
+      },
+      body: zip ? b : JSON.stringify(b),
+    });
+  }
+  const issue = async (b) =>
+    post("grants", {
+      family,
+      policy: 2,
+      release,
+      schema: 2,
+      sha256: await hash(b),
+      size: b.length,
+    });
+  const grant = await issue(raw);
+  assert.equal(grant.status, 201);
+  const { id, upload, receipt } = await grant.json();
+  const result = await Promise.all([
+    post("reports", raw, upload),
+    post("reports", raw, upload),
+  ]);
+  assert.deepEqual(result.map((x) => x.status).sort(), [201, 403]);
+  assert.equal((await post("delete", { id }, upload)).status, 403);
+  assert.equal((await post("status", { id }, id)).status, 403);
+  assert.equal(
+    (await (await post("status", { id }, receipt)).json()).state,
+    "ready",
+  );
+  const read = async (sub) => {
+    const jwt = await new SignJWT({})
+      .setProtectedHeader({ alg: "RS256", kid: "key" })
+      .setIssuedAt()
+      .setExpirationTime("5m")
+      .setSubject(sub)
+      .setIssuer(issuer)
+      .setAudience("test")
+      .sign(access.privateKey);
+    return admin.fetch("https://admin.invalid/read", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Cf-Access-Jwt-Assertion": jwt,
+      },
+      body: JSON.stringify({ id }),
+    });
+  };
+  assert.equal((await read("other")).status, 403);
+  const r = await read("owner");
+  assert.equal(r.status, 200);
+  const text = await r.text();
+  assert.equal(
+    (await openReport(text, owner.privateKey, id, release, "test"))[
+      "fault.json"
+    ].win32,
+    32,
+  );
+  await assert.rejects(
+    openReport(text, owner.privateKey, "0".repeat(32), release, "test"),
+  );
+  assert(!text.includes("Intel"));
+  const { plaintext, protectedHeader } = await compactDecrypt(
+    text,
+    owner.privateKey,
+  );
+  assert.equal(protectedHeader.id, id);
+  assert.deepEqual(Buffer.from(plaintext), raw);
+  const wrong = await generateKeyPair("RSA-OAEP-256");
+  await assert.rejects(compactDecrypt(text, wrong.privateKey));
+  assert.equal((await bucket.list()).objects.length, 1);
+  for (const b of [
+    Buffer.concat([raw, Buffer.from("x")]),
+    Buffer.from(raw).fill(8, 8, 9),
+    Buffer.from(raw).fill(47, 30, 31),
+  ]) {
+    const k = await (await issue(b)).json();
+    assert.equal((await post("reports", b, k.upload)).status, 422);
+  }
+  assert.equal((await issue(Buffer.alloc(16385))).status, 422);
+  const dead = await (await issue(raw)).json();
+  await db
+    .prepare("UPDATE reports SET expires=? WHERE id=?")
+    .bind(now() - 1, dead.id)
+    .run();
+  assert.equal((await post("reports", raw, dead.upload)).status, 403);
+  assert.equal((await post("delete", { id }, receipt)).status, 200);
+  assert.equal((await read("owner")).status, 404);
+  assert.equal((await bucket.list()).objects.length, 0);
+  assert.equal((await post("delete", { id }, receipt)).status, 200);
+  const k = await (await issue(raw)).json();
+  assert.equal((await post("reports", raw, k.upload)).status, 201);
+  await db
+    .prepare("UPDATE reports SET expires=0,purge=0 WHERE id=?")
+    .bind(k.id)
+    .run();
+  await ingress.scheduled();
+  assert.equal((await bucket.list()).objects.length, 0);
+  await db.prepare("UPDATE budget SET used=1000").run();
+  assert.equal((await issue(raw)).status, 429);
+});

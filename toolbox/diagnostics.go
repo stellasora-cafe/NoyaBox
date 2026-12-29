@@ -1,100 +1,418 @@
-// SPDX-FileCopyrightText: trekker-camp contributors
 // SPDX-License-Identifier: MIT
-
 package toolbox
 
 import (
+	"context"
+	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
-	"strings"
-	"time"
-
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/stellasora-cafe/noyabox"
+	d "github.com/stellasora-cafe/noyabox/internal/diagnostics"
+	"net"
+	"os"
+	"strings"
+	"syscall"
+	"time"
 )
 
-type diagnosticEvent struct {
-	Time    time.Time `json:"time"`
-	Action  string    `json:"action"`
-	Outcome string    `json:"outcome"`
+const (
+	kindSignature  = d.Signature
+	kindUpdateHash = d.UpdateHash
+	kindRange      = d.BadRange
+	kindReadback   = d.Readback
+	kindRestore    = d.Restore
+	historyLimit   = 80
+)
+
+type diagnosed struct {
+	kind d.Kind
+	error
 }
 
-const historyLimit = 80
-
-func (p *panel) record(action, outcome string) {
-	p.recordRegion(p.region, action, outcome)
-}
-
-func (p *panel) recordRegion(region launcherRegion, action, outcome string) {
-	message := []rune(outcome)
-	event := diagnosticEvent{time.Now(), region.profile().label + " · " + action, string(message[:min(512, len(message))])}
-	p.history = append(p.history, event)
-	if len(p.history) > historyLimit {
-		p.history = p.history[len(p.history)-historyLimit:]
+func (e diagnosed) Unwrap() error { return e.error }
+func replaceFailure(err error, update bool) error {
+	if err == nil {
+		return nil
 	}
-	root, err := os.OpenRoot(filepath.Dir(p.diagnosticsPath))
+	switch {
+	case errors.Is(err, syscall.Errno(32)):
+		if update {
+			return diagnosed{d.SwapBusy, err}
+		}
+		return diagnosed{d.ReplaceBusy, err}
+	case errors.Is(err, syscall.Errno(5)):
+		if update {
+			return diagnosed{d.SwapDenied, err}
+		}
+		return diagnosed{d.ReplaceDenied, err}
+	}
+	return err
+}
+
+type diagnosticEvent struct{ Action string }
+type reportUI struct {
+	reports                       *d.Manager
+	reportVersion, previewVersion int
+	current, selected             d.Snapshot
+	prompt                        string
+	preview                       d.Bundle
+	attached, shown               bool
+	notice                        string
+}
+
+func (p *panel) initReports() {
+	if p.parent == nil || p.reports != nil {
+		return
+	}
+	ctx := p.parent
+	p.reports = d.Open(ctx, p.dataDirectory, currentToolboxVersion(), releaseBuild() && toolboxAgreement.version == "1.1", func() {
+		p.render(ctx, func() {
+			p.reportVersion++
+			_, _, _, items := p.reports.Status()
+			if len(items) > 0 {
+				item := items[len(items)-1]
+				if item.Pending && p.prompt == "" {
+					p.status = "故障报告待发送，可在「本地诊断」中预览或取消。"
+				}
+			}
+		})
+	})
+}
+
+// Legacy call sites pass localized strings. They never enter persistent records.
+func (p *panel) record(action, _ string) { p.recordRegion(p.region, action, "") }
+func (p *panel) recordRegion(r launcherRegion, action, _ string) {
+	p.history = append(p.history, diagnosticEvent{r.profile().label + " · " + action})
+	if len(p.history) > historyLimit {
+		p.history = p.history[1:]
+	}
+}
+
+type operation struct {
+	snap    d.Snapshot
+	epoch   uint64
+	started time.Time
+	limit   int
+}
+
+func (p *panel) beginReport(action string) operation {
+	_, _, epoch, _ := p.reports.Status()
+	op := map[string]string{installGame: "install", repairGame: "repair", updateGame: "update", "check": "check", "apply": "apply"}[action]
+	if startsGame(action) {
+		op = "launch"
+	} else if isLocAction(action) {
+		op = "patch"
+	}
+	if op == "" {
+		op = "other"
+	}
+	return operation{d.Snapshot{Event: d.Event{Op: op, Region: string(p.region), Elapsed: d.Unknown}, Release: currentToolboxVersion(), Installed: installedToolbox(), Directory: p.directory}, epoch, time.Now(), p.rateLimit}
+}
+func (o operation) finish(p *panel, err error, rate *downloadRate) {
+	if p.reports == nil || errors.Is(err, context.Canceled) {
+		return
+	}
+	e := &o.snap.Event
+	e.Elapsed = d.Duration(time.Since(o.started))
+	var cause diagnosed
+	var ne net.Error
+	switch {
+	case err == nil:
+		e.Kind = d.Finish
+	case errors.As(err, &cause):
+		e.Kind = cause.kind
+	case errors.Is(err, syscall.Errno(112)):
+		e.Kind = d.Space
+	case errors.As(err, &ne):
+		e.Kind = d.Network
+	case e.Op == "launch":
+		e.Kind = d.Launch
+	case e.Op == "patch":
+		e.Kind = d.Patch
+	}
+	if e.Kind.Rule().Family == "app.update" {
+		e.Region = ""
+	} else if e.Op == "check" || e.Op == "apply" {
+		e.Op = "other"
+	}
+	if e.Kind.Rule().Family == "game.transfer" && rate != nil {
+		e.Limit = d.Number(o.limit)
+		if o.limit == 0 {
+			e.Limit = "off"
+		}
+		e.Resume = []string{"none", "accepted206", "restart200", "mixed"}[rate.resume.Load()]
+		if e.Kind == d.BadRange {
+			e.Resume = "bad_range"
+		}
+		e.Source = []string{"unknown", "primary", "backup", "both"}[rate.sources.Load()]
+		e.Retries = []string{"0", "1", "2_3", "2_3", "4_plus"}[min(4, rate.retries.Load())]
+	}
+	if !e.Valid() {
+		return
+	}
+	if err != nil {
+		p.current = o.snap
+		if !p.shown && p.prompt == "" && p.alertTitle == "" && !p.confirmingWrite && p.launchDecision == nil && p.window != nil && p.window.IsVisible() && !p.window.IsMinimized() && (!p.region.valid() || e.Region == "" || e.Region == string(p.region)) {
+			p.shown = true
+			p.selected = o.snap
+			p.prompt = "fault"
+			p.reportVersion++
+		}
+	}
+	p.reports.Record(o.snap, o.epoch)
+}
+func (p *panel) accountFailure(region string) {
+	if !ValidRegion(region) {
+		return
+	}
+	snap := d.Snapshot{Event: d.Event{Kind: d.Account, Region: region, Op: "sync", Elapsed: d.Unknown}, Release: currentToolboxVersion()}
+	p.current = snap
+	p.reports.Record(snap, 0)
+}
+func (p *panel) diagnosticText() string {
+	var out strings.Builder
+	out.WriteString("尘沙工具箱 · 本地诊断 · " + p.regionLabel() + "\n")
+	if p.reports != nil {
+		events := p.reports.Recent()
+		for i := len(events) - 1; i >= 0; i-- {
+			e := events[i]
+			r := e.Kind.Rule()
+			fmt.Fprintf(&out, "%s  %s %s · %s / %s · %s\n", time.Unix(e.At, 0).Format("01-02 15:04"), e.Region, e.Op, r.Stage, r.Code, e.Elapsed)
+		}
+	}
+	if p.reports == nil || len(p.reports.Recent()) == 0 {
+		return out.String() + "暂无故障记录。"
+	}
+	return out.String()
+}
+func (p *panel) reportChange() { p.reportVersion++; p.publish() }
+func (p *panel) closeReport() {
+	p.previewVersion++
+	p.preview = nil
+	p.attached = false
+	p.prompt = ""
+	p.reportChange()
+}
+func (p *panel) exportDiagnostics() {
+	p.selected = p.current
+	if p.selected.Event.Op == "" {
+		p.selected = p.beginReport("").snap
+		p.selected.Event.Kind = d.Finish
+	}
+	p.prompt = "export"
+	p.reportChange()
+}
+func (p *panel) makePreview(hardware, attach bool) {
+	snap := p.selected
+	var uid string
+	if attach && snap.Event.Kind == d.Account && snap.Event.Region == p.campState.MismatchRegion {
+		uid = p.campState.MismatchUID
+	}
+	if p.window != nil {
+		snap.Window = p.window.NativeHandle()
+	}
+	p.attached = uid != ""
+	p.prompt = "loading"
+	p.previewVersion++
+	seq := p.previewVersion
+	p.reportChange()
+	ctx := p.parent
+	go func() {
+		snap.Installed = installedToolbox()
+		bundle, err := snap.Manual(uid, hardware)
+		p.render(ctx, func() {
+			if seq != p.previewVersion {
+				return
+			}
+			p.preview = bundle
+			p.prompt = "preview"
+			if err != nil {
+				p.prompt = ""
+				p.notice = "生成诊断包失败。"
+			}
+			p.reportVersion++
+		})
+	}()
+}
+func (p *panel) savePreview() {
+	b := p.preview
+	raw, err := b.ZIP()
 	if err != nil {
 		return
 	}
-	defer root.Close()
-	_ = writeMetadata(root, filepath.Base(p.diagnosticsPath), p.history)
-}
-
-func (p *panel) diagnosticText() string {
-	localVersion, latest := p.version, p.latest
-	if localVersion == "" {
-		localVersion = "未识别"
-	}
-	if latest == "" {
-		latest = "未获取"
-	}
-	var body strings.Builder
-	fmt.Fprintf(&body, noyabox.NameZH+" · 本地诊断 · %s\n系统 %s/%s\n本地版本 %s\n悠星最新版本 %s\n启动校验 %s\n下载限速 %s\n",
-		p.regionLabel(), runtime.GOOS, runtime.GOARCH, localVersion, latest, checkLabel(p.launchCheck), speedLabel(p.rateLimit))
-	if p.pending != "" {
-		fmt.Fprintf(&body, "未完成操作 %s\n", p.pending)
-	}
-	if len(p.history) == 0 {
-		body.WriteString("\n暂无操作记录。")
-	}
-	for i := len(p.history) - 1; i >= 0; i-- {
-		event := p.history[i]
-		fmt.Fprintf(&body, "\n%s  %s\n%s\n", event.Time.Format("2006-01-02 15:04:05 -0700"), event.Action, event.Outcome)
-	}
-	return body.String()
-}
-
-func (p *panel) exportDiagnostics() {
-	path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
-		Parent: p.window, Title: "导出" + noyabox.NameZH + "诊断",
-		DefaultPath: noyabox.NameZH + "诊断.txt",
-		Filters:     []mygo.FileFilter{{Name: "文本文件", Extensions: []string{"txt"}}},
-	})
-	if p.window.IsDestroyed() || (err == nil && path == "") {
+	path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: p.window, Title: "保存诊断 ZIP", DefaultPath: "NoyaBox-diagnostics.zip", Filters: []mygo.FileFilter{{Name: "ZIP", Extensions: []string{"zip"}}}})
+	if err == nil && path == "" {
 		return
 	}
 	if err == nil {
-		err = os.WriteFile(path, []byte(p.diagnosticText()), 0600)
+		err = os.WriteFile(path, raw, 0600)
 	}
+	p.notice = "已保存到本机，未上传。"
 	if err != nil {
-		p.status = "导出诊断失败：" + err.Error()
-	} else {
-		p.status = "诊断已导出。"
+		p.notice = "保存失败，请检查目录权限和可用空间。"
 	}
-
-	p.publish()
+	p.status = p.notice
+	p.closeReport()
+}
+func (p *panel) setReports(on bool) {
+	if p.reports == nil {
+		return
+	}
+	if err := p.reports.Set(on); err != nil {
+		p.notice = "未能保存选择，请检查本机数据目录权限。"
+	} else {
+		p.notice = "已关闭并清理待发包。"
+		if on {
+			p.notice = "已开启，仅处理之后符合条件的故障。"
+		}
+	}
+	p.closeReport()
+}
+func (p *panel) reportDialog() {
+	v := p.signals
+	ui.Dynamic(func() {
+		v.reportVersion.Get()
+		mode := p.prompt
+		if mode == "" {
+			return
+		}
+		title, body, label := "故障诊断", "", ""
+		var yes func()
+		switch mode {
+		case "consent":
+			title = "允许自动发送故障报告吗？"
+			body = "诊断遥测默认关闭。仅在更新签名或回滚失败，或 30 分钟内两次更新校验、续传、文件校验或替换失败时，向禾布丁发送 ZIP。每 24 小时最多两份，每 7 天最多五份，待发 60 秒内可取消。拒绝不影响使用。\n\n" + hardwareNotice + "\n另含版本、区服、阶段、配置、错误码与耗时区间，不含 UID、凭据、路径或原始日志。Cloudflare 会接触连接 IP，在内存校验后加密存入私有 R2，最多可读 7 天。可关闭并逐份请求删除。\n" + d.Disclosure
+			label = "同意并开启"
+			yes = func() { p.setReports(true) }
+		case "fault", "export":
+			r := p.selected.Event.Kind.Rule()
+			title = "预览并导出诊断 ZIP"
+			if mode == "fault" {
+				title = "操作未完成"
+			}
+			if p.selected.Event.Kind != d.Finish {
+				body = r.Tip + "\n" + r.Stage + " / " + r.Code
+				if r.Win32 > 0 {
+					body += fmt.Sprintf(" · Windows %d", r.Win32)
+				}
+			}
+			body += "\n\n" + hardwareNotice + "\n只保存到本机，可移除硬件明细。"
+			if p.selected.Event.Kind == d.Account {
+				body = r.Tip + "\n仅生成账号匹配摘要，不含硬件和 UID。可在预览中单次附上 UID。"
+			}
+			label = "预览诊断包"
+			yes = func() { p.makePreview(true, false) }
+		case "loading":
+			body = "正在生成本次摘要…"
+		case "preview", "pending":
+			title = "报告内容"
+			body = p.preview.Preview()
+			if mode == "preview" {
+				body = "明文 ZIP，请勿公开分享。\n" + body
+				label = "只保存到本机"
+				yes = p.savePreview
+			}
+		}
+		t, ctx := p.skin(), ui.Current()
+		p.animatedModal(p.closeReport, t, func() {
+			ui.Column().Style(s.Width(func() float32 { return min(580, ctx.Size().Get().Width-96) }), s.Gap(12)).Children(func() {
+				ui.Text(title).Style(s.FontSize(19), s.FontWeight(s.Bold))
+				ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(func() float32 { return ctx.Size().Get().Height - 260 })).Children(func() { ui.Text(body).Style(s.Width(s.Fill), s.FontSize(14), s.TextColor(t.Text)).Selectable() })
+				if mode == "consent" {
+					ui.Row().Style(s.Gap(8)).Children(func() { p.agreementLinks(toolboxAgreement) })
+				}
+				if mode == "preview" {
+					if p.selected.Event.Kind == d.Account {
+						if p.attached {
+							actionButton("移除本次 UID").OnClick(func() { p.makePreview(false, false) })
+						} else if p.campState.MismatchUID != "" {
+							actionButton("仅本次附上区服和 UID，关联此游戏身份").OnClick(func() { p.makePreview(false, true) })
+						}
+					} else {
+						actionButton("移除硬件明细").OnClick(func() { p.makePreview(false, false) })
+					}
+				}
+				ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+					ui.Spacer()
+					actionButton("关闭").Key("report-cancel").OnClick(p.closeReport)
+					if yes != nil {
+						primaryButton(label).Key("report-confirm").OnClick(yes)
+					}
+				})
+			})
+		})
+	})
 }
 
+const hardwareNotice = "预览将读取 Windows 版本、构建号、架构、CPU 型号及核心和线程数、总内存、各显卡型号、显存、驱动和工具箱渲染信息，按需附目标卷空间区间与文件系统。这些信息组合后可能辨认出你的电脑。"
+
 func (p *panel) diagnosticsView() {
-	t := p.skin()
-	ui.ScrollView().Key("history").Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Radius(cardRadius), s.Padding(18)).Material(smoothFill(paletteOf(t).card)).Children(func() {
-		ui.Text(p.signals.diagnostic).Style(s.Width(s.Fill)).Selectable()
-	})
-	ui.Show(func() bool { return p.signals.status.Get() != "" }, func() {
-		ui.Text(p.signals.status).Style(s.Width(s.Fill), s.TextColor(t.TextMuted))
+	t, v := p.skin(), p.signals
+	ui.ScrollView().Key("history").Style(s.Width(s.Fill), s.MinHeight(0), s.Grow(1)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(16), s.Padding(4, 8)).Children(func() {
+			ui.Dynamic(func() {
+				v.reportVersion.Get()
+				ready, on, _, list := p.reports.Status()
+				settingCard(t, iconRecords, "诊断遥测", func() {
+					detail := "默认关闭。仅指定故障自动发送，包含具体硬件与显卡驱动。"
+					if !ready {
+						detail = "当前版本未开放远程服务。导出 ZIP 只保存在本机。"
+					}
+					settingLine("自动发送故障报告", detail, func() {
+						if on {
+							actionButton("关闭并清空待发").Key("reports-off").OnClick(func() { p.setReports(false) })
+						} else {
+							actionButton("了解并开启").Key("reports-on").Disabled(!ready).OnClick(func() { p.prompt = "consent"; p.reportChange() })
+						}
+					})
+					if p.notice != "" {
+						ui.Text(p.notice).Style(s.Width(s.Fill))
+					}
+					for i := len(list) - 1; i >= 0; i-- {
+						item := list[i]
+						name := map[string]string{"pending": "待发送", "cancelled": "已取消", "received": "已接收", "deleting": "删除中", "deleted": "已删除", "uncertain": "结果待确认", "rejected": "未接收", "expired": "已过期", "failed": "发送失败"}[item.State]
+						settingLine(time.Unix(item.Created, 0).Format("01-02 15:04")+" · "+name, item.Kind.Rule().Code+" "+item.ID, func() {
+							if item.Pending {
+								actionButton("预览并取消").OnClick(func() {
+									p.preview = p.reports.Take(item.Created)
+									if p.preview != nil {
+										p.prompt = "pending"
+									}
+									p.reportChange()
+								})
+							}
+							if item.Deletable && item.State != "deleting" {
+								actionButton("请求删除").OnClick(func() {
+									if p.reports.Act(item.Created, true) != nil {
+										p.notice = "未能保存删除请求。"
+									}
+									p.reportChange()
+								})
+							}
+						})
+					}
+				})
+			})
+			settingCard(t, iconRecords, "本机摘要", func() {
+				settingLine("保留 7 天，最多 80 条", "只导出所选故障，不打包历史文件。", func() {
+					actionButton("显示问题").OnClick(func() {
+						p.selected = p.beginReport("").snap
+						p.selected.Event.Kind = d.Display
+						p.selected.Event.Op = "display"
+						p.prompt = "export"
+						p.reportChange()
+					})
+					actionButton("清除记录").OnClick(func() {
+						if p.reports != nil {
+							p.reports.Clear()
+						}
+						p.current = d.Snapshot{}
+						p.reportChange()
+					})
+				})
+				ui.Text(v.diagnostic).Style(s.Width(s.Fill), s.FontSize(13)).Selectable()
+			})
+		})
 	})
 }

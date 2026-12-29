@@ -80,7 +80,7 @@ func TestMigrationRejectsUnrelatedDirectories(t *testing.T) {
 func TestMigrateDataDir(t *testing.T) {
 	legacy, current := migrationPaths(t)
 	keep := []string{"stella-launcher-region", "tracker/123456.json", "补丁/备份/game.bin", "camp/profile/tracker/sync.json"}
-	skip := []string{".stella-instance-state", "noyabox-consent.txt", "CAMP-CONSENT.TXT", "Camp/authorization.dat", "camp/.new-123"}
+	skip := []string{".stella-instance-state", "noyabox-consent.txt", "noyabox-diagnostic-consent", "noyabox-reports.bin", "noyabox-events.json", "CAMP-CONSENT.TXT", "Camp/authorization.dat", "camp/.new-123"}
 	stamp := time.Unix(1717000000, 0)
 	for _, name := range append(keep, skip...) {
 		path := filepath.Join(legacy, name)

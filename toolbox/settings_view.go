@@ -49,7 +49,7 @@ func (p *panel) settingsPage() {
 				p.settingsBody(func() { p.homeSettings(t) })
 			}},
 			{key: "diagnostics", title: "本地诊断", icon: iconRecords, body: p.diagnosticsView, actions: func() {
-				primaryButton("导出诊断").Key("export").OnClick(p.exportDiagnostics)
+				primaryButton("预览并导出 ZIP").Key("export").OnClick(p.exportDiagnostics)
 			}},
 			{key: "settings-camp", title: "旅人营地", icon: iconCamp, body: p.campPage},
 			{key: "settings-about", title: "关于", icon: iconInfo, body: p.aboutPage},

@@ -173,10 +173,7 @@ func (p *panel) loadPreferences() {
 	p.locSettings = loadPatchSettings(dataDirectory, regionJP)
 	p.cnLocSettings = loadPatchSettings(dataDirectory, regionCN)
 	p.tracker = newTracker(p, dataDirectory)
-	p.diagnosticsPath = filepath.Join(dataDirectory, "stella-diagnostics.json")
-	if data, err := os.ReadFile(p.diagnosticsPath); err == nil && len(data) <= 256<<10 {
-		_ = json.Unmarshal(data, &p.history)
-	}
+	p.initReports()
 	p.rateFile = filepath.Join(dataDirectory, "stella-download-limit")
 	if saved, err := os.ReadFile(p.rateFile); err == nil {
 		rate, _ := strconv.Atoi(string(saved))
@@ -593,8 +590,8 @@ type panel struct {
 	launchMode                          string
 	launchCheck                         string
 	diagnostics                         bool
-	diagnosticsPath                     string
-	history                             []diagnosticEvent
+	reportUI
+	history []diagnosticEvent
 }
 
 func (p *panel) requestGameLaunch() { p.requestLaunch(false) }
@@ -807,6 +804,7 @@ func (p *panel) runWithSource(action, source string) {
 		workerAction = discardDownload
 	}
 	settings := p.patchSettingsFor(p.region)
+	report := p.beginReport(action)
 	checkMode := p.launchCheck
 	rate := &downloadRate{limiter: &p.limiter}
 	if transfer != nil {
@@ -858,6 +856,12 @@ func (p *panel) runWithSource(action, source string) {
 					mygo.App.Quit()
 				}
 			}()
+			if transfer != nil && p.transfers[transfer.region] != transfer {
+				return
+			}
+			if ctx.Err() == nil && !errors.Is(err, context.Canceled) {
+				report.finish(p, err, rate)
+			}
 			if transfer != nil && !p.finishTransfer(transfer, message, err) {
 				p.publish()
 				return

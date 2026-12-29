@@ -1,0 +1,1988 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Failure report v2",
+  "description": "NoyaBox. Two enabled families only. Exact release and catalog populated at build time.",
+  "$defs": {
+    "region": {
+      "type": "string",
+      "enum": [
+        "cn",
+        "bili",
+        "tw",
+        "jp",
+        "intl",
+        "kr"
+      ]
+    },
+    "cpu": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "cores": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1024
+            },
+            {
+              "const": "unknown"
+            }
+          ]
+        },
+        "threads": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4096
+            },
+            {
+              "const": "unknown"
+            }
+          ]
+        }
+      },
+      "required": [
+        "model",
+        "cores",
+        "threads"
+      ],
+      "additionalProperties": false
+    },
+    "driver": {
+      "oneOf": [
+        {
+          "const": "unknown"
+        },
+        {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65534
+          },
+          "not": {
+            "const": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    "gpu": {
+      "type": "object",
+      "properties": {
+        "vendor": {
+          "type": "string",
+          "enum": [
+            "intel",
+            "nvidia",
+            "amd",
+            "qualcomm",
+            "other",
+            "unknown"
+          ]
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "dedicated_mib": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            {
+              "const": "unknown"
+            }
+          ]
+        },
+        "driver_umd": {
+          "$ref": "#/$defs/driver"
+        }
+      },
+      "required": [
+        "vendor",
+        "model",
+        "dedicated_mib",
+        "driver_umd"
+      ],
+      "additionalProperties": false
+    },
+    "os": {
+      "type": "object",
+      "properties": {
+        "windows": {
+          "type": "string",
+          "enum": [
+            "win10",
+            "win11",
+            "other",
+            "unknown"
+          ]
+        },
+        "build": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 999999
+            },
+            {
+              "const": "unknown"
+            }
+          ]
+        },
+        "arch": {
+          "type": "string",
+          "enum": [
+            "x86",
+            "x64",
+            "arm64",
+            "other",
+            "unknown"
+          ]
+        },
+        "cpu": {
+          "$ref": "#/$defs/cpu"
+        },
+        "ram_mib": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16777216
+            },
+            {
+              "const": "unknown"
+            }
+          ]
+        },
+        "gpu_scan": {
+          "type": "string",
+          "enum": [
+            "complete",
+            "partial",
+            "truncated",
+            "unavailable"
+          ]
+        },
+        "gpus": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/gpu"
+          }
+        },
+        "renderer": {
+          "type": "string",
+          "enum": [
+            "d3d11",
+            "d3d12",
+            "opengl",
+            "vulkan",
+            "software",
+            "unknown"
+          ]
+        },
+        "render_slot": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3
+            },
+            {
+              "const": "unknown"
+            }
+          ]
+        }
+      },
+      "required": [
+        "windows",
+        "build",
+        "arch",
+        "cpu",
+        "ram_mib",
+        "gpu_scan",
+        "gpus",
+        "renderer",
+        "render_slot"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "render_slot": {
+                "const": 0
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "render_slot": {
+                "const": 1
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "minItems": 2
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "render_slot": {
+                "const": 2
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "minItems": 3
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "render_slot": {
+                "const": 3
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "minItems": 4
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "renderer": {
+                "type": "string",
+                "enum": [
+                  "software",
+                  "unknown"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "render_slot": {
+                "const": "unknown"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "gpu_scan": {
+                "const": "unavailable"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "gpu_scan": {
+                "const": "partial"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "gpu_scan": {
+                "const": "truncated"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "minItems": 4
+              }
+            }
+          }
+        }
+      ]
+    },
+    "os_game": {
+      "type": "object",
+      "properties": {
+        "windows": {
+          "type": "string",
+          "enum": [
+            "win10",
+            "win11",
+            "other",
+            "unknown"
+          ]
+        },
+        "build": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 999999
+            },
+            {
+              "const": "unknown"
+            }
+          ]
+        },
+        "arch": {
+          "type": "string",
+          "enum": [
+            "x86",
+            "x64",
+            "arm64",
+            "other",
+            "unknown"
+          ]
+        },
+        "cpu": {
+          "$ref": "#/$defs/cpu"
+        },
+        "ram_mib": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16777216
+            },
+            {
+              "const": "unknown"
+            }
+          ]
+        },
+        "gpu_scan": {
+          "type": "string",
+          "enum": [
+            "complete",
+            "partial",
+            "truncated",
+            "unavailable"
+          ]
+        },
+        "gpus": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/gpu"
+          }
+        },
+        "renderer": {
+          "type": "string",
+          "enum": [
+            "d3d11",
+            "d3d12",
+            "opengl",
+            "vulkan",
+            "software",
+            "unknown"
+          ]
+        },
+        "render_slot": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3
+            },
+            {
+              "const": "unknown"
+            }
+          ]
+        },
+        "volume": {
+          "type": "object",
+          "properties": {
+            "role": {
+              "const": "game"
+            },
+            "drive": {
+              "type": "string",
+              "enum": [
+                "fixed",
+                "removable",
+                "remote",
+                "other",
+                "unknown"
+              ]
+            },
+            "fs": {
+              "type": "string",
+              "enum": [
+                "ntfs",
+                "exfat",
+                "fat32",
+                "refs",
+                "other",
+                "unknown"
+              ]
+            },
+            "free_gib": {
+              "type": "string",
+              "enum": [
+                "lt1",
+                "b1_5",
+                "b5_20",
+                "b20_100",
+                "ge100",
+                "unknown"
+              ]
+            },
+            "capacity_gib": {
+              "type": "string",
+              "enum": [
+                "lt128",
+                "b128_512",
+                "b512_1024",
+                "ge1024",
+                "unknown"
+              ]
+            }
+          },
+          "required": [
+            "role",
+            "drive",
+            "fs",
+            "free_gib",
+            "capacity_gib"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "windows",
+        "build",
+        "arch",
+        "cpu",
+        "ram_mib",
+        "gpu_scan",
+        "gpus",
+        "renderer",
+        "render_slot",
+        "volume"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "render_slot": {
+                "const": 0
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "render_slot": {
+                "const": 1
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "minItems": 2
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "render_slot": {
+                "const": 2
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "minItems": 3
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "render_slot": {
+                "const": 3
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "minItems": 4
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "renderer": {
+                "type": "string",
+                "enum": [
+                  "software",
+                  "unknown"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "render_slot": {
+                "const": "unknown"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "gpu_scan": {
+                "const": "unavailable"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "gpu_scan": {
+                "const": "partial"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "gpu_scan": {
+                "const": "truncated"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "minItems": 4
+              }
+            }
+          }
+        }
+      ]
+    },
+    "os_program": {
+      "type": "object",
+      "properties": {
+        "windows": {
+          "type": "string",
+          "enum": [
+            "win10",
+            "win11",
+            "other",
+            "unknown"
+          ]
+        },
+        "build": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 999999
+            },
+            {
+              "const": "unknown"
+            }
+          ]
+        },
+        "arch": {
+          "type": "string",
+          "enum": [
+            "x86",
+            "x64",
+            "arm64",
+            "other",
+            "unknown"
+          ]
+        },
+        "cpu": {
+          "$ref": "#/$defs/cpu"
+        },
+        "ram_mib": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16777216
+            },
+            {
+              "const": "unknown"
+            }
+          ]
+        },
+        "gpu_scan": {
+          "type": "string",
+          "enum": [
+            "complete",
+            "partial",
+            "truncated",
+            "unavailable"
+          ]
+        },
+        "gpus": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/gpu"
+          }
+        },
+        "renderer": {
+          "type": "string",
+          "enum": [
+            "d3d11",
+            "d3d12",
+            "opengl",
+            "vulkan",
+            "software",
+            "unknown"
+          ]
+        },
+        "render_slot": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3
+            },
+            {
+              "const": "unknown"
+            }
+          ]
+        },
+        "volume": {
+          "type": "object",
+          "properties": {
+            "role": {
+              "const": "program"
+            },
+            "drive": {
+              "type": "string",
+              "enum": [
+                "fixed",
+                "removable",
+                "remote",
+                "other",
+                "unknown"
+              ]
+            },
+            "fs": {
+              "type": "string",
+              "enum": [
+                "ntfs",
+                "exfat",
+                "fat32",
+                "refs",
+                "other",
+                "unknown"
+              ]
+            },
+            "free_gib": {
+              "type": "string",
+              "enum": [
+                "lt1",
+                "b1_5",
+                "b5_20",
+                "b20_100",
+                "ge100",
+                "unknown"
+              ]
+            },
+            "capacity_gib": {
+              "type": "string",
+              "enum": [
+                "lt128",
+                "b128_512",
+                "b512_1024",
+                "ge1024",
+                "unknown"
+              ]
+            }
+          },
+          "required": [
+            "role",
+            "drive",
+            "fs",
+            "free_gib",
+            "capacity_gib"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "windows",
+        "build",
+        "arch",
+        "cpu",
+        "ram_mib",
+        "gpu_scan",
+        "gpus",
+        "renderer",
+        "render_slot",
+        "volume"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "render_slot": {
+                "const": 0
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "render_slot": {
+                "const": 1
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "minItems": 2
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "render_slot": {
+                "const": 2
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "minItems": 3
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "render_slot": {
+                "const": 3
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "minItems": 4
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "renderer": {
+                "type": "string",
+                "enum": [
+                  "software",
+                  "unknown"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "render_slot": {
+                "const": "unknown"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "gpu_scan": {
+                "const": "unavailable"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "gpu_scan": {
+                "const": "partial"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "gpu_scan": {
+                "const": "truncated"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "minItems": 4
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "manifest.json": {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "const": 2
+            },
+            "policy": {
+              "const": 2
+            },
+            "kind": {
+              "const": "auto"
+            },
+            "release": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "family": {
+              "const": "app.update"
+            },
+            "entries": {
+              "const": [
+                "fault.json",
+                "system.json",
+                "launcher.json",
+                "timeline.json"
+              ]
+            }
+          },
+          "required": [
+            "schema",
+            "policy",
+            "kind",
+            "release",
+            "family",
+            "entries"
+          ],
+          "additionalProperties": false
+        },
+        "fault.json": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "stage": {
+                  "const": "verify_feed"
+                },
+                "code": {
+                  "const": "signature_invalid"
+                },
+                "occurrences": {
+                  "type": "string",
+                  "enum": [
+                    "once",
+                    "two_three",
+                    "four_plus"
+                  ]
+                }
+              },
+              "required": [
+                "stage",
+                "code",
+                "occurrences"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "stage": {
+                  "const": "verify_file"
+                },
+                "code": {
+                  "const": "hash_mismatch"
+                },
+                "occurrences": {
+                  "type": "string",
+                  "enum": [
+                    "two_three",
+                    "four_plus"
+                  ]
+                }
+              },
+              "required": [
+                "stage",
+                "code",
+                "occurrences"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "stage": {
+                  "const": "swap"
+                },
+                "code": {
+                  "const": "replace_failed"
+                },
+                "occurrences": {
+                  "type": "string",
+                  "enum": [
+                    "two_three",
+                    "four_plus"
+                  ]
+                },
+                "win32": {
+                  "const": 5
+                }
+              },
+              "required": [
+                "stage",
+                "code",
+                "occurrences",
+                "win32"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "stage": {
+                  "const": "swap"
+                },
+                "code": {
+                  "const": "replace_failed"
+                },
+                "occurrences": {
+                  "type": "string",
+                  "enum": [
+                    "two_three",
+                    "four_plus"
+                  ]
+                },
+                "win32": {
+                  "const": 32
+                }
+              },
+              "required": [
+                "stage",
+                "code",
+                "occurrences",
+                "win32"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "stage": {
+                  "const": "rollback"
+                },
+                "code": {
+                  "const": "restore_failed"
+                },
+                "occurrences": {
+                  "type": "string",
+                  "enum": [
+                    "once",
+                    "two_three",
+                    "four_plus"
+                  ]
+                }
+              },
+              "required": [
+                "stage",
+                "code",
+                "occurrences"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "system.json": {
+          "type": "object"
+        },
+        "launcher.json": {
+          "type": "object",
+          "properties": {
+            "distribution": {
+              "type": "string",
+              "enum": [
+                "installed",
+                "standalone",
+                "unknown"
+              ]
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "check",
+                "apply"
+              ]
+            }
+          },
+          "required": [
+            "distribution",
+            "op"
+          ],
+          "additionalProperties": false
+        },
+        "timeline.json": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "properties": {
+              "phase": {
+                "type": "string",
+                "enum": [
+                  "feed",
+                  "verify_feed",
+                  "cache",
+                  "fetch",
+                  "verify_file",
+                  "prepare",
+                  "swap",
+                  "rollback"
+                ]
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "ok",
+                  "retry",
+                  "failed",
+                  "partial",
+                  "recovered"
+                ]
+              },
+              "elapsed": {
+                "type": "string",
+                "enum": [
+                  "lt250ms",
+                  "b250ms_1s",
+                  "b1_5s",
+                  "b5_15s",
+                  "b15_60s",
+                  "ge60s",
+                  "unknown"
+                ]
+              }
+            },
+            "required": [
+              "phase",
+              "state",
+              "elapsed"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "manifest.json",
+        "fault.json",
+        "system.json",
+        "launcher.json",
+        "timeline.json"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "fault.json": {
+                "type": "object",
+                "properties": {
+                  "stage": {
+                    "const": "verify_feed"
+                  },
+                  "code": {
+                    "const": "signature_invalid"
+                  },
+                  "occurrences": {
+                    "type": "string",
+                    "enum": [
+                      "once",
+                      "two_three",
+                      "four_plus"
+                    ]
+                  }
+                },
+                "required": [
+                  "stage",
+                  "code",
+                  "occurrences"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "system.json": {
+                "$ref": "#/$defs/os"
+              },
+              "launcher.json": {
+                "properties": {
+                  "op": {
+                    "const": "check"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "fault.json": {
+                "type": "object",
+                "properties": {
+                  "stage": {
+                    "const": "verify_file"
+                  },
+                  "code": {
+                    "const": "hash_mismatch"
+                  },
+                  "occurrences": {
+                    "type": "string",
+                    "enum": [
+                      "two_three",
+                      "four_plus"
+                    ]
+                  }
+                },
+                "required": [
+                  "stage",
+                  "code",
+                  "occurrences"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "system.json": {
+                "$ref": "#/$defs/os"
+              },
+              "launcher.json": {
+                "properties": {
+                  "op": {
+                    "const": "check"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "fault.json": {
+                "type": "object",
+                "properties": {
+                  "stage": {
+                    "const": "swap"
+                  },
+                  "code": {
+                    "const": "replace_failed"
+                  },
+                  "occurrences": {
+                    "type": "string",
+                    "enum": [
+                      "two_three",
+                      "four_plus"
+                    ]
+                  },
+                  "win32": {
+                    "const": 5
+                  }
+                },
+                "required": [
+                  "stage",
+                  "code",
+                  "occurrences",
+                  "win32"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "system.json": {
+                "$ref": "#/$defs/os_program"
+              },
+              "launcher.json": {
+                "properties": {
+                  "op": {
+                    "const": "apply"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "fault.json": {
+                "type": "object",
+                "properties": {
+                  "stage": {
+                    "const": "swap"
+                  },
+                  "code": {
+                    "const": "replace_failed"
+                  },
+                  "occurrences": {
+                    "type": "string",
+                    "enum": [
+                      "two_three",
+                      "four_plus"
+                    ]
+                  },
+                  "win32": {
+                    "const": 32
+                  }
+                },
+                "required": [
+                  "stage",
+                  "code",
+                  "occurrences",
+                  "win32"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "system.json": {
+                "$ref": "#/$defs/os_program"
+              },
+              "launcher.json": {
+                "properties": {
+                  "op": {
+                    "const": "apply"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "fault.json": {
+                "type": "object",
+                "properties": {
+                  "stage": {
+                    "const": "rollback"
+                  },
+                  "code": {
+                    "const": "restore_failed"
+                  },
+                  "occurrences": {
+                    "type": "string",
+                    "enum": [
+                      "once",
+                      "two_three",
+                      "four_plus"
+                    ]
+                  }
+                },
+                "required": [
+                  "stage",
+                  "code",
+                  "occurrences"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "system.json": {
+                "$ref": "#/$defs/os_program"
+              },
+              "launcher.json": {
+                "properties": {
+                  "op": {
+                    "const": "apply"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "manifest.json": {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "const": 2
+            },
+            "policy": {
+              "const": 2
+            },
+            "kind": {
+              "const": "auto"
+            },
+            "release": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "family": {
+              "const": "game.transfer"
+            },
+            "entries": {
+              "const": [
+                "fault.json",
+                "system.json",
+                "launcher.json",
+                "timeline.json"
+              ]
+            }
+          },
+          "required": [
+            "schema",
+            "policy",
+            "kind",
+            "release",
+            "family",
+            "entries"
+          ],
+          "additionalProperties": false
+        },
+        "fault.json": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "stage": {
+                  "const": "range"
+                },
+                "code": {
+                  "const": "bad_range"
+                },
+                "occurrences": {
+                  "type": "string",
+                  "enum": [
+                    "two_three",
+                    "four_plus"
+                  ]
+                }
+              },
+              "required": [
+                "stage",
+                "code",
+                "occurrences"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "stage": {
+                  "const": "readback"
+                },
+                "code": {
+                  "const": "hash_mismatch"
+                },
+                "occurrences": {
+                  "type": "string",
+                  "enum": [
+                    "two_three",
+                    "four_plus"
+                  ]
+                }
+              },
+              "required": [
+                "stage",
+                "code",
+                "occurrences"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "stage": {
+                  "const": "replace"
+                },
+                "code": {
+                  "const": "sharing_violation"
+                },
+                "occurrences": {
+                  "type": "string",
+                  "enum": [
+                    "two_three",
+                    "four_plus"
+                  ]
+                },
+                "win32": {
+                  "const": 32
+                }
+              },
+              "required": [
+                "stage",
+                "code",
+                "occurrences",
+                "win32"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "stage": {
+                  "const": "replace"
+                },
+                "code": {
+                  "const": "access_denied"
+                },
+                "occurrences": {
+                  "type": "string",
+                  "enum": [
+                    "two_three",
+                    "four_plus"
+                  ]
+                },
+                "win32": {
+                  "const": 5
+                }
+              },
+              "required": [
+                "stage",
+                "code",
+                "occurrences",
+                "win32"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "stage": {
+                  "const": "persistent"
+                },
+                "code": {
+                  "const": "partial_repair"
+                },
+                "occurrences": {
+                  "type": "string",
+                  "enum": [
+                    "two_three",
+                    "four_plus"
+                  ]
+                }
+              },
+              "required": [
+                "stage",
+                "code",
+                "occurrences"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "system.json": {
+          "type": "object"
+        },
+        "launcher.json": {
+          "type": "object",
+          "properties": {
+            "distribution": {
+              "type": "string",
+              "enum": [
+                "installed",
+                "standalone",
+                "unknown"
+              ]
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "install",
+                "update",
+                "repair"
+              ]
+            },
+            "region": {
+              "$ref": "#/$defs/region"
+            },
+            "limit_mib": {
+              "type": "string",
+              "enum": [
+                "off",
+                "1",
+                "5",
+                "10",
+                "25",
+                "50",
+                "mixed",
+                "unknown"
+              ]
+            },
+            "resume": {
+              "type": "string",
+              "enum": [
+                "none",
+                "accepted206",
+                "restart200",
+                "bad_range",
+                "complete_part",
+                "mixed",
+                "unknown"
+              ]
+            },
+            "retries": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1",
+                "2_3",
+                "4_plus",
+                "unknown"
+              ]
+            },
+            "source": {
+              "type": "string",
+              "enum": [
+                "primary",
+                "backup",
+                "both",
+                "unknown"
+              ]
+            }
+          },
+          "required": [
+            "distribution",
+            "op",
+            "region",
+            "limit_mib",
+            "resume",
+            "retries",
+            "source"
+          ],
+          "additionalProperties": false
+        },
+        "timeline.json": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "properties": {
+              "phase": {
+                "type": "string",
+                "enum": [
+                  "version",
+                  "manifest",
+                  "scan",
+                  "fetch",
+                  "range",
+                  "readback",
+                  "replace",
+                  "metadata",
+                  "persistent"
+                ]
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "ok",
+                  "retry",
+                  "failed",
+                  "partial",
+                  "recovered"
+                ]
+              },
+              "elapsed": {
+                "type": "string",
+                "enum": [
+                  "lt250ms",
+                  "b250ms_1s",
+                  "b1_5s",
+                  "b5_15s",
+                  "b15_60s",
+                  "ge60s",
+                  "unknown"
+                ]
+              }
+            },
+            "required": [
+              "phase",
+              "state",
+              "elapsed"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "manifest.json",
+        "fault.json",
+        "system.json",
+        "launcher.json",
+        "timeline.json"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "fault.json": {
+                "type": "object",
+                "properties": {
+                  "stage": {
+                    "const": "range"
+                  },
+                  "code": {
+                    "const": "bad_range"
+                  },
+                  "occurrences": {
+                    "type": "string",
+                    "enum": [
+                      "two_three",
+                      "four_plus"
+                    ]
+                  }
+                },
+                "required": [
+                  "stage",
+                  "code",
+                  "occurrences"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "system.json": {
+                "$ref": "#/$defs/os"
+              },
+              "launcher.json": {
+                "properties": {
+                  "resume": {
+                    "type": "string",
+                    "enum": [
+                      "bad_range",
+                      "mixed"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "fault.json": {
+                "type": "object",
+                "properties": {
+                  "stage": {
+                    "const": "readback"
+                  },
+                  "code": {
+                    "const": "hash_mismatch"
+                  },
+                  "occurrences": {
+                    "type": "string",
+                    "enum": [
+                      "two_three",
+                      "four_plus"
+                    ]
+                  }
+                },
+                "required": [
+                  "stage",
+                  "code",
+                  "occurrences"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "system.json": {
+                "$ref": "#/$defs/os"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "fault.json": {
+                "type": "object",
+                "properties": {
+                  "stage": {
+                    "const": "replace"
+                  },
+                  "code": {
+                    "const": "sharing_violation"
+                  },
+                  "occurrences": {
+                    "type": "string",
+                    "enum": [
+                      "two_three",
+                      "four_plus"
+                    ]
+                  },
+                  "win32": {
+                    "const": 32
+                  }
+                },
+                "required": [
+                  "stage",
+                  "code",
+                  "occurrences",
+                  "win32"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "system.json": {
+                "$ref": "#/$defs/os_game"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "fault.json": {
+                "type": "object",
+                "properties": {
+                  "stage": {
+                    "const": "replace"
+                  },
+                  "code": {
+                    "const": "access_denied"
+                  },
+                  "occurrences": {
+                    "type": "string",
+                    "enum": [
+                      "two_three",
+                      "four_plus"
+                    ]
+                  },
+                  "win32": {
+                    "const": 5
+                  }
+                },
+                "required": [
+                  "stage",
+                  "code",
+                  "occurrences",
+                  "win32"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "system.json": {
+                "$ref": "#/$defs/os_game"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "fault.json": {
+                "type": "object",
+                "properties": {
+                  "stage": {
+                    "const": "persistent"
+                  },
+                  "code": {
+                    "const": "partial_repair"
+                  },
+                  "occurrences": {
+                    "type": "string",
+                    "enum": [
+                      "two_three",
+                      "four_plus"
+                    ]
+                  }
+                },
+                "required": [
+                  "stage",
+                  "code",
+                  "occurrences"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "system.json": {
+                "$ref": "#/$defs/os"
+              },
+              "launcher.json": {
+                "properties": {
+                  "op": {
+                    "const": "repair"
+                  },
+                  "region": {
+                    "type": "string",
+                    "enum": [
+                      "cn",
+                      "bili",
+                      "jp"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

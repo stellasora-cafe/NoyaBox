@@ -122,7 +122,6 @@ func TestRegionCacheLoadsRestoresAndRefreshes(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	p := &panel{dataDirectory: t.TempDir(), parent: ctx}
-	p.diagnosticsPath = filepath.Join(p.dataDirectory, "diagnostics.json")
 	dirs := make(map[launcherRegion]string)
 	artwork := make(map[launcherRegion][]byte)
 	for _, region := range []launcherRegion{regionCN, regionJP} {

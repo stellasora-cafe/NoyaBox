@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: MIT
+package diagnostics
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"time"
+)
+
+type reply struct{ ID, Upload, Receipt, State string }
+
+var token = regexp.MustCompile("^[a-f0-9]{64}$")
+var reportID = regexp.MustCompile("^[a-f0-9]{32}$")
+var httpClient = &http.Client{
+	Timeout:       8 * time.Second,
+	Transport:     &http.Transport{DisableCompression: true, IdleConnTimeout: 15 * time.Second},
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
+
+func (m *Manager) request(ctx context.Context, route, key string, body []byte) (reply, int) {
+	req, err := http.NewRequestWithContext(ctx, "POST", m.base+"/v2/"+route, bytes.NewReader(body))
+	if err != nil {
+		return reply{}, 400
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if route == "reports" {
+		req.Header.Set("Content-Type", "application/zip")
+	}
+	if key != "" {
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
+	req.Header.Set("User-Agent", "NoyaBox-Diagnostics/2")
+	res, err := httpClient.Do(req)
+	if err != nil {
+		return reply{}, 0
+	}
+	defer res.Body.Close()
+	var r reply
+	if res.StatusCode/100 == 2 && json.NewDecoder(io.LimitReader(res.Body, 1024)).Decode(&r) != nil {
+		return reply{}, 0
+	}
+	return r, res.StatusCode
+}
+
+// Send one transition per tick. Persist the deletion credential BEFORE sending
+// any bytes. After an ambiguous POST only status may authorize a retry.
+func (m *Manager) send(now int64) bool {
+	m.mu.Lock()
+	if m.base == "" {
+		m.mu.Unlock()
+		return false
+	}
+	var p entry
+	for _, q := range m.state.Items {
+		if q.Origin != m.base || q.Next > now {
+			continue
+		}
+		if q.State == "deleting" {
+			p = q
+			break
+		}
+		if m.on && q.Body != nil && now-q.Created < day && now >= q.Created {
+			p = q
+		}
+	}
+	if p.Created == 0 {
+		m.mu.Unlock()
+		return false
+	}
+	ctx, cancel := context.WithCancel(m.ctx)
+	defer cancel()
+	m.cancel = cancel
+	epoch := m.generation
+	m.mu.Unlock()
+	route, key := "reports", p.Upload
+	body := p.Body
+	switch {
+	case p.State == "deleting" || p.Checking:
+		route, key = "status", p.Receipt
+		if p.State == "deleting" {
+			route = "delete"
+		}
+		body, _ = json.Marshal(object{"id": p.ID})
+	case p.Upload == "":
+		route = "grants"
+		body, _ = json.Marshal(object{"schema": 2, "policy": 2, "release": m.release, "family": p.Kind.Rule().Family, "size": len(p.Body), "sha256": fmt.Sprintf("%x", sha256.Sum256(p.Body))})
+	}
+	r, status := m.request(ctx, route, key, body)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, old := range m.state.Items {
+		if old.Created != p.Created || old.State != p.State || epoch != m.generation || ctx.Err() != nil {
+			continue
+		}
+		ok := status/100 == 2
+		p.Next = now + 1
+		switch {
+		case route == "delete":
+			if ok && r.State == "deleted" {
+				p.State = "deleted"
+				p.Receipt = ""
+			} else {
+				p.Next = now + 300
+			}
+		case route == "grants" && ok && reportID.MatchString(r.ID) && token.MatchString(r.Upload) && token.MatchString(r.Receipt):
+			p.ID, p.Upload, p.Receipt = r.ID, r.Upload, r.Receipt
+		case ok && r.State == "ready" && r.ID == p.ID && p.ID != "":
+			p.State = "received"
+			p.Body = nil
+			p.Upload = ""
+		case route == "status" && ok && r.State == "issued":
+			p.Checking = false
+		case route == "status" && ok && r.State == "checking":
+			p.Next = now + 30
+		case status == 0 || status >= 500 || status == 429:
+			if route == "reports" {
+				p.Checking = true
+			}
+			p.Attempts++
+			p.Next = now + []int64{0, 300, 1800, 3600}[min(3, p.Attempts)]
+			if p.Attempts >= 3 {
+				p.State = "uncertain"
+				p.Body = nil
+				p.Upload = ""
+			}
+		default:
+			p.State = "rejected"
+			p.Body = nil
+			p.Upload = ""
+		}
+		m.state.Items[i] = p
+		if m.persist() != nil && route == "grants" {
+			m.state.Items[i] = old
+			m.state.Items[i].State = "failed"
+			m.state.Items[i].Body = nil
+		}
+		return true
+	}
+	return false
+}

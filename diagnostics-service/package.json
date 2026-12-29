@@ -1,0 +1,18 @@
+{
+  "name": "noyabox-diagnostics",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test.mjs",
+    "build": "node generate.mjs && esbuild worker.js admin.js --bundle --outdir=dist --format=esm --platform=browser --target=es2022 --external:cloudflare:*"
+  },
+  "dependencies": {
+    "jose": "6.3.1"
+  },
+  "devDependencies": {
+    "ajv": "8.21.0",
+    "esbuild": "0.28.2",
+    "miniflare": "4.20260730.0",
+    "prettier": "3.10.3"
+  }
+}

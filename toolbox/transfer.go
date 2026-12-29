@@ -14,8 +14,10 @@ import (
 const mebibyte = 1 << 20
 
 type downloadRate struct {
-	limiter *downloadLimiter
-	bytes   atomic.Int64
+	limiter         *downloadLimiter
+	bytes           atomic.Int64
+	resume, sources atomic.Uint32
+	retries         atomic.Int64
 }
 
 // Simultaneous downloads share a bandwidth budget, but not byte counters.

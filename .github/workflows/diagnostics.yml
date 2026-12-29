@@ -1,0 +1,49 @@
+name: Diagnostic boundary
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: go test -race ./internal/diagnostics
+      - run: npm ci && npm run build && npm test
+        working-directory: diagnostics-service
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: go tool mygo vet .
+      - run: go test ./...
+      - run: go test -tags devbuild ./...
+      - run: ./tools/build-windows.ps1
+      - run: go build -tags devbuild -trimpath -ldflags="-s -w -H=windowsgui -linkmode=internal" -o build/dev.exe ./cmd/noyabox
+      - name: Synthetic window layout
+        shell: pwsh
+        run: |
+          $env:NOYABOX_TEST_SCREEN = Join-Path $pwd "build/diagnostics.png"
+          go test -count=1 -run TestDiagnosticSettingsAndFault ./toolbox
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-dialog
+          path: build/diagnostics.png
+          retention-days: 2
+          if-no-files-found: error

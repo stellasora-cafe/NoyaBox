@@ -7,10 +7,15 @@ param(
 $ErrorActionPreference = 'Stop'
 $destination = [IO.Path]::GetFullPath($OutFile, $PWD.Path)
 $previousCGO = $env:CGO_ENABLED
+$previousGoFlags = $env:GOFLAGS
 $previousFlags = $env:MYGO_LDFLAGS
 Push-Location (Split-Path $PSScriptRoot)
 try {
     $env:CGO_ENABLED = '0'
+    # Inspect the pinned renderer without modifying the module cache or creating a test GPU device.
+    go run ./tools/diagnostic-overlay
+    if ($LASTEXITCODE) { throw 'Renderer adapter preparation failed' }
+    $env:GOFLAGS = "$previousGoFlags -modfile=build/renderer.mod -tags=diagnostic_renderer".Trim()
     # Match the unbundled launcher's single-instance key, including pre-rename builds.
     $env:MYGO_LDFLAGS = "-X github.com/egoist/mygo.packageIdentifier= -X github.com/stellasora-cafe/noyabox/toolbox.buildVersion=$Version"
     $resourceVersion = if ($Version -eq 'preview') { '0.0.0' } else { $Version.TrimStart('v') }
@@ -20,6 +25,7 @@ try {
     Copy-Item -LiteralPath 'build/windows-app/windows-amd64/NoyaBox.exe' -Destination $destination -Force
 } finally {
     $env:CGO_ENABLED = $previousCGO
+    $env:GOFLAGS = $previousGoFlags
     $env:MYGO_LDFLAGS = $previousFlags
     Pop-Location
 }

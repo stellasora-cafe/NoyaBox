@@ -19,7 +19,6 @@ import (
 func TestSwitchAndManageWhileInstalling(t *testing.T) {
 	p := dashboardPanel(t)
 	dirs := setupInstalledPair(t, p)
-	p.diagnosticsPath = filepath.Join(p.dataDirectory, "history.json")
 	// A fresh install must be reachable even before the installer writes a
 	// resume marker. Only the other client is already installed.
 	target := filepath.Join(t.TempDir(), cnProfile.tag)
@@ -110,7 +109,6 @@ func TestSwitchAndManageWhileInstalling(t *testing.T) {
 func TestParallelTransfersPauseAndClose(t *testing.T) {
 	p := dashboardPanel(t)
 	dirs := setupInstalledPair(t, p)
-	p.diagnosticsPath = filepath.Join(p.dataDirectory, "history.json")
 	cnCtx, cancelCN := context.WithCancel(t.Context())
 	defer cancelCN()
 	cn := p.beginTransfer(updateGame, cancelCN)
@@ -160,7 +158,6 @@ func TestParallelTransfersPauseAndClose(t *testing.T) {
 func TestTransferFailureDuringAnotherAction(t *testing.T) {
 	p := dashboardPanel(t)
 	setupInstalledPair(t, p)
-	p.diagnosticsPath = filepath.Join(p.dataDirectory, "history.json")
 	cn := p.beginTransfer(updateGame, func() {})
 	p.switchRegion(regionJP)
 	p.action, p.cancel, p.status = launchGameAction, func() {}, "正在启动"
