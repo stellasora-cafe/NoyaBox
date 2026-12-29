@@ -320,7 +320,7 @@ func renderDrawCard(ctx context.Context, d *tracker.DrawReport, opts cardOptions
 				}
 			}
 		}
-		label("NoyaBox", 26, b.H-29, 460, 12, 550, sub)
+		label("旅人营地 × NoyaBox", 26, b.H-29, 460, 12, 550, sub)
 	})
 	if err := ctx.Err(); err != nil {
 		return nil, err
