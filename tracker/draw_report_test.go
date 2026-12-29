@@ -146,3 +146,25 @@ func TestJapanBannerAndRewardUseSameCalendar(t *testing.T) {
 		}
 	}
 }
+
+func TestDrawTiedBatchesDoNotInventIntervals(t *testing.T) {
+	cat, err := loadCatalog("", serverProfiles["cn"])
+	storageOK(t, err)
+	view := buildRecordsView(viewInput{Groups: []historyGroup{
+		{Gid: 1, Time: 17, Ids: []int{999, 110, 999, 110}},
+		{Gid: 1, Time: 17, Ids: []int{110, 999}},
+	}}, cat)
+	known := 0
+	for _, row := range view.Rows {
+		if row.Interval != nil {
+			known++
+			if *row.Interval != 2 || row.Partial {
+				t.Fatalf("unexpected interval %v", row)
+			}
+		}
+	}
+	c := view.Summary.Categories[2]
+	if known != 1 || c.Pulls != 6 || c.SinceFive != nil || c.PityKnown {
+		t.Fatal("could not disambiguate the last batch", known, c)
+	}
+}

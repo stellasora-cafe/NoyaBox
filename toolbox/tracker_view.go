@@ -78,14 +78,20 @@ func pill(text string, color style.Color) ui.Element {
 
 // resultColor distinguishes the two featured rates, off-banner pulls and rewards.
 func resultColor(result string) style.Color {
-	c := ui.Current()
-	pal := paletteOf(ui.Untrack(c.Theme))
+	t := ui.Untrack(ui.Current().Theme)
+	pal := paletteOf(t)
 	switch result {
 	case "UP":
 		return pal.up
-	case "副UP":
+	case "副UP", "四星":
+		if !t.Dark {
+			return style.Hex("#78470a")
+		}
 		return pal.gold
 	case "歪":
+		if t.Dark {
+			return style.Hex("#ffb18b")
+		}
 		return pal.off
 	case "井":
 		return pal.well

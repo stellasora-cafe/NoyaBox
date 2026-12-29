@@ -279,7 +279,9 @@ func renderDrawCard(ctx context.Context, d *tracker.DrawReport, opts cardOptions
 			h := float32(52+len(rows)*58) + progressHeight
 			p.Fill(rect(16, y, 468, h), panel, 18)
 			label(fmt.Sprintf("五星间隔   ·   最近 %d 次", len(rows)), 32, y+12, 260, 16, 700, ink)
-			label(fmt.Sprintf("0 – %d 抽", d.Scale), 373, y+14, 102, 13, 600, sub)
+			if d.Scale > 0 {
+				label(fmt.Sprintf("0 – %d 抽", d.Scale), 373, y+14, 102, 13, 600, sub)
+			}
 			for i, c := range d.Progress {
 				value := "未知"
 				if c.SinceFive != nil {
@@ -311,8 +313,8 @@ func renderDrawCard(ctx context.Context, d *tracker.DrawReport, opts cardOptions
 				}
 				label(n, 391, top, 87, 13, 700, ink)
 				track := rect(86, top+26, 378, 10)
-				p.Fill(track, ink.Alpha(.08), 5)
 				if r.Interval != nil && d.Scale > 0 {
+					p.Fill(track, ink.Alpha(.08), 5)
 					track.W *= float32(*r.Interval) / float32(d.Scale)
 					p.FillGradient(track, prism, min(track.W/2, 5))
 				}

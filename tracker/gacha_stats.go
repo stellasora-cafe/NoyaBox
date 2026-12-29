@@ -140,8 +140,8 @@ func buildBannerStatsWithSharedPity(card Category, groups []historyGroup, cat ca
 		}
 		lastGID = group.Gid
 		// Do not infer an order between separate batches timestamped to the same second.
-		tied := (groupIndex > 0 && groups[groupIndex-1].Time == group.Time) || (groupIndex+1 < len(groups) && groups[groupIndex+1].Time == group.Time)
-		if tied {
+		uncertainOrder := group.Time <= 0 || (groupIndex > 0 && groups[groupIndex-1].Time == group.Time) || (groupIndex+1 < len(groups) && groups[groupIndex+1].Time == group.Time)
+		if uncertainOrder {
 			hasFive, hasReset = false, false
 		}
 		pool := byGID[group.Gid]
@@ -174,9 +174,13 @@ func buildBannerStatsWithSharedPity(card Category, groups []historyGroup, cat ca
 				GID: group.Gid, Category: card.Key, Activity: pool.Activity, Five: cat.IsFiveStar(id),
 			}
 			if row.Five {
-				row.Partial = !hasFive
-				row.Interval = new(card.Pulls - lastFive)
-				hasFive = !tied
+				// A batch has an internal order. Its first interval cannot be
+				// attributed across other batches with an ambiguous timestamp.
+				if !uncertainOrder || hasFive {
+					row.Partial = !hasFive
+					row.Interval = new(card.Pulls - lastFive)
+				}
+				hasFive = true
 				lastFive = card.Pulls
 				card.Five++
 				pool.Five++
@@ -195,12 +199,16 @@ func buildBannerStatsWithSharedPity(card Category, groups []historyGroup, cat ca
 				}
 				if !limited || row.Result == "UP" {
 					lastReset = card.Pulls
-					hasReset = !tied
+					hasReset = !uncertainOrder
 				}
 				pool.Entries = append(pool.Entries, PoolEntry{ItemID: id, Name: row.Name, Kind: row.Kind,
 					Time: row.Time, Interval: row.Interval, Result: row.Result, Partial: row.Partial})
 			}
 			rows = append(rows, indexedRecord{row, index})
+		}
+		if uncertainOrder {
+			hasFive = false
+			lastFive = card.Pulls
 		}
 	}
 	card.Pity = card.Pulls - lastReset

@@ -15,7 +15,7 @@ import (
 
 func intervalText(v *int) string {
 	if v == nil {
-		return "—"
+		return "未知"
 	}
 	return strconv.Itoa(*v) + " 抽"
 }

@@ -41,7 +41,11 @@ func drawMean(d *tracker.DrawReport) string {
 	return fmt.Sprintf("%.1f", float64(d.Pulls)/float64(d.Five))
 }
 func drawBreakdown(d *tracker.DrawReport) string {
-	return fmt.Sprintf("主 UP  %d     副 UP  %d     歪  %d     未知  %d", d.UP, d.Secondary, d.Off, d.Unknown)
+	line := fmt.Sprintf("主 UP  %d     副 UP  %d     歪  %d     未知  %d", d.UP, d.Secondary, d.Off, d.Unknown)
+	if d.UP+d.Secondary+d.Off+d.Unknown < d.Five {
+		return "限时池   " + line
+	}
+	return line
 }
 func (s *trackerController) drawHeader(d *tracker.DrawReport, scope string, share bool) {
 	t := ui.Untrack(ui.Current().Theme)
@@ -153,6 +157,8 @@ func (s *trackerController) progressLine(d *tracker.DrawReport) {
 		sectionTitle("五星间隔")
 		if d.Scale > 0 {
 			muted(fmt.Sprintf("0 – %d 抽  ·  首段仅计可见记录", d.Scale))
+		} else if d.Five > 0 {
+			muted("抽取顺序未知")
 		} else {
 			muted("暂无五星记录")
 		}
@@ -176,7 +182,7 @@ func (s *trackerController) drawRow(e tracker.PoolEntry, subtitle string, five b
 				if five {
 					resultPill(e.Result)
 				} else {
-					pill("四星", pal.gold)
+					resultPill("四星")
 				}
 				ui.Spacer()
 				if e.Partial {
