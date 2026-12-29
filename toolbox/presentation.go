@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"hash/crc64"
 	"image"
 	"io"
@@ -51,7 +52,7 @@ func (profile regionProfile) fetchArtwork(ctx context.Context, raw string) ([]by
 	if !allowedURL(raw, profile.images) {
 		return nil, errors.New("悠星图片地址无效")
 	}
-	response, err := get(ctx, raw, "")
+	response, err := get(evidence.WithClass(ctx, evidence.Artwork), raw, "")
 	if err != nil {
 		return nil, err
 	}
@@ -77,10 +78,12 @@ func (profile regionProfile) loadBackground(ctx context.Context, dataDir string,
 	cache := profile.backgroundPath(dataDir)
 	hash := func(b []byte) string { return strconv.FormatUint(crc64.Checksum(b, checksumTable), 10) }
 	if current.bitmap == nil {
-		data, _ := os.ReadFile(cache)
+		data, readErr := os.ReadFile(cache)
 		if bitmap, err := decodeArtwork(data); err == nil {
 			current.bitmap, current.hash = bitmap, hash(data)
 			show(current)
+		} else if readErr == nil || !os.IsNotExist(readErr) {
+			evidence.Traffic.Cache(evidence.Artwork, 2)
 		}
 	}
 
@@ -98,11 +101,18 @@ func (profile regionProfile) loadBackground(ctx context.Context, dataDir string,
 		current.notice = config.NoticeHTML
 	}
 	if config.Hash == "" || (current.bitmap != nil && current.hash == config.Hash) {
+		if config.Hash != "" {
+			evidence.Traffic.Cache(evidence.Artwork, 0)
+		}
 		return current, true
 	}
+	evidence.Traffic.Cache(evidence.Artwork, 1)
 	show(current)
 	fresh, err := profile.fetchArtwork(ctx, config.URL)
 	if err != nil || hash(fresh) != config.Hash {
+		if err == nil {
+			evidence.Traffic.Cache(evidence.Artwork, 2)
+		}
 		return current, false
 	}
 	bitmap, err := decodeArtwork(fresh)
@@ -177,7 +187,7 @@ func (profile regionProfile) loadNews(ctx context.Context, showNews func([]annou
 			} `json:"data"`
 		} `json:"news_list"`
 	}
-	if err := profile.catalogRequest(ctx, "/api/launcher/operations/resource", &config); err != nil {
+	if err := profile.catalogRequest(evidence.WithClass(ctx, evidence.News), "/api/launcher/operations/resource", &config); err != nil {
 		return newsPresentation{}, err
 	}
 	result := newsPresentation{bannersOK: true}

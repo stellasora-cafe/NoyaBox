@@ -94,7 +94,7 @@ func (p *panel) checkSelfUpdate(interactive bool) {
 
 func (p *panel) updateBlocked() bool {
 	s := p.tracker
-	return p.cancel != nil || len(p.transfers) != 0 || p.confirmingWrite || p.launchRequested ||
+	return p.prompt != "" || p.cancel != nil || len(p.transfers) != 0 || p.confirmingWrite || p.launchRequested ||
 		p.launchDecision != nil || p.campState.Busy || p.campPrompt.Action != "" ||
 		s != nil && (s.busy || s.closing || s.task.State == tracker.TaskRunning || s.modal != "")
 }

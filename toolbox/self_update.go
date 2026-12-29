@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"io"
 	"net/http"
 	"os"
@@ -113,7 +114,7 @@ func (c updateClient) download(ctx context.Context, client *http.Client, r updat
 		return err
 	}
 	req.Header.Set("Accept-Encoding", "identity")
-	res, err := client.Do(req)
+	res, err := evidence.Do(client, req, evidence.Update)
 	if err != nil {
 		return err
 	}

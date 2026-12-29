@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	d "github.com/stellasora-cafe/noyabox/internal/diagnostics"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"net"
 	"os"
 	"strings"
@@ -52,13 +53,18 @@ func replaceFailure(err error, update bool) error {
 
 type diagnosticEvent struct{ Action string }
 type reportUI struct {
-	reports                       *d.Manager
-	reportVersion, previewVersion int
-	current, selected             d.Snapshot
-	prompt                        string
-	preview                       d.Bundle
-	attached, shown               bool
-	notice                        string
+	checkedPrompt, checkingPrompt, offerReady bool
+	overlayBusy                               func() bool
+	lastMinute                                int64
+	lastRepair                                repairObservation
+	blocked                                   map[launcherRegion]string
+	reports                                   *d.Manager
+	reportVersion, previewVersion             int
+	current, selected                         d.Snapshot
+	prompt                                    string
+	preview                                   d.Bundle
+	attached, shown                           bool
+	notice                                    string
 }
 
 func partialRepair(summary string, err error) error {
@@ -93,6 +99,10 @@ func (p *panel) watchWindow(ctx context.Context) {
 						return
 					}
 					shown := window.IsVisible() && !window.IsMinimized()
+					p.observeNetwork()
+					if shown {
+						p.tryOffer()
+					}
 					elapsed := time.Since(start)
 					if visible && shown && elapsed >= 5*time.Second && elapsed < time.Minute && p.prompt == "" && !p.confirmingWrite && p.alertTitle == "" && p.region.valid() {
 						s := d.Snapshot{Release: currentToolboxVersion(), Event: d.Event{Kind: d.Stall, Op: "display", Region: string(p.region), Elapsed: d.Duration(elapsed)}}
@@ -115,7 +125,11 @@ func (p *panel) initReports() {
 		return
 	}
 	ctx := p.parent
-	p.reports = d.Open(ctx, p.dataDirectory, currentToolboxVersion(), releaseBuild() && toolboxAgreement.version == "1.1", func() {
+	version, configured := currentToolboxVersion(), releaseBuild()
+	if availabilityStub != nil && d.Endpoint == "https://test.invalid" {
+		version, configured = "v0.0.2", true
+	}
+	p.reports = d.Open(ctx, p.dataDirectory, version, configured && toolboxAgreement.version == "1.2", func() {
 		p.render(ctx, func() {
 			p.reportVersion++
 			_, _, _, items := p.reports.Status()
@@ -139,6 +153,7 @@ func (p *panel) recordRegion(r launcherRegion, action, _ string) {
 }
 
 type operation struct {
+	trace   *evidence.Trace
 	snap    d.Snapshot
 	epoch   uint64
 	started time.Time
@@ -156,7 +171,7 @@ func (p *panel) beginReport(action string) operation {
 	if op == "" {
 		op = "other"
 	}
-	return operation{d.Snapshot{Event: d.Event{Op: op, Region: string(p.region), Elapsed: d.Unknown}, Release: currentToolboxVersion(), Installed: installedToolbox(), Directory: p.directory}, epoch, time.Now(), p.rateLimit}
+	return operation{nil, d.Snapshot{Event: d.Event{Op: op, Region: string(p.region), Elapsed: d.Unknown}, Release: currentToolboxVersion(), Installed: installedToolbox(), Directory: p.directory}, epoch, time.Now(), p.rateLimit}
 }
 func (o operation) finish(p *panel, err error, rate *downloadRate) {
 	var decision *launchDecision
@@ -182,6 +197,25 @@ func (o operation) finish(p *panel, err error, rate *downloadRate) {
 	case e.Op == "patch":
 		e.Kind = d.Patch
 	}
+	if o.trace != nil {
+		a := o.trace.Snapshot()
+		if e.Op == "repair" && a.Repair != "" && a.Repair != "unknown" {
+			p.lastRepair = repairObservation{launcherRegion(e.Region), o.snap.Directory, a.Repair, time.Now()}
+		}
+		if e.Op == "patch" || e.Op == "repair" && (a.Stage == "repair_pre" || a.Stage == "repair_post" || a.Stage == "hotfix" || a.Stage == "repair_base" && !e.Kind.Remote()) {
+			if e.Kind == d.PartialRepair {
+				p.reports.Record(d.Snapshot{Event: d.Event{Kind: d.PatchSummary, Op: "repair", Region: e.Region, Elapsed: e.Elapsed, Patch: &a}}, 0)
+			} else {
+				e.Patch = &a
+				e.Kind = d.PatchSummary
+				if err == nil {
+					e.Kind = d.PatchSuccess
+				} else if a.Failed() {
+					e.Kind = d.PatchFailure
+				}
+			}
+		}
+	}
 	if e.Kind.Rule().Family == "app.update" {
 		e.Region = ""
 	} else if e.Op == "check" || e.Op == "apply" {
@@ -201,6 +235,9 @@ func (o operation) finish(p *panel, err error, rate *downloadRate) {
 	}
 	if !e.Valid() {
 		return
+	}
+	if err == nil && e.Patch != nil {
+		p.current = o.snap
 	}
 	if err != nil {
 		p.current = o.snap
@@ -265,6 +302,10 @@ func (p *panel) exportDiagnostics() {
 }
 func (p *panel) makePreview(hardware, attach bool) {
 	snap := p.selected
+	if snap.Event.Kind == d.Pressure {
+		snap.Event.Kind = d.Traffic
+		_, snap.Network = evidence.Traffic.Summary(p.reportLimit(), false)
+	}
 	var uid string
 	if attach && snap.Event.Kind == d.Account && snap.Event.Region == p.campState.MismatchRegion {
 		uid = p.campState.MismatchUID
@@ -330,6 +371,11 @@ func (p *panel) setReports(on bool) {
 	p.closeReport()
 }
 func (p *panel) reportDialog() {
+	ctx := ui.Current()
+	active := ctx.WindowActive()
+	p.overlayBusy = func() bool {
+		return (!active.Get() && availabilityStub == nil) || ctx.FocusInOverlay() || ctx.PopoverMenuOpen()
+	}
 	v := p.signals
 	ui.Dynamic(func() {
 		v.reportVersion.Get()
@@ -341,9 +387,9 @@ func (p *panel) reportDialog() {
 		var yes func()
 		switch mode {
 		case "consent":
-			title = "允许自动发送故障报告吗？"
-			body = "诊断遥测默认关闭。仅在更新签名或回滚失败，或 30 分钟内两次更新校验、续传、文件校验、替换或热更修复失败时，向禾布丁发送 ZIP。每 24 小时最多两份，每 7 天最多五份，待发 60 秒内可取消。拒绝不影响使用。\n\n" + hardwareNotice + "\n另含版本、区服、阶段、配置、错误码与耗时区间，不含 UID、凭据、路径或原始日志。Cloudflare 会接触连接 IP，在内存校验后加密存入私有 R2，最多可读 7 天。可关闭并逐份请求删除。\n" + d.Disclosure
-			label = "同意并开启"
+			title = "愿意开启诊断遥测吗？"
+			body = "默认关闭。仅在指定故障时向禾布丁发诊断 ZIP，用于排查更新、下载、补丁和网络问题。暂不开启不影响使用。\n\n仅含版本、区服、阶段、错误、配置和耗时。补丁问题含模块、版本、分片状态与文件计数；后台网络异常含该类请求量、字节、并发、速率、缓存及失败计数。不读取其他应用流量，不含 UID、路径或凭据。\n" + hardwareNotice + "\n签名或回滚失败可单次触发，其他需 30 分钟内重复异常。每天最多两份，发送前至少 60 秒可取消。Cloudflare 接触连接 IP，校验后加密存入私有 R2，仅禾布丁可解密，最多可读 7 天。可在设置的本地诊断中关闭、取消或请求删除。\n" + d.Disclosure
+			label = "开启诊断遥测（推荐）"
 			yes = func() { p.setReports(true) }
 		case "fault", "export":
 			r := p.selected.Event.Kind.Rule()
@@ -357,6 +403,7 @@ func (p *panel) reportDialog() {
 					body += fmt.Sprintf(" · Windows %d", r.Win32)
 				}
 			}
+			body += patchSummary(p.selected.Event)
 			body += "\n\n" + hardwareNotice + "\n只保存到本机，可移除硬件明细。"
 			if p.selected.Event.Kind == d.Account {
 				body = r.Tip + "\n仅生成账号匹配摘要，不含硬件和 UID。可在预览中单次附上 UID。"
@@ -399,6 +446,16 @@ func (p *panel) reportDialog() {
 				}
 				ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 					ui.Spacer()
+					if mode == "consent" {
+						actionButton("暂不开启").Key("report-decline").OnClick(func() {
+							if p.reports.Decline() != nil {
+								p.notice = "未能保存选择，上报保持关闭。"
+							}
+							p.closeReport()
+						})
+						actionButton(label).Key("report-accept").OnClick(yes)
+						return
+					}
 					actionButton("关闭").Key("report-cancel").OnClick(p.closeReport)
 					if yes != nil {
 						primaryButton(label).Key("report-confirm").OnClick(yes)
@@ -427,7 +484,7 @@ func (p *panel) diagnosticsView() {
 						if on {
 							actionButton("关闭并清空待发").Key("reports-off").OnClick(func() { p.setReports(false) })
 						} else {
-							actionButton("了解并开启").Key("reports-on").Disabled(!ready).OnClick(func() { p.prompt = "consent"; p.reportChange() })
+							actionButton("了解并开启").Key("reports-on").Disabled(!ready || p.checkingPrompt).OnClick(func() { p.checkOffer(true) })
 						}
 					})
 					if p.notice != "" {
@@ -478,6 +535,14 @@ func (p *panel) diagnosticsView() {
 				})
 			})
 			settingCard(t, iconRecords, "本机摘要", func() {
+				settingLine("网络诊断", "近五分钟工具箱自身请求汇总，不读取其他应用。", func() {
+					actionButton("预览网络摘要").Key("report-network").OnClick(func() {
+						_, stats := evidence.Traffic.Summary(p.reportLimit(), false)
+						p.selected = d.Snapshot{Release: currentToolboxVersion(), Network: stats, Event: d.Event{Kind: d.Traffic, Op: "network", Elapsed: d.Unknown}}
+						p.prompt = "export"
+						p.reportChange()
+					})
+				})
 				settingLine("保留 7 天，最多 80 条", "只导出所选故障，不打包历史文件。", func() {
 					actionButton("显示问题").OnClick(func() {
 						p.selected = p.beginReport("").snap
@@ -507,7 +572,7 @@ func (p *panel) diagnosticsView() {
 							continue
 						}
 						shown++
-						settingLine(e.Kind.Rule().Stage+" / "+e.Kind.Rule().Code, time.Unix(e.At, 0).Format("01-02 15:04")+" · "+e.Region, func() {
+						settingLine(historyCaption(e), time.Unix(e.At, 0).Format("01-02 15:04")+" · "+e.Region, func() {
 							actionButton("预览").Key(fmt.Sprintf("history-%d", i)).OnClick(func() {
 								p.selected = d.Snapshot{Event: e, Release: currentToolboxVersion()}
 								p.prompt = "export"

@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"io"
 	"net/url"
 	"os"
@@ -151,9 +152,10 @@ func Open(ctx context.Context, dir, release string, enabledBuild bool, notify fu
 	go m.loop()
 	return m
 }
-func (m *Manager) scope() string {
+func (m *Manager) scope() string { return m.policyScope() + "/" + m.release }
+func (m *Manager) policyScope() string {
 	digest := sha256.Sum256([]byte(m.base + "\n" + Disclosure))
-	return Policy + "/" + m.release + "/" + hex.EncodeToString(digest[:])
+	return Policy + "/" + hex.EncodeToString(digest[:])
 }
 func (m *Manager) Status() (bool, bool, uint64, []Item) {
 	if m == nil {
@@ -227,6 +229,7 @@ func (m *Manager) Set(on bool) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.generation++
+	evidence.Traffic.Reset()
 	m.on = false
 	if m.cancel != nil {
 		m.cancel()
@@ -236,6 +239,9 @@ func (m *Manager) Set(on bool) error {
 	if on {
 		if m.base == "" {
 			return ErrInvalid
+		}
+		if err := m.remember("enabled"); err != nil {
+			return err
 		}
 		m.state.Policy = m.scope()
 		if m.persist() != nil {
@@ -263,6 +269,11 @@ func (m *Manager) Set(on bool) error {
 	// prevented marker removal. Never carry approval through a downgrade.
 	if wasEnabled || len(m.state.Items) != 0 {
 		if e := m.persist(); e != nil {
+			return e
+		}
+	}
+	if wasEnabled {
+		if e := m.remember("off"); e != nil {
 			return e
 		}
 	}
@@ -336,14 +347,30 @@ func (m *Manager) process(j job, now int64) {
 	}
 	m.dirty = true
 	m.trim(now)
+	if e.Kind == PatchRecovered {
+		prefix := Number(int(PatchBlocked)) + "/" + e.Region + "/"
+		m.state.Recent = slices.DeleteFunc(m.state.Recent, func(h hit) bool { return strings.HasPrefix(h.Key, prefix) })
+	}
 	p := &m.state
 	if !m.on || !e.Kind.Remote() || j.Epoch != m.generation || m.ctx.Err() != nil {
 		return
 	}
 	key := Number(int(e.Kind)) + "/" + e.Region + "/" + e.Op
+	if e.Patch != nil {
+		key += "/" + e.Patch.Stage + "/" + e.Patch.Reason + "/" + e.Patch.Local.Game + "/" + Number(e.Patch.Revision)
+	}
+	if e.Kind == Pressure {
+		if len(j.Snap.Network) != 1 {
+			return
+		}
+		key += "/" + j.Snap.Network[0].Category
+	}
 	count := 1
 	for _, h := range p.Recent {
 		if h.Key == key {
+			if e.Kind == PatchBlocked && now-h.At < 60 {
+				return
+			}
 			count++
 		}
 	}
@@ -399,6 +426,10 @@ func (m *Manager) flush(now int64, force bool) {
 	}
 	m.trim(now)
 	b, _ := json.Marshal(m.logs)
+	for len(b) > 64<<10 && len(m.logs) > 0 {
+		m.logs = m.logs[1:]
+		b, _ = json.Marshal(m.logs)
+	}
 	if len(b) <= 64<<10 {
 		if !m.prefs.NoLog {
 			_ = save(m.dir, historyFile, b)

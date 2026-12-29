@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"os"
 	"path/filepath"
 	"sort"
@@ -321,10 +322,18 @@ func (m *Manager) apply(ctx context.Context, req ApplyRequest, fresh bool) (*App
 		}
 		req.Source = source.withProfile(m.effectiveProfile())
 	}
+	evidence.Mark(ctx, "manifest", "lookup")
 	rel, e := req.Source.Load(ctx)
 	if e != nil {
 		return nil, e
 	}
+	evidence.Change(ctx, func(p *evidence.Patch) {
+		p.Stage = "version"
+		p.Reason = "mismatch"
+		if p.Package.Game == "unknown" {
+			p.Package = evidence.Public(rel.Manifest.GameVersion, "", rel.Manifest.ResVer)
+		}
+	})
 	if e = rel.Manifest.validateFor(m.effectiveProfile()); e != nil {
 		return nil, e
 	}
@@ -335,6 +344,7 @@ func (m *Manager) apply(ctx context.Context, req ApplyRequest, fresh bool) (*App
 	if e != nil {
 		return nil, e
 	}
+	evidence.Change(ctx, func(p *evidence.Patch) { p.Local = evidence.Public(l.GameVersion, l.ClientVersion, l.ResVer) })
 	if l.Tag != m.effectiveProfile().GameTag {
 		return nil, fmt.Errorf("请选择%s游戏目录", regionName(m.effectiveProfile().GameTag))
 	}
@@ -349,6 +359,7 @@ func (m *Manager) apply(ctx context.Context, req ApplyRequest, fresh bool) (*App
 	} else if l.ResVer != rel.Manifest.ResVer {
 		return nil, errors.New("本地资源版本与补丁不符")
 	}
+	evidence.Mark(ctx, "residual", "stale_patch")
 	old, e := m.state()
 	if e != nil {
 		return nil, e
@@ -393,6 +404,18 @@ func (m *Manager) apply(ctx context.Context, req ApplyRequest, fresh bool) (*App
 	sort.Strings(paths)
 	var changes []change
 	var downloads []File
+	slot := func(layer string) int {
+		name := m.effectiveProfile().ModuleFor(layer)
+		for i, v := range m.Modules() {
+			if v.ID == name {
+				return i
+			}
+		}
+		return -1
+	}
+	var observed evidence.Patch
+	var committed [6][2]int
+	reason := "changed_original"
 	var issues []string
 	missingExternal := 0
 	backup := backupManifest{GameDir: dir, GameTag: m.effectiveProfile().channelTag(), Files: map[string]string{}}
@@ -402,6 +425,10 @@ func (m *Manager) apply(ctx context.Context, req ApplyRequest, fresh bool) (*App
 		}
 		f := all[p]
 		prev, tracked := old.Files[p]
+		idx := slot(f.Layer)
+		if wanted[p] {
+			observed.Count(idx, 0, 1)
+		}
 		dest, err := m.effectiveProfile().target(dir, p)
 		var h string
 		if err == nil {
@@ -410,11 +437,15 @@ func (m *Manager) apply(ctx context.Context, req ApplyRequest, fresh bool) (*App
 		if !wanted[p] && !tracked {
 			if h == f.PatchedSHA256 {
 				missingExternal++
+				reason = "no_backup"
+				observed.Count(idx, 1, 1)
 				issues = append(issues, p+" 缺少原文件备份")
 			}
 			continue
 		}
 		if err != nil {
+			observed.Count(idx, 1, 1)
+			reason = "missing_original"
 			issues = append(issues, p+" "+err.Error())
 			continue
 		}
@@ -428,8 +459,13 @@ func (m *Manager) apply(ctx context.Context, req ApplyRequest, fresh bool) (*App
 			}
 			b, err := m.verifiedBackup(dir, prev)
 			if err != nil {
+				reason = "no_backup"
+				observed.Count(idx, 1, 1)
 				issues = append(issues, p+" "+err.Error())
 				continue
+			}
+			if idx >= 0 && idx < 6 {
+				committed[idx][1]++
 			}
 			changes = append(changes, change{path: dest, source: b, before: h, after: prev.OriginalSHA256})
 			continue
@@ -440,30 +476,56 @@ func (m *Manager) apply(ctx context.Context, req ApplyRequest, fresh bool) (*App
 			backup.Files[p] = h
 		case !fresh && tracked && prev.OriginalSHA256 == f.OriginalSHA256 && (h == prev.PatchedSHA256 || h == f.PatchedSHA256):
 			if _, err = m.verifiedBackup(dir, prev); err != nil {
+				reason = "no_backup"
+				observed.Count(idx, 1, 1)
 				issues = append(issues, p+" "+err.Error())
 				continue
 			}
 			row.BackupTxID = prev.BackupTxID
 			row.BackupResVer = prev.BackupResVer
 		default:
+			if h == f.PatchedSHA256 && !tracked {
+				reason = "no_backup"
+				observed.Count(idx, 1, 1)
+			}
 			issues = append(issues, p+" 原文件哈希不符或缺少可验证的备份")
 			continue
 		}
 		next.Files[p] = row
+		if h == f.PatchedSHA256 {
+			observed.Count(idx, 2, 1)
+		}
 		if h != f.PatchedSHA256 {
+			if idx >= 0 && idx < 6 {
+				committed[idx][0]++
+			}
 			downloads = append(downloads, f)
 			changes = append(changes, change{path: dest, source: blobPathFor(m.DataDir, m.effectiveProfile().Namespace, f.PatchedSHA256), before: h, after: f.PatchedSHA256})
 		}
 	}
+	evidence.Change(ctx, func(p *evidence.Patch) {
+		p.Counts = observed.Counts
+		p.Modules = observed.Modules
+		p.Targets = observed.Targets
+		p.Before = "pass"
+		p.Stage = "original"
+		p.Reason = "none"
+		if len(issues) > 0 {
+			p.Before = "fail"
+			p.Reason = reason
+		}
+	})
 	if len(issues) > 0 {
 		return nil, m.localizationFileError(issues, missingExternal)
 	}
 	if !digits.MatchString(l.ResVer) {
 		return nil, errors.New("invalid local resource version")
 	}
+	evidence.Mark(ctx, "download", "unavailable")
 	if e = req.Source.Cache(ctx, m.DataDir, rel, downloads); e != nil {
 		return nil, e
 	}
+	evidence.Mark(ctx, "backup", "write_failed")
 	backupDir := filepath.Join(m.BackupRoot(), l.ResVer, tx)
 	if len(backup.Files) > 0 {
 		if e = os.MkdirAll(filepath.Dir(backupDir), 0755); e != nil {
@@ -505,6 +567,7 @@ func (m *Manager) apply(ctx context.Context, req ApplyRequest, fresh bool) (*App
 			return nil, errors.New("安装期间 B 服客户端或资源版本发生变化，请完成游戏更新后重试")
 		}
 	}
+	evidence.Mark(ctx, "write", "write_failed")
 	e = m.transaction(ctx, dir, changes, next, len(next.Files) == 0, func() error {
 		if len(next.Files) == 0 {
 			return m.clear()
@@ -514,6 +577,22 @@ func (m *Manager) apply(ctx context.Context, req ApplyRequest, fresh bool) (*App
 	if e != nil {
 		return nil, e
 	}
+	evidence.Change(ctx, func(p *evidence.Patch) {
+		for i, pair := range committed {
+			if pair[0] > 0 {
+				p.Count(i, 3, pair[0])
+			}
+			if pair[1] > 0 {
+				p.Count(i, 4, pair[1])
+			}
+		}
+		p.Reason = "none"
+		if p.Counts.Candidates == 0 {
+			p.Reason = "no_candidates"
+		} else if len(changes) == 0 {
+			p.Reason = "unchanged"
+		}
+	})
 	return &ApplyResult{next, len(changes)}, nil
 }
 func (m *Manager) clear() error {

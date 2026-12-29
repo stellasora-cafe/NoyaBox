@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"hash/crc32"
 	"regexp"
 	"slices"
@@ -16,7 +17,7 @@ import (
 	"time"
 )
 
-const Policy = "1.1/diagnostics-2"
+const Policy = "1.2/diagnostics-3"
 const Unknown = "unknown"
 
 var releaseRE = regexp.MustCompile(`^v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$`)
@@ -47,6 +48,14 @@ const (
 	Finish
 	PartialRepair
 	Stall
+	PatchBlocked
+	PatchFailure
+	PatchSummary
+	PatchRecovered
+	PatchSuccess
+	PatchWaiting
+	Pressure
+	Traffic
 )
 
 type rule struct {
@@ -76,6 +85,14 @@ var rules = []rule{
 	{"local", "complete", "ok", 0, "操作已完成。"},
 	{"game.transfer", "persistent", "partial_repair", 0, "基础包已完成，热更资源修复未完成。请保留已有文件，再检查网络和游戏版本。"},
 	{"local", "post_wait", "recovered", 0, "窗口出现过长时间未响应。请检查显卡驱动和显示缩放。"},
+	{"patch.blocked", "availability", "install_disabled", 0, "基础包校验或分片检查阻止了安装。可刷新状态，避免反复修复游戏。"},
+	{"patch.failure", "patch", "patch_blocked", 0, "补丁处理受阻，请核对版本、原件与备份。"},
+	{"local", "patch", "patch_state", 0, "补丁状态摘要，请核对版本和所需模块。"},
+	{"local", "availability", "available_again", 0, "此前不可用的基础包现已可用。"},
+	{"local", "patch", "file_result", 0, "仅验证文件和所选模块，无法确认游戏内画面效果。"},
+	{"local", "availability", "waiting", 0, "暂时不能安装，请先完成游戏更新或等待适配。"},
+	{"network.pressure", "background", "repeated_pressure", 0, "后台请求出现流量或请求量异常并伴随失败，不能据此认定其他应用受影响。"},
+	{"local", "network", "network_summary", 0, "仅统计本工具箱近五分钟的业务请求，不读取其他应用流量。"},
 }
 
 func (k Kind) Rule() rule {
@@ -84,7 +101,9 @@ func (k Kind) Rule() rule {
 	}
 	return rules[k]
 }
-func (k Kind) Remote() bool { return k >= Signature && k <= ReplaceDenied || k == PartialRepair }
+func (k Kind) Remote() bool {
+	return k >= Signature && k <= ReplaceDenied || k == PartialRepair || k == PatchBlocked || k == PatchFailure || k == Pressure
+}
 func (k Kind) volume() string {
 	switch k {
 	case SwapDenied, SwapBusy, Restore:
@@ -96,6 +115,7 @@ func (k Kind) volume() string {
 }
 
 type Event struct {
+	Patch                                               *evidence.Patch `json:"patch,omitempty"`
 	At                                                  int64
 	Kind                                                Kind
 	Region, Op, Limit, Resume, Source, Retries, Elapsed string
@@ -105,6 +125,25 @@ func one(v, allowed string) bool { return slices.Contains(strings.Fields(allowed
 func (e Event) Valid() bool {
 	if int(e.Kind) >= len(rules) || !one(e.Elapsed, "lt250ms b250ms_1s b1_5s b5_15s b15_60s ge60s unknown") {
 		return false
+	}
+	if e.Kind >= PatchBlocked && e.Kind <= PatchWaiting {
+		p := e.Patch
+		if p == nil || !p.Valid(e.Region) || e.Limit+e.Resume+e.Source+e.Retries != "" {
+			return false
+		}
+		if e.Kind == PatchBlocked {
+			return e.Op == "status" && p.Stage == "availability" && p.Blocked()
+		}
+		if e.Kind == PatchFailure {
+			return one(e.Op, "patch repair") && (e.Op == "repair") == strings.HasPrefix(p.Stage, "repair_") && p.Failed()
+		}
+		return one(e.Op, "patch repair status")
+	}
+	if e.Patch != nil {
+		return false
+	}
+	if e.Kind == Pressure || e.Kind == Traffic {
+		return e.Op == "network" && e.Region+e.Limit+e.Resume+e.Source+e.Retries == ""
 	}
 	if e.Kind.Rule().Family == "app.update" {
 		if e.Region+e.Limit+e.Resume+e.Source+e.Retries != "" {
@@ -184,6 +223,20 @@ func (b *Bundle) add(name string, x any) error {
 		return err
 	}
 	n := 1024
+	if name == "fault.json" {
+		// Sort nested struct keys too. The receiver compares canonical ZIP bytes.
+		var sorted object
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.UseNumber()
+		if dec.Decode(&sorted) != nil {
+			return ErrInvalid
+		}
+		raw, err = json.Marshal(sorted)
+		if err != nil {
+			return err
+		}
+		n = 4096
+	}
 	if name == "system.json" {
 		n = 4096
 	}
@@ -198,6 +251,7 @@ func (b *Bundle) add(name string, x any) error {
 }
 
 type Snapshot struct {
+	Network   []evidence.Stats
 	Event     Event
 	Release   string
 	Installed bool
@@ -228,7 +282,7 @@ func (s Snapshot) make(auto bool, uid string, hardware bool, count int) (Bundle,
 		}
 		names = append(names, "identity.json")
 	}
-	m := object{"schema": 2, "policy": 2, "kind": kind, "release": s.Release, "family": r.Family, "entries": names}
+	m := object{"schema": 3, "policy": 3, "kind": kind, "release": s.Release, "family": r.Family, "entries": names}
 	occ := "once"
 	if count >= 4 {
 		occ = "four_plus"
@@ -236,6 +290,20 @@ func (s Snapshot) make(auto bool, uid string, hardware bool, count int) (Bundle,
 		occ = "two_three"
 	}
 	fault := object{"stage": r.Stage, "code": r.Code, "occurrences": occ}
+	if e.Patch != nil {
+		fault["patch"] = *e.Patch
+	}
+	if e.Kind == Pressure || e.Kind == Traffic {
+		if len(s.Network) > 6 || auto && (len(s.Network) != 1 || !s.Network[0].Abnormal()) {
+			return nil, ErrInvalid
+		}
+		for _, a := range s.Network {
+			if !a.Valid() {
+				return nil, ErrInvalid
+			}
+		}
+		fault["network"] = append([]evidence.Stats{}, s.Network...)
+	}
 	if r.Win32 != 0 {
 		fault["win32"] = r.Win32
 	}
@@ -258,11 +326,13 @@ func (s Snapshot) make(auto bool, uid string, hardware bool, count int) (Bundle,
 		timeline = append(timeline, object{"phase": "readback", "state": "ok", "elapsed": Unknown})
 	}
 	state := "failed"
-	if e.Kind == PartialRepair {
+	if e.Kind == PatchWaiting {
+		state = "skipped"
+	} else if e.Kind == PartialRepair {
 		state = "partial"
 	} else if e.Kind == Stall {
 		state = "recovered"
-	} else if e.Kind == Finish {
+	} else if e.Kind == Finish || e.Kind == PatchSuccess || e.Kind == PatchRecovered || e.Kind == Traffic {
 		state = "ok"
 	}
 	timeline = append(timeline, object{"phase": r.Stage, "state": state, "elapsed": e.Elapsed})

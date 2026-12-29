@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"io"
 	"io/fs"
 	"net/http"
@@ -89,7 +90,7 @@ func getFrom(ctx context.Context, raw, auth string, offset int64) (*http.Respons
 		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", offset))
 		req.Header.Set("Accept-Encoding", "identity")
 	}
-	response, err := httpClient.Do(req)
+	response, err := evidence.Do(httpClient, req, evidence.Startup)
 	if err != nil {
 		return nil, err
 	}
@@ -331,7 +332,7 @@ func extendDownload(ctx context.Context, file *os.File, raw string, size, offset
 	if offset > size {
 		offset = 0
 	}
-	response, err := getFrom(ctx, raw, "", offset)
+	response, err := getFrom(evidence.WithClass(ctx, evidence.Download), raw, "", offset)
 	if err != nil {
 		return 0, err
 	}

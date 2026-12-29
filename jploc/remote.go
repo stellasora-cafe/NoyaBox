@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"io"
 	"net/http"
 	"net/url"
@@ -179,7 +180,7 @@ func (c RemoteClient) download(ctx context.Context, data, base string, f File) e
 				req.Header.Set("If-Range", string(t))
 			}
 		}
-		resp, e := client.Do(req)
+		resp, e := evidence.Do(client, req, evidence.Patches)
 		if e != nil {
 			return e
 		}

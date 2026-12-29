@@ -23,11 +23,17 @@ async function issue(req, e) {
   const input = await fields(req, "family,policy,release,schema,sha256,size");
   const { family, policy, release, schema, sha256, size } = input;
   if (
-    policy !== 2 ||
-    schema !== 2 ||
+    policy !== 3 ||
+    schema !== 3 ||
     release !== e.RELEASE ||
     !/^v\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(release) ||
-    !["app.update", "game.transfer"].includes(family) ||
+    ![
+      "app.update",
+      "game.transfer",
+      "patch.blocked",
+      "patch.failure",
+      "network.pressure",
+    ].includes(family) ||
     typeof sha256 !== "string" ||
     !/^[0-9a-f]{64}$/.test(sha256) ||
     !Number.isInteger(size) ||
@@ -193,7 +199,8 @@ export default {
     try {
       const url = new URL(req.url);
       if (
-        req.method !== "POST" ||
+        (req.method !== "POST" &&
+          !(req.method === "HEAD" && url.pathname === "/v2/availability")) ||
         url.protocol !== "https:" ||
         url.host !== e.INGRESS ||
         url.search ||
@@ -203,6 +210,29 @@ export default {
       )
         return response(403);
       const route = url.pathname;
+      if (route === "/v2/availability") {
+        if (
+          req.method !== "HEAD" ||
+          req.headers.has("Authorization") ||
+          req.body ||
+          e.ENABLED !== "yes" ||
+          !e.RELEASE ||
+          !e.OWNER_SPKI ||
+          !e.KID ||
+          !e.REPORTS ||
+          !e.DB ||
+          !(await e.LIMIT.limit({ key: "availability" })).success
+        )
+          return new Response(null, { status: 503 });
+        return new Response(null, {
+          status: 204,
+          headers: {
+            "Cache-Control": "no-store",
+            "Noyabox-Policy": "3",
+            "Noyabox-Release": e.RELEASE,
+          },
+        });
+      }
       const body = route === "/v2/reports";
       if (
         req.headers.get("Content-Type") !==

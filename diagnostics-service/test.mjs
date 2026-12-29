@@ -24,7 +24,7 @@ execFileSync(
     "test",
     "-count=1",
     "-run",
-    "^TestSynthetic(ZIP|Contract)$",
+    "^TestSynthetic(ZIP|Contract|Extended)$",
     "./internal/diagnostics",
   ],
   {
@@ -43,16 +43,17 @@ const cases = readdirSync(temp)
 rmSync(temp, { recursive: true });
 const release = "v0.0.2",
   family = "game.transfer";
-function unpack() {
+function unpack(rawData = raw) {
+  const data = rawData;
   let p = 0;
   const docs = {};
   for (let i = 0; i < 5; i++) {
-    const size = raw.readUInt32LE(p + 18),
-      len = raw.readUInt16LE(p + 26);
+    const size = data.readUInt32LE(p + 18),
+      len = data.readUInt16LE(p + 26);
     p += 30;
-    const name = raw.toString("ascii", p, p + len);
+    const name = data.toString("ascii", p, p + len);
     p += len;
-    docs[name] = JSON.parse(raw.toString("ascii", p, p + size));
+    docs[name] = JSON.parse(data.toString("ascii", p, p + size));
     p += size;
   }
   return docs;
@@ -171,9 +172,9 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
   const issue = async (b) =>
     post("grants", {
       family,
-      policy: 2,
+      policy: 3,
       release,
-      schema: 2,
+      schema: 3,
       sha256: await hash(b),
       size: b.length,
     });
@@ -190,6 +191,12 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
     });
     assert.equal(res.status, 403);
   }
+  const ready = await ingress.fetch("https://input.invalid/v2/availability", {
+    method: "HEAD",
+  });
+  assert.equal(ready.status, 204);
+  assert.equal(ready.headers.get("Noyabox-Policy"), "3");
+  assert.equal(ready.headers.get("Noyabox-Release"), release);
   const grant = await issue(raw);
   assert.equal(grant.status, 201);
   const { id, upload, receipt } = await grant.json();
@@ -276,11 +283,34 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
   assert.equal((await issue(raw)).status, 429);
 });
 test("every enabled Go operation, with and without hardware", () => {
-  assert.equal(cases.length, 38);
+  assert.equal(cases.length, 41);
   for (const [name, bytes] of cases) {
     const family = JSON.parse(
       bytes.toString("ascii", 43, 43 + bytes.readUInt32LE(18)),
     ).family;
     assert.doesNotThrow(() => verify(bytes, release, family), name);
+  }
+});
+test("Reject identity, arbitrary data and non-actionable v3 reports", () => {
+  for (const [name, modify] of [
+    ["patch.blocked", (p) => (p.lookup = "next_missing_canary")],
+    ["patch.blocked", (p) => (p.parts_http = "2xx")],
+    ["patch.blocked", (p) => (p.local.game = "C:\\Users\\FAKE")],
+    ["patch.blocked", (p) => (p.local.resource = "100001")],
+    ["patch.blocked", (p) => (p.source = "cache")],
+    ["patch.blocked", (p) => (p.probe = "maintenance")],
+    ["patch.blocked", (p) => (p.selected = 16)],
+    ["patch.failure", (p) => (p.uid = "100001")],
+    ["patch.failure", (p) => (p.modules[0][1] = -1)],
+    ["patch.failure", (p) => (p.reason = "unchanged")],
+    ["network.pressure", (p) => (p.bytes = 1)],
+    ["network.pressure", (p) => (p.category = "download")],
+    ["network.pressure", (p) => (p.url = "CANARY")],
+    ["network.pressure", (p) => p.failures.push(1)],
+  ]) {
+    const docs = unpack(cases.find((c) => c[0] === name + ".zip")[1]);
+    const f = docs["fault.json"];
+    modify(f.patch ?? f.network[0]);
+    assert.throws(() => verify(build(docs), release, name));
   }
 });

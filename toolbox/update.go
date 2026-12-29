@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"io"
 	"net/http"
 	"net/url"
@@ -165,7 +166,7 @@ func fetchToolboxRelease(ctx context.Context, client *http.Client, address strin
 	if err != nil {
 		return release, false
 	}
-	res, err := toolboxUpdateHTTPClient(client).Do(req)
+	res, err := evidence.Do(toolboxUpdateHTTPClient(client), req, evidence.Update)
 	if err != nil {
 		return release, false
 	}

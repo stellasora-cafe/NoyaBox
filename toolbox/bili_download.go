@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"io"
 	"net/http"
 	"net/url"
@@ -31,7 +32,7 @@ func (profile regionProfile) biliGame(ctx context.Context) (gameVersion, error) 
 		return gameVersion{}, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	res, err := httpClient.Do(req)
+	res, err := evidence.Do(httpClient, req, evidence.Startup)
 	if err != nil {
 		return gameVersion{}, err
 	}

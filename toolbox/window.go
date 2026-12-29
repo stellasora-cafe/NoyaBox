@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"io"
 	"io/fs"
 	"os"
@@ -806,6 +807,13 @@ func (p *panel) runWithSource(action, source string) {
 	}
 	settings := p.patchSettingsFor(p.region)
 	report := p.beginReport(action)
+	if p.region.supportsPatch() && (isLocAction(action) || action == repairGame) {
+		patch := evidence.NewPatch(string(p.region), settings.JPLocEnabledModules)
+		if isLocAction(action) && p.lastRepair.region == p.region && p.lastRepair.dir == directory && time.Since(p.lastRepair.at) < 30*time.Minute {
+			patch.Repair = p.lastRepair.result
+		}
+		ctx, report.trace = evidence.Track(ctx, patch)
+	}
 	checkMode := p.launchCheck
 	rate := &downloadRate{limiter: &p.limiter}
 	if transfer != nil {
@@ -981,7 +989,24 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 	var repairPrep *jploc.RepairPrepResult
 	prepareMaintenance := func() error {
 		var err error
+		evidence.Mark(ctx, "repair_pre", "repair_failed")
 		repairPrep, err = preparePatchRepair(ctx, manager, profile.id, directory, progress)
+		evidence.Change(ctx, func(p *evidence.Patch) {
+			if err != nil {
+				p.Before = "fail"
+				p.Repair = "fail"
+				return
+			}
+			p.Before = "pass"
+			p.Stage = "repair_base"
+			p.Reason = "repair_failed"
+			if repairPrep != nil {
+				p.Count(-1, 1, repairPrep.PendingOfficialRepair)
+				if repairPrep.PendingOfficialRepair > 0 || repairPrep.CatalogUnavailable {
+					p.Before = "partial"
+				}
+			}
+		})
 		return err
 	}
 	defer func() {
@@ -1070,6 +1095,14 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 			return "", err
 		}
 		if manager != nil && (action == repairGame || action == updateGame) {
+			evidence.Change(ctx, func(p *evidence.Patch) {
+				p.Stage = "repair_post"
+				p.Reason = "repair_failed"
+				p.Repair = "fail"
+				p.After = "fail"
+				p.Count(-1, 0, stats.CheckedFiles)
+				p.Count(-1, 3, stats.DownloadedFiles)
+			})
 			if err := manager.FinishRepair(directory); err != nil {
 				return "", err
 			}
@@ -1082,6 +1115,12 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 		}
 		summary := fmt.Sprintf("%s完成：基础包共校验 %d 个文件，下载修复 %d 个（%s）。", action, stats.CheckedFiles, stats.DownloadedFiles, formatBytes(stats.DownloadedBytes))
 		if action == repairGame && manager != nil {
+			evidence.Change(ctx, func(p *evidence.Patch) {
+				p.Stage = "hotfix"
+				p.Reason = "hotfix_failed"
+				p.Repair = "partial"
+				p.After = "partial"
+			})
 			r, e := manager.RepairPersistentFromOfficialCDN(ctx, directory, jploc.RepairPersistentOptions{Progress: progress, RateLimit: func(ctx context.Context, n int) error { rate.bytes.Add(int64(n)); return rate.wait(ctx, n) }})
 			if r != nil && (len(r.RepairedFiles) > 0 || len(r.DiffOnlyRemaining) > 0 || len(r.UnindexedRemaining) > 0) {
 				summary += fmt.Sprintf("\n热更层直接修复 %d 个文件（%s）。", len(r.RepairedFiles), formatBytes(r.BytesDownloaded))
@@ -1089,6 +1128,20 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 			if e != nil {
 				return "", partialRepair(summary, e)
 			}
+			evidence.Change(ctx, func(p *evidence.Patch) {
+				p.Stage = "repair_post"
+				p.Reason = "none"
+				p.Repair = "pass"
+				p.After = "pass"
+				remaining := len(r.DiffOnlyRemaining) + len(r.UnindexedRemaining)
+				p.Count(-1, 1, remaining)
+				p.Count(-1, 3, len(r.RepairedFiles))
+				if remaining > 0 || repairPrep != nil && repairPrep.CatalogUnavailable {
+					p.After = "partial"
+					p.Repair = "partial"
+					p.Reason = "no_backup"
+				}
+			})
 			if repairPrep != nil && repairPrep.CatalogUnavailable {
 				summary += fmt.Sprintf("\n暂未拉取到云端%s清单，热更校验仅覆盖已登记文件。", meta.noun)
 			}
