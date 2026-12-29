@@ -27,9 +27,15 @@ var (
 func (a agreement) link(document string) string {
 	return "https://www.stellasora.cafe/" + a.product + "/" + document + "/"
 }
-func (a agreement) accepted(dir string) bool {
+func (a agreement) savedVersion(dir string) string {
 	data, err := os.ReadFile(filepath.Join(dir, a.filename))
-	return err == nil && string(data) == a.version
+	if err != nil {
+		return ""
+	}
+	return string(data)
+}
+func (a agreement) accepted(dir string) bool {
+	return a.savedVersion(dir) == a.version
 }
 func (a agreement) accept(dir string) error {
 	return os.WriteFile(filepath.Join(dir, a.filename), []byte(a.version), 0600)
@@ -71,11 +77,13 @@ func (p *panel) launcherConsent(accepted bool, start, quit, launcher func()) {
 
 func (p *panel) agreementDialog(a agreement, proceed, decline func()) {
 	t, ctx := p.skin(), ui.Current()
+	const localDiagnostics = "新版在本机保留最多 7 天的故障摘要。诊断 ZIP 含硬件与显卡驱动，可预览后另存。仅配置服务的版本会匿名检查服务可用性，连接会暴露来源 IP。"
+	const optionalReports = "诊断遥测默认关闭，需另行同意。开启后，报告最多可读 30 天，匿名硬件统计永久保留。"
 	title, yes, no := "欢迎使用尘沙工具箱", "同意并继续", "不同意并退出"
 	lines := []string{
 		"打开后，工具箱会查找电脑上的《星塔旅人》，联网更新游戏资讯。工具箱新版会在后台下载并校验，等你点击「重启更新」后安装。",
 		"抓取记录时，工具箱会从游戏进程读取 UID、招募记录和好感度，保存在这台电脑上。你可以稍后再连接旅人营地。",
-		"新版在本机保留最多 7 天的故障摘要。诊断 ZIP 含硬件与显卡驱动，可预览后另存。仅配置服务的版本会匿名检查服务可用性，连接会暴露来源 IP。诊断遥测默认关闭，需另行同意。开启后，报告最多可读 30 天，匿名硬件统计永久保留。",
+		localDiagnostics + optionalReports,
 		"关闭窗口会收起到托盘，右键托盘图标即可退出。",
 	}
 	var dismiss func()
@@ -87,6 +95,14 @@ func (p *panel) agreementDialog(a agreement, proceed, decline func()) {
 			"新资料只有你能看到。解绑后历史仍会保留，随时可以在营地删除。",
 		}
 		dismiss = decline
+	} else if a == toolboxAgreement {
+		// A previous agreement establishes prior use, never consent to the
+		// updated terms or the separate diagnostic offer.
+		switch a.savedVersion(p.dataDirectory) {
+		case "1.0", "1.1", "1.2", "1.3", "1.4":
+			title = "工具箱协议更新"
+			lines = []string{localDiagnostics, optionalReports}
+		}
 	}
 	problem := ui.NewSignal("")
 	p.animatedModal(dismiss, t, func() {
