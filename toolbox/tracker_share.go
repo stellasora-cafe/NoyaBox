@@ -320,7 +320,15 @@ func renderDrawCard(ctx context.Context, d *tracker.DrawReport, opts cardOptions
 				}
 			}
 		}
-		label("旅人营地 × NoyaBox", 26, b.H-29, 460, 12, 550, sub)
+		footer := style.Of(style.FontSize(12), style.FontWeight(550), style.SingleLine(true), style.FontFeatures("tnum"))
+		left := p.ShapeText("旅人营地 × NoyaBox", footer, 0)
+		right := p.ShapeText("StellaSora Cafe", footer, 0)
+		y = b.H - 29
+		p.Text(left, 26, y, sub)
+		if len(left.Lines) > 0 && len(right.Lines) > 0 {
+			y += left.Lines[0].Baseline - right.Lines[0].Baseline
+		}
+		p.Text(right, b.W-26-right.Width, y, sub)
 	})
 	if err := ctx.Err(); err != nil {
 		return nil, err
