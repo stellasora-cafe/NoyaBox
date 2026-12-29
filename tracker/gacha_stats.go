@@ -80,33 +80,14 @@ func displayCategory(group historyGroup) string {
 	case group.Gid == 1001:
 		return categoryAnniversary
 	}
-	var travelers, discs int
-	for _, id := range group.Ids {
-		switch {
-		case id <= 0 || id == 997 || id == 998 || id == 999:
-			continue
-		case id >= 200000:
-			discs++
-		default:
-			travelers++
-		}
-	}
-	if discs > travelers {
-		return categoryDiscLimited
-	}
-	if travelers > 0 {
-		return categoryTravelerLimited
-	}
-	return ""
+	// An unknown pool must never advance a known limited guarantee.
+	return categoryOther
 }
 
 func groupGachaByDisplayCategory(groups []historyGroup) map[string][]historyGroup {
 	grouped := make(map[string][]historyGroup)
 	for _, g := range groups {
 		key := displayCategory(g)
-		if g.Gid != 1 && g.Gid != 2 && g.Gid != 1001 && (g.Gid < 10000 || g.Gid >= 30000) {
-			key = categoryOther
-		}
 		grouped[key] = append(grouped[key], g)
 	}
 	for _, category := range grouped {

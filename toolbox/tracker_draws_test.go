@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 	"time"
 
@@ -80,6 +81,12 @@ func TestRecruitViews(t *testing.T) {
 		{"desktop", 1440, 1080, 1, false, false}, {"camp", 840, 940, 1, true, true}, {"narrow", 390, 1250, 2, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			check := func(err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
 			p := &panel{tools: true, theme: func(bool) *ui.Theme {
 				if tc.dark {
 					return ui.DarkTheme()
@@ -105,7 +112,7 @@ func TestRecruitViews(t *testing.T) {
 			if d == nil || d.Five != 9 || d.Four != 11 || d.Off != 3 || d.UP != 4 || d.Secondary != 2 || d.Scale != 34 {
 				t.Fatalf("incorrect summary: %+v", d)
 			}
-			for _, item := range d.Items {
+			for _, item := range append(slices.Clone(d.Items), tracker.DrawItem{ID: 103, Kind: "traveler"}) {
 				key, b, e := tracker.ReadPortrait(dir, item.Kind, item.ID)
 				check(e)
 				img, e := ui.DecodeImage(b)
@@ -142,6 +149,15 @@ func TestRecruitViews(t *testing.T) {
 				t.Fatal(v.Texts())
 			}
 			shot(tc.name)
+			if tc.name == "camp" {
+				v.Resize(launcherMinWidth, launcherMinHeight)
+				v.Advance(300 * time.Millisecond)
+				if _, ok := v.AccessNamed("分享卡"); !ok {
+					t.Fatal("missing share action at minimum size")
+				}
+				v.Resize(tc.w, tc.h)
+				v.Advance(300 * time.Millisecond)
+			}
 			check(v.Click("分享卡"))
 			v.Advance(300 * time.Millisecond)
 			if !v.HasText("分享卡预览") || v.Checked("最近五星和图鉴") {
@@ -175,6 +191,11 @@ func TestRecruitViews(t *testing.T) {
 			check(err)
 			p.publish()
 			v.Advance(300 * time.Millisecond)
+			for _, row := range s.records.Records {
+				if row.Five || (row.Kind != "disc" && row.Kind != "traveler") {
+					t.Fatalf("four-star portrait missing its catalog kind: %+v", row)
+				}
+			}
 			if !v.HasText("琥珀") || v.HasText("朝霭") || s.records.Total != 11 {
 				t.Fatal(v.Texts())
 			}
@@ -193,5 +214,41 @@ func TestRecruitViews(t *testing.T) {
 				save("share-"+tc.name, img.data)
 			}
 		})
+	}
+}
+
+func TestRecruitEmptyAndPrivateCard(t *testing.T) {
+	p := &panel{tools: true, theme: func(bool) *ui.Theme { return ui.DarkTheme() }}
+	s := newTracker(p, t.TempDir())
+	p.tracker = s
+	s.ready = true
+	s.tab = 1
+	s.campLabel = "模拟档案"
+	v := ui.NewTester(p.view, launcherMinWidth, launcherMinHeight)
+	defer v.Close()
+	if !v.HasText("暂无招募记录") || v.HasText("分享卡") {
+		t.Fatal(v.Texts())
+	}
+	checkBindings(t, v)
+	report := &tracker.DrawReport{Pulls: 99999, Five: 123, Four: 456, Scale: 100}
+	render := func(options cardOptions) *drawPreview {
+		img, err := renderDrawCard(t.Context(), report, options, s.output)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return img
+	}
+	private := render(cardOptions{}).data
+	for i := 0; i < 140; i++ {
+		report.Recent = append(report.Recent, tracker.Record{RecentFive: tracker.RecentFive{Name: "缺图测试·很长的旅人名字", PoolName: "很长的卡池标题", Time: 1999999999, ItemID: 9000 + i, Kind: "traveler"}, Interval: new(1 + i%100)})
+		report.Items = append(report.Items, tracker.DrawItem{Name: "缺图", Kind: "traveler", ID: 9000 + i, Count: 10})
+	}
+	if !bytes.Equal(private, render(cardOptions{}).data) {
+		t.Fatal("unchecked sections changed pixels")
+	}
+	long := render(cardOptions{gallery: true, details: true, dark: true})
+	cfg, err := png.DecodeConfig(bytes.NewReader(long.data))
+	if err != nil || cfg.Height < 4000 || cfg.Height > 5500 || cfg.Width != 1000 {
+		t.Fatal(cfg, err)
 	}
 }

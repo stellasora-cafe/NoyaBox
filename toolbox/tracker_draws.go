@@ -5,10 +5,11 @@ package toolbox
 
 import (
 	"fmt"
+	"strconv"
+
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/stellasora-cafe/noyabox/tracker"
-	"strconv"
 )
 
 var prism = ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
@@ -45,7 +46,15 @@ func drawBreakdown(d *tracker.DrawReport) string {
 func (s *trackerController) drawHeader(d *tracker.DrawReport, scope string, share bool) {
 	t := ui.Untrack(ui.Current().Theme)
 	ink, sub, from, to := drawColors(t.Dark)
-	ui.Column().Style(style.Width(style.Fill), style.Radius(cardRadius), style.Gap(12), style.Padding(15, 20), ui.GradientFill(ui.LinearGradient{Angle: 112, From: from, To: to})).Children(func() {
+	c := ui.Current()
+	compact := func() bool { return c.Size().Get().Height < 810 }
+	ui.Column().Style(style.Width(style.Fill), style.Radius(cardRadius), style.Gap(12), style.Padding(15, 20), style.When(compact, style.Gap(5), style.Padding(8, 16)), ui.GradientFill(ui.LinearGradient{Angle: 112, From: from, To: to})).Draw(func(p *ui.Painter, r ui.Rect) {
+		p.Clip(r, cardRadius, func() {
+			for _, diameter := range []float32{215, 251, 308} {
+				p.Border(ui.Rect{X: r.X + r.W - 100 - diameter/2, Y: r.Y + 89 - diameter/2, W: diameter, H: diameter}, ink.Alpha(.06), 1, diameter/2)
+			}
+		})
+	}).Children(func() {
 		trackerRow(func() {
 			ui.Text("✦  "+scope).Style(style.FontSize(17), style.FontWeight(700), style.TextColor(ink))
 			muted("UID  ••••••").Style(style.TextColor(sub))
@@ -88,8 +97,10 @@ func (s *trackerController) drawHeader(d *tracker.DrawReport, scope string, shar
 				muted(fmt.Sprintf("五星占比  %.2f%%", float64(d.Five)*100/float64(d.Pulls))).Style(style.TextColor(sub))
 			}
 			ui.Spacer()
-			ui.Box().Style(style.Width(17), style.Height(8), style.Radius(4), ui.GradientFill(blueDraw))
-			muted("三星仅计入抽数").Style(style.TextColor(sub))
+			ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
+				ui.Box().Style(style.Width(17), style.Height(8), style.Radius(4), ui.GradientFill(blueDraw))
+				muted("三星仅计入抽数").Style(style.TextColor(sub))
+			})
 		})
 	})
 }
@@ -103,7 +114,9 @@ func drawColors(dark bool) (ink, sub, from, to style.Color) {
 
 func (s *trackerController) collection(items []tracker.DrawItem) {
 	expanded := ui.NewSignal(false)
-	trackerCardBody(func() {
+	c := ui.Current()
+	compact := func() bool { return c.Size().Get().Height < 810 }
+	card().Style(style.Width(style.Fill), style.When(compact, style.Padding(8, 14), style.Gap(6))).Children(func() {
 		trackerRow(func() {
 			sectionTitle("五星图鉴")
 			muted(fmt.Sprintf("%d 种", len(items)))
@@ -125,7 +138,7 @@ func (s *trackerController) collection(items []tracker.DrawItem) {
 			}
 			trackerRow(func() {
 				for _, item := range items[:n] {
-					ui.Box().Tooltip(fmt.Sprintf("%s × %d", item.Name, item.Count)).Style(style.Width(58), style.Height(54)).Children(func() {
+					ui.Box().Role(ui.RoleImage).Label(fmt.Sprintf("%s × %d", item.Name, item.Count)).Tooltip(fmt.Sprintf("%s × %d", item.Name, item.Count)).Style(style.Width(58), style.Height(54)).Children(func() {
 						s.drawAvatar(item.Kind, item.ID, item.Name, 49, true)
 						ui.Textf("×%d", item.Count).Style(style.Position(style.Absolute), style.Right(0), style.Bottom(0), style.Padding(1, 5), style.Radius(7), style.FontSize(12), style.FontWeight(700), style.Background(style.Hex("#424972")), style.TextColor(style.Hex("#ffffff")))
 					})
@@ -138,13 +151,13 @@ func (s *trackerController) collection(items []tracker.DrawItem) {
 func (s *trackerController) progressLine(d *tracker.DrawReport) {
 	trackerRow(func() {
 		sectionTitle("五星间隔")
-		muted(fmt.Sprintf("同类池共用刻度  0 – %d 抽  ·  首段仅统计可见记录", max(1, d.Scale)))
-	})
-	trackerRow(func() {
-		for _, cat := range s.app.Summary.Categories {
-			if cat.Pulls == 0 || s.query.Category != "all" && s.query.Category != cat.Key {
-				continue
-			}
+		if d.Scale > 0 {
+			muted(fmt.Sprintf("0 – %d 抽  ·  首段仅计可见记录", d.Scale))
+		} else {
+			muted("暂无五星记录")
+		}
+		ui.Spacer()
+		for _, cat := range d.Progress {
 			value := "未知"
 			if cat.SinceFive != nil {
 				value = intervalText(cat.SinceFive)

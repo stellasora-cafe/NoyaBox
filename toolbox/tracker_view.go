@@ -103,19 +103,6 @@ func resultPill(result string) {
 	}
 }
 
-// pityColor shifts from cyan to amber near soft pity and to coral by the limit.
-func pityColor(ratio float64) style.Color {
-	c := ui.Current()
-	pal := paletteOf(ui.Untrack(c.Theme))
-	switch {
-	case ratio >= .85:
-		return pal.coral
-	case ratio >= .5:
-		return pal.amber
-	}
-	return pal.accent
-}
-
 // meter is a slim bar that fills smoothly to value.
 func (s *trackerController) meter(value float64, color style.Color, height float32) ui.Element {
 	c := ui.Current()

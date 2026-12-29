@@ -106,6 +106,9 @@ func (s *trackerController) pityTile(v tracker.Category) {
 	ui.Column().Key("pity-"+v.Key+v.Name).Style(style.MinWidth(0), style.Padding(12), style.Gap(7), style.Radius(cardRadius)).Material(smoothFill(pal.sunken)).Children(func() {
 		sectionTitle(v.Name)
 		text := "未知"
+		if v.Pulls == 0 {
+			text = "—"
+		}
 		if v.PityKnown {
 			text = strconv.Itoa(v.Pity)
 		}
@@ -191,6 +194,7 @@ func (s *trackerController) cacheCard(title string, cache tracker.CacheSummary, 
 }
 
 func (s *trackerController) recordsView() {
+	c := ui.Current()
 	q := &s.query
 	reset := func() {
 		q.Page = 1
@@ -255,7 +259,7 @@ func (s *trackerController) recordsView() {
 		r := s.records
 		pages := max(1, (r.Total+q.PageSize-1)/q.PageSize)
 
-		ui.Column().Key(s.mode).Style(style.Width(style.Fill), style.Gap(12)).Style(s.p.slideIn(pageMotion, 0, 8)).Children(func() {
+		ui.Column().Key(s.mode).Style(style.Width(style.Fill), style.Gap(12), style.When(func() bool { return c.Size().Get().Height < 810 }, style.Gap(8))).Style(s.p.slideIn(pageMotion, 0, 8)).Children(func() {
 			if s.mode == 1 {
 				filter := 0
 				if q.FiveOnly {
@@ -280,7 +284,6 @@ func (s *trackerController) recordsView() {
 					s.progressLine(d)
 				}
 				if len(r.Pools) > 0 {
-					c := ui.Current()
 					ui.Box().Style(style.Width(style.Fill), style.Columns(style.Repeat(1, style.Fr(1))), style.When(func() bool { return c.Size().Get().Width > 1100 }, style.Columns(style.Repeat(2, style.Fr(1)))), style.Gap(12), style.Align(style.Start)).Children(func() {
 						for _, v := range r.Pools {
 							s.poolCard(v)
@@ -317,9 +320,10 @@ func (s *trackerController) poolCard(v tracker.Pool) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	pal := paletteOf(t)
-	card().Style(style.MinWidth(0), style.Gap(12)).Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10)).Children(func() {
-			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+	card().Style(style.MinWidth(0), style.Gap(12), style.When(func() bool { return c.Size().Get().Height < 810 }, style.Padding(10, 14), style.Gap(8))).Children(func() {
+		compact := func() bool { return c.Size().Get().Width < 550 }
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Wrap(true), style.Gap(10)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.Basis(0), style.When(compact, style.Basis(style.Percent(100))), style.MinWidth(0), style.Gap(2)).Children(func() {
 				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
 					ui.Text(v.Name).Tooltip(v.Name).Style(style.FontSize(16), style.MinWidth(0), style.Shrink(1), style.FontWeight(style.Bold), style.SingleLine(true), style.Ellipsis("…"))
 					if v.Well {
@@ -331,7 +335,7 @@ func (s *trackerController) poolCard(v tracker.Pool) {
 				}
 			})
 			stat := func(value, label string) {
-				ui.Column().Style(style.NoShrink(true), style.Align(style.End), style.Gap(0), style.Padding(0, 0, 0, 10)).Children(func() {
+				ui.Column().Style(style.NoShrink(true), style.Align(style.End), style.Gap(0), style.Padding(0, 0, 0, 10), style.When(compact, style.Grow(1), style.Align(style.Start), style.Padding(0))).Children(func() {
 					ui.Text(value).Style(style.FontSize(18), style.FontWeight(style.Bold), style.FontFeatures("tnum"))
 					ui.Text(label).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 				})
@@ -372,14 +376,7 @@ func (s *trackerController) recordsTable(r tracker.RecordsQueryResult) {
 	}
 	trackerCardBody(func() {
 		for _, v := range r.Records {
-			kind := v.Kind
-			if !v.Five && kind == "unknown" {
-				kind = "traveler"
-				if v.ItemID >= 200000 {
-					kind = "disc"
-				}
-			}
-			s.drawRow(tracker.PoolEntry{Kind: kind, ItemID: v.ItemID, Name: v.Name, Interval: v.Interval, Partial: v.Partial, Result: v.Result, Time: v.Time}, v.PoolName+"   ·   "+recordTime(v.Time), v.Five)
+			s.drawRow(tracker.PoolEntry{Kind: v.Kind, ItemID: v.ItemID, Name: v.Name, Interval: v.Interval, Partial: v.Partial, Result: v.Result, Time: v.Time}, v.PoolName+"   ·   "+recordTime(v.Time), v.Five)
 		}
 	})
 }

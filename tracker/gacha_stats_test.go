@@ -267,13 +267,16 @@ func TestGachaRoundingAndNames(t *testing.T) {
 
 func TestGachaUnknownPoolAndPity(t *testing.T) {
 	cat := loadStatsTestCatalog(t)
-	for _, tc := range []struct {
-		ids []int
-		key string
-	}{{[]int{997, 998, 999}, ""}, {[]int{997, 998, 211001}, categoryDiscLimited},
-		{[]int{103, 211001}, categoryTravelerLimited}, {[]int{103, 211001, 211002}, categoryDiscLimited}} {
-		if key := displayCategory(historyGroup{Gid: 33333, Ids: tc.ids}); key != tc.key {
-			t.Errorf("category of %v = %q, want %q", tc.ids, key, tc.key)
+	for _, ids := range [][]int{{997, 998, 999}, {997, 998, 211001}, {103, 211001}, {103, 211001, 211002}} {
+		group := historyGroup{Gid: 33333, Ids: ids}
+		view := buildRecordsView(viewInput{Groups: []historyGroup{group}}, cat)
+		if len(view.Pools) != 1 || view.Pools[0].Category != categoryOther || view.Pools[0].Pulls != len(ids) {
+			t.Errorf("unidentified pool must remain separate with all pulls: %v", view.Pools)
+		}
+		for _, c := range view.Summary.Categories {
+			if c.Pulls != 0 || c.PityKnown {
+				t.Fatalf("unknown pool affected %s", c.Name)
+			}
 		}
 	}
 	for _, tc := range []struct {

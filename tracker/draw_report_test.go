@@ -121,3 +121,28 @@ func TestDrawLongHistory(t *testing.T) {
 		t.Fatal("three-star details leaked")
 	}
 }
+
+func TestJapanBannerAndRewardUseSameCalendar(t *testing.T) {
+	cat, err := loadCatalog("", serverProfiles["jp"])
+	storageOK(t, err)
+	const gid = 10166
+	pool, ok := cat.PoolInfo(gid)
+	if !ok {
+		t.Fatal("missing JP banner fixture")
+	}
+	end, err := time.ParseInLocation(time.DateOnly, pool.End, time.FixedZone("JST", 9*3600))
+	storageOK(t, err)
+	nextDay := end.AddDate(0, 0, 1).Unix()
+	ids := slices.Repeat([]int{hiddenPull}, sparkPulls)
+	ids[len(ids)-1] = 166
+	for _, tc := range []struct {
+		stamp  int64
+		result string
+		reward bool
+	}{{nextDay - 1, "UP", true}, {nextDay, "未知", false}} {
+		view := buildRecordsView(viewInput{Groups: []historyGroup{{Gid: gid, Time: tc.stamp, Ids: ids}}}, cat)
+		if len(view.Rows) != 1 || view.Rows[0].Result != tc.result || view.Pools[0].Well != tc.reward {
+			t.Fatalf("JP calendar mismatch at %d, got rows %v and reward %v", tc.stamp, view.Rows, view.Pools[0].Well)
+		}
+	}
+}

@@ -50,8 +50,15 @@ jobs:
             Invoke-MyGoUI wait key=draw-share --settle --timeout 10s | Out-Null
             Save-MyGoScreen native-records
             Invoke-MyGoButton key=draw-share
-            Invoke-MyGoUI wait key=save-draw-card --settle | Out-Null
+            Invoke-MyGoUI wait key=rendered-draw-card --settle --timeout 10s | Out-Null
             Save-MyGoScreen native-preview
+            Invoke-MyGoButton key=include-draw-items
+            Invoke-MyGoButton key=include-draw-detail
+            Invoke-MyGoUI wait key=rendered-draw-card --settle --timeout 10s | Out-Null
+            Save-MyGoScreen native-detail
+            Invoke-MyGoUI key Escape --settle | Out-Null
+            Invoke-MyGoUI wheel 760 480 0 380 --settle | Out-Null
+            Save-MyGoScreen native-intervals
           }
       - uses: actions/upload-artifact@v4
         if: always()

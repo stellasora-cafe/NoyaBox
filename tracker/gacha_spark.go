@@ -10,6 +10,14 @@ import (
 const sparkPulls = 120
 
 var sparkLocation = time.FixedZone("UTC+8", 8*60*60)
+var japanLocation = time.FixedZone("JST", 9*60*60)
+
+func bannerZone(cat catalogLookup) *time.Location {
+	if c, ok := cat.(*catalogView); ok && c.profile.Key == "jp" {
+		return japanLocation
+	}
+	return sparkLocation
+}
 
 type sparkReward struct {
 	entry      PoolEntry
@@ -30,6 +38,7 @@ func computeSparkRewards(groups []historyGroup, cat catalogLookup) map[int]spark
 		reward sparkReward
 		pulls  int
 	}
+	zone := bannerZone(cat)
 	periods := make(map[int]*period)
 	for _, group := range groups {
 		if group.Gid < 10000 || group.Gid >= 20000 {
@@ -38,8 +47,8 @@ func computeSparkRewards(groups []historyGroup, cat catalogLookup) map[int]spark
 		p, seen := periods[group.Gid]
 		if !seen {
 			info, ok := cat.PoolInfo(group.Gid)
-			start, startErr := time.ParseInLocation(time.DateOnly, info.Start, sparkLocation)
-			end, endErr := time.ParseInLocation(time.DateOnly, info.End, sparkLocation)
+			start, startErr := time.ParseInLocation(time.DateOnly, info.Start, zone)
+			end, endErr := time.ParseInLocation(time.DateOnly, info.End, zone)
 			if ok && info.UP != "" && startErr == nil && endErr == nil {
 				entry := PoolEntry{Name: info.UP, Kind: "traveler", Result: "井", Reward: true}
 				// A selection box does not tell us which traveler was claimed.

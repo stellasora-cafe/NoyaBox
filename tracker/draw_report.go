@@ -19,11 +19,8 @@ func featuredKnown(cat catalogLookup, g historyGroup, p poolInfo, r Record) bool
 	if r.Kind != kind {
 		return false
 	}
-	zone := sparkLocation
+	zone := bannerZone(cat)
 	if c, ok := cat.(*catalogView); ok {
-		if c.profile.Key == "jp" {
-			zone = time.FixedZone("JST", 9*3600)
-		}
 		if _, ok := c.items[r.ItemID]; !ok {
 			return false
 		}
@@ -52,6 +49,7 @@ func featuredKnown(cat catalogLookup, g historyGroup, p poolInfo, r Record) bool
 // DrawReport deliberately has no account, UID or path fields. Scope is a
 // pool selection, before text search, display order and page slicing.
 type DrawReport struct {
+	Progress                                              []Category
 	Pulls, Five, Four, UP, Secondary, Off, Unknown, Scale int
 	Items                                                 []DrawItem
 	Recent                                                []Record
@@ -68,6 +66,11 @@ func (v *recordsView) report(match func(int, string, bool) bool) *DrawReport {
 	for _, p := range v.Pools {
 		if match(p.GID, p.Category, p.Activity) {
 			d.Pulls += p.Pulls
+		}
+	}
+	for _, c := range v.Summary.Categories {
+		if c.Pulls > 0 && match(0, c.Key, false) {
+			d.Progress = append(d.Progress, c)
 		}
 	}
 	positions := make(map[int]int)

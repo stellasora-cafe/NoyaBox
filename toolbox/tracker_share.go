@@ -61,15 +61,21 @@ func (s *trackerController) shareDialog() {
 	output, scope := s.output, s.drawScope()
 	ctx, closeDialog := context.WithCancel(context.Background())
 	ui.OnCleanup(closeDialog)
+	var cancelRender context.CancelFunc
 	generate := func() {
+		if cancelRender != nil {
+			cancelRender()
+		}
+		var renderCtx context.Context
+		renderCtx, cancelRender = context.WithCancel(ctx)
 		opts := cardOptions{scope, gallery.Peek(), details.Peek(), t.Dark}
 		// A changed selection must never leave the previous PNG saveable.
 		preview.Set(nil)
 		status.Set("")
 		go func() {
-			img, err := renderDrawCard(ctx, d, opts, output)
+			img, err := renderDrawCard(renderCtx, d, opts, output)
 			c.Post(func() {
-				if ctx.Err() != nil || opts.gallery != gallery.Peek() || opts.details != details.Peek() {
+				if renderCtx.Err() != nil {
 					return
 				}
 				if err != nil {
@@ -92,17 +98,23 @@ func (s *trackerController) shareDialog() {
 			})
 			muted(scope + " · 不含 UID 和时间，仅保存到本机。搜索条件不影响汇总。")
 			trackerRow(func() {
-				checkBox(gallery, "最近五星和图鉴").Disabled(d.Five == 0).OnChange(generate)
-				checkBox(details, fmt.Sprintf("最近 %d 次五星", min(d.Five, tracker.RecentLimit))).Disabled(d.Five == 0).OnChange(generate)
+				checkBox(gallery, "最近五星和图鉴").Key("include-draw-items").Disabled(d.Five == 0).OnChange(generate)
+				checkBox(details, fmt.Sprintf("最近 %d 次五星", min(d.Five, tracker.RecentLimit))).Key("include-draw-detail").Disabled(d.Five == 0).OnChange(generate)
 			})
-			ui.ScrollView().Key("draw-preview").Style(style.Width(style.Fill), style.Height(func() float32 { return max(100, min(640, c.Size().Get().Height-252)) })).Children(func() {
+			ui.ScrollView().Key("draw-preview").Style(style.Width(style.Fill), style.Height(func() float32 {
+				h := float32(270)
+				if img := preview.Get(); img != nil {
+					h = img.height
+				}
+				return max(100, min(640, c.Size().Get().Height-252, h*(width()-16)/shareWidth))
+			})).Children(func() {
 				ui.Dynamic(func() {
 					img := preview.Get()
 					if img == nil {
 						muted("正在生成预览…")
 						return
 					}
-					ui.Image(img.bitmap).Fit(ui.Contain).Label("分享卡预览图").Role(ui.RoleImage).Style(style.Width(func() float32 { return width() - 16 }), style.Height(func() float32 { return img.height * (width() - 16) / shareWidth }))
+					ui.Image(img.bitmap).Fit(ui.Contain).Key("rendered-draw-card").Label("分享卡预览图").Role(ui.RoleImage).Style(style.Width(func() float32 { return width() - 16 }), style.Height(func() float32 { return img.height * (width() - 16) / shareWidth }))
 				})
 			})
 			trackerRow(func() {
@@ -159,7 +171,7 @@ func renderDrawCard(ctx context.Context, d *tracker.DrawReport, opts cardOptions
 		height += 56 + ((len(items)+5)/6)*76
 	}
 	if len(rows) > 0 {
-		height += 62 + len(rows)*58
+		height += 62 + len(rows)*58 + ((len(d.Progress)+1)/2)*24
 	}
 	portraits := map[int]ui.ImageSource{}
 	load := func(kind string, id int) {
@@ -208,9 +220,17 @@ func renderDrawCard(ctx context.Context, d *tracker.DrawReport, opts cardOptions
 		p.Fill(b, paper, 0)
 		p.FillGradient(rect(0, 0, b.W, 215), ui.LinearGradient{Angle: 116, From: from, To: to}, 0)
 		p.FillGradient(rect(0, 0, b.W, 5), prism, 0)
+		for x := float32(0); x < b.W; x += 20 {
+			p.Line(x, 5, x, 116, 1, ink.Alpha(.021))
+		}
+		for y := float32(15); y < 116; y += 20 {
+			p.Line(0, y, b.W, y, 1, ink.Alpha(.021))
+		}
 		for _, size := range []float32{136, 187, 234} {
 			p.Border(rect(419-size/2, 59-size/2, size, size), ink.Alpha(.09), 1, size/2)
 		}
+		label("✦", 331, 22, 25, 19, 600, accent.Alpha(.5))
+		label("✦", 465, 60, 23, 14, 600, ink.Alpha(.45))
 		label("✦   STELLA SORA    /    "+opts.scope, 26, 21, 326, 13, 700, accent)
 		label("星塔旅人  ·  招募记录", 24, 43, 360, 26, 750, ink)
 		label("UID   ••••••", 27, 82, 220, 13, 600, sub)
@@ -247,23 +267,43 @@ func renderDrawCard(ctx context.Context, d *tracker.DrawReport, opts cardOptions
 			for i, a := range items {
 				x, top := float32(35+i%6*74), y+44+float32(i/6)*76
 				avatar(a.Kind, a.ID, a.Name, x, top, 54)
-				p.Fill(rect(x+27, top+38, 40, 18), style.Hex("#414a71"), 8)
-				label("×"+strconv.Itoa(a.Count), x+31, top+38, 34, 12, 700, style.Hex("#ffffff"))
+				count := strconv.Itoa(a.Count)
+				w := float32(19 + len(count)*8)
+				p.Fill(rect(x+59-w, top+38, w, 18), style.Hex("#414a71"), 8)
+				label("×"+count, x+64-w, top+38, w-5, 12, 700, style.Hex("#ffffff"))
 			}
 			y += h + 12
 		}
 		if len(rows) > 0 {
-			h := float32(52 + len(rows)*58)
+			progressHeight := float32(((len(d.Progress) + 1) / 2) * 24)
+			h := float32(52+len(rows)*58) + progressHeight
 			p.Fill(rect(16, y, 468, h), panel, 18)
 			label(fmt.Sprintf("五星间隔   ·   最近 %d 次", len(rows)), 32, y+12, 260, 16, 700, ink)
 			label(fmt.Sprintf("0 – %d 抽", d.Scale), 373, y+14, 102, 13, 600, sub)
+			for i, c := range d.Progress {
+				value := "未知"
+				if c.SinceFive != nil {
+					value = intervalText(c.SinceFive)
+				}
+				label(c.Name+"  已垫 "+value, 32+float32(i%2)*222, y+41+float32(i/2)*24, 217, 13, 600, sub)
+			}
 			for i, r := range rows {
-				top := y + 49 + float32(i)*58
+				top := y + progressHeight + 49 + float32(i)*58
 				avatar(r.Kind, r.ItemID, r.Name, 32, top, 42)
-				label(r.Name, 86, top, 142, 14, 650, ink)
-				label(r.PoolName, 231, top+1, 113, 12, 500, sub)
+				label(r.Name, 86, top, 108, 14, 650, ink)
+				label(r.PoolName, 196, top+1, 150, 12, 500, sub)
 				if r.Result != "—" {
-					label(r.Result, 349, top, 42, 13, 700, accent)
+					color := accent
+					if r.Result == "歪" {
+						color = style.Hex("#994622")
+						if opts.dark {
+							color = style.Hex("#ffba99")
+						}
+					}
+					if r.Result == "未知" {
+						color = sub
+					}
+					label(r.Result, 349, top, 42, 13, 700, color)
 				}
 				n := intervalText(r.Interval)
 				if r.Partial {
@@ -278,13 +318,18 @@ func renderDrawCard(ctx context.Context, d *tracker.DrawReport, opts cardOptions
 				}
 			}
 		}
-		label("NoyaBox   /   仅统计已记录的抽取，首段起点未知", 26, b.H-29, 460, 12, 550, sub)
+		footer := "NoyaBox   /   仅统计已记录的抽取"
+		if len(rows) > 0 {
+			footer += "，首段起点未知"
+		}
+		label(footer, 26, b.H-29, 460, 12, 550, sub)
 	})
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
+	encoder := png.Encoder{CompressionLevel: png.BestSpeed}
+	if err := encoder.Encode(&buf, img); err != nil {
 		return nil, err
 	}
 	return &drawPreview{data: buf.Bytes(), bitmap: ui.NewBitmap(img), height: float32(height)}, nil
