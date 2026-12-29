@@ -32,8 +32,25 @@ func TestDiagnosticSettingsAndFault(t *testing.T) {
 	p.prompt = "fault"
 	p.reportChange()
 	v.Advance(time.Second)
-	if !strings.Contains(strings.Join(v.Texts(), ""), "Windows 32") {
-		t.Fatal("no recovery instructions", v.Texts())
+	var body string
+	for _, text := range v.Texts() {
+		if strings.Contains(text, "Windows 32") {
+			body = text
+		}
+	}
+	for _, want := range []string{p.selected.Event.IssueID, "仅本机", "请勿附上诊断包或凭据。", "也可以将问题 ID 发到星塔咖啡厅 QQ 群反馈。"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %q in fault dialog", want)
+		}
+	}
+	for _, scale := range []float32{1, 1.5, 2} {
+		v.SetScale(scale)
+		for _, label := range []string{body, "复制问题 ID", "提交 Issue", "导出诊断包"} {
+			a, ok := v.AccessNamed(label)
+			if !ok || a.Disabled || a.Bounds.W <= 0 || a.Bounds.H <= 0 || a.Bounds != a.UnclippedBounds {
+				t.Fatalf("missing or clipped at scale %g: %q", scale, label)
+			}
+		}
 	}
 	if path := os.Getenv("NOYABOX_TEST_SCREEN"); path != "" {
 		f, e := os.Create(path)
@@ -58,8 +75,8 @@ func TestDiagnosticSettingsAndFault(t *testing.T) {
 		t.Fatal("wrong Issue")
 	}
 	clickDashboard(t, v, "导出诊断包")
-	if !v.HasText("预览诊断包") {
-		t.Fatal("missing preview")
+	if !v.HasText("预览诊断包") || strings.Contains(strings.Join(v.Texts(), ""), "QQ 群") {
+		t.Fatal("unexpected export prompt")
 	}
 	clickDashboard(t, v, "关闭")
 	if p.prompt != "" {

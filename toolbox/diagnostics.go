@@ -445,6 +445,9 @@ func (p *panel) reportDialog() {
 			}
 			if d.ValidReference(e.IssueID) {
 				body += "\n\n问题 ID  " + e.IssueID + "\n" + p.delivery(e.IssueID) + "\n\nGitHub Issue 公开可见。请勿附上诊断包或凭据。"
+				if mode == "fault" {
+					body += "\n也可以将问题 ID 发到星塔咖啡厅 QQ 群反馈。"
+				}
 			}
 		case "loading":
 			body = "正在生成本次摘要…"
