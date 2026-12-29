@@ -27,8 +27,8 @@ func TestDiagnosticConsent(t *testing.T) {
 	clickDashboard(t, view, "设置")
 	clickDashboard(t, view, "本地诊断")
 	clickDashboard(t, view, "了解并开启")
-	if !strings.Contains(strings.Join(view.Texts(), ""), d.Disclosure) {
-		t.Fatal("missing disclosure")
+	if !view.HasText("查看收集内容") || strings.Contains(strings.Join(view.Texts(), ""), d.Disclosure) {
+		t.Fatal("missing summary")
 	}
 	if path := os.Getenv("NOYABOX_CONSENT_SCREEN"); path != "" {
 		f, e := os.Create(path)
@@ -40,6 +40,11 @@ func TestDiagnosticConsent(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
+	clickDashboard(t, view, "查看收集内容")
+	if !strings.Contains(strings.Join(view.Texts(), ""), d.Disclosure) || !view.HasText("返回摘要") {
+		t.Fatal("missing disclosure")
+	}
+	clickDashboard(t, view, "返回摘要")
 	clickDashboard(t, view, "暂不开启")
 	assertOn := func(want bool) {
 		t.Helper()

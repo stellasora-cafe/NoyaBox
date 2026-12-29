@@ -13,7 +13,10 @@ import (
 	"time"
 )
 
-type reply struct{ ID, Upload, Receipt, State string }
+type reply struct {
+	ID, Upload, Receipt, State string
+	Expires                    int64
+}
 
 var token = regexp.MustCompile("^[a-f0-9]{64}$")
 var reportID = regexp.MustCompile("^[a-f0-9]{32}$")
@@ -101,7 +104,7 @@ func (m *Manager) send(now int64) bool {
 		body, _ = json.Marshal(object{"id": p.ID})
 	case p.Upload == "":
 		route = "grants"
-		body, _ = json.Marshal(object{"schema": 3, "policy": 3, "release": m.release, "family": p.Kind.Rule().Family, "size": len(p.Body), "sha256": fmt.Sprintf("%x", sha256.Sum256(p.Body))})
+		body, _ = json.Marshal(object{"nonce": p.Nonce, "schema": 3, "policy": 3, "release": m.release, "family": p.Kind.Rule().Family, "size": len(p.Body), "sha256": fmt.Sprintf("%x", sha256.Sum256(p.Body))})
 	}
 	r, status := m.request(ctx, route, key, body)
 	m.mu.Lock()
@@ -120,10 +123,15 @@ func (m *Manager) send(now int64) bool {
 			} else {
 				p.Next = now + 300
 			}
-		case route == "grants" && ok && reportID.MatchString(r.ID) && token.MatchString(r.Upload) && token.MatchString(r.Receipt):
-			p.ID, p.Upload, p.Receipt = r.ID, r.Upload, r.Receipt
-		case ok && r.State == "ready" && r.ID == p.ID && p.ID != "":
+		case route == "grants" && ok && r.ID == p.ID && reportID.MatchString(r.ID) && token.MatchString(r.Upload) && token.MatchString(r.Receipt):
+			p.Upload, p.Receipt = r.Upload, r.Receipt
+			p.Nonce = ""
+		case route != "grants" && ok && r.State == "ready" && r.ID == p.ID && p.ID != "":
 			p.State = "received"
+			p.Expires = r.Expires
+			if p.Expires <= 0 || p.Expires > now+7*day {
+				p.Expires = now + 7*day
+			}
 			p.Body = nil
 			p.Upload = ""
 		case route == "status" && ok && r.ID == p.ID && r.State == "issued":
@@ -150,10 +158,14 @@ func (m *Manager) send(now int64) bool {
 			p.Body = nil
 			p.Upload = ""
 		}
+		if p.Body == nil {
+			p.Nonce = ""
+		}
 		m.state.Items[i] = p
 		if m.persist() != nil && route == "grants" {
 			m.state.Items[i] = old
 			m.state.Items[i].State = "failed"
+			m.state.Items[i].Nonce = ""
 			m.state.Items[i].Body = nil
 		}
 		return true

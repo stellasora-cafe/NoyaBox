@@ -20,9 +20,15 @@ async function spend(db, kind, limit) {
     .first();
 }
 async function issue(req, e) {
-  const input = await fields(req, "family,policy,release,schema,sha256,size");
-  const { family, policy, release, schema, sha256, size } = input;
+  const input = await fields(
+    req,
+    "family,policy,release,schema,sha256,size",
+    "family,nonce,policy,release,schema,sha256,size",
+  );
+  const { family, nonce, policy, release, schema, sha256, size } = input;
   if (
+    (nonce !== undefined &&
+      (typeof nonce !== "string" || !/^[0-9a-f]{64}$/.test(nonce))) ||
     policy !== 3 ||
     schema !== 3 ||
     release !== e.RELEASE ||
@@ -42,10 +48,25 @@ async function issue(req, e) {
   )
     return response(422);
   if (!(await spend(e.DB, "grant", 1000))) return response(429);
-  const id = random(16),
+  // Public ID is a commitment, not client-selected input. An Issue link
+  // alone cannot reserve a future report or acquire a receipt. The nonce
+  // never goes into D1, R2, the ZIP, the response or any log.
+  const id =
+      nonce === undefined
+        ? random(16)
+        : (await hash("NoyaBox/issue/v1/" + nonce)).slice(0, 32),
     upload = random(32),
     receipt = random(32);
-  await e.DB.prepare("INSERT INTO reports VALUES(?,?,?,'issued',?,?,?,?,?,?,?)")
+  // A lost grant response can be retried with the same reference after
+  // the unused ticket expires. Never replace a claimed or delivered report.
+  const created = await e.DB.prepare(
+    `INSERT INTO reports VALUES(?,?,?,'issued',?,?,?,?,?,?,?)
+    ON CONFLICT(id) DO UPDATE SET upload=excluded.upload,receipt=excluded.receipt,
+      expires=excluded.expires,purge=excluded.purge,object_key=excluded.object_key
+    WHERE reports.state='issued' AND reports.expires<=? AND reports.digest=excluded.digest
+      AND reports.family=excluded.family AND reports.release=excluded.release AND reports.size=excluded.size
+    RETURNING id`,
+  )
     .bind(
       id,
       await hash(upload),
@@ -57,8 +78,10 @@ async function issue(req, e) {
       now() + 120,
       now() + 120,
       random(24),
+      now(),
     )
-    .run();
+    .first();
+  if (!created) return response(409);
   return response(201, { id, upload, receipt, ttl: 120 });
 }
 async function upload(req, e, token) {
@@ -133,7 +156,9 @@ async function upload(req, e, token) {
         .bind(expiry, expiry, id)
         .run()
     ).meta.changes;
-    return stored ? response(201, { id, state: "ready" }) : response(409);
+    return stored
+      ? response(201, { id, state: "ready", expires: expiry })
+      : response(409);
   } finally {
     if (!stored) {
       const row = await db
@@ -192,7 +217,11 @@ async function manage(req, e, auth, remove) {
       : r.state === "ready" && r.expires <= now()
         ? "expired"
         : r.state;
-  return response(200, { id, state });
+  return response(200, {
+    id,
+    state,
+    ...(state === "ready" ? { expires: r.expires } : {}),
+  });
 }
 export default {
   async fetch(req, e) {
@@ -229,6 +258,7 @@ export default {
           headers: {
             "Cache-Control": "no-store",
             "Noyabox-Policy": "3",
+            "Noyabox-Reference": "1",
             "Noyabox-Release": e.RELEASE,
           },
         });

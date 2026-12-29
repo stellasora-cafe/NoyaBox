@@ -121,6 +121,7 @@ func TestOfferGate(t *testing.T) {
 			t.Error("unexpected data")
 		}
 		w.Header().Set("Noyabox-Policy", "3")
+		w.Header().Set("Noyabox-Reference", "1")
 		w.Header().Set("Noyabox-Release", "v0.0.2")
 		w.WriteHeader(204)
 	}))

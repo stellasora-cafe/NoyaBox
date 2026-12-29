@@ -20,7 +20,7 @@ type agreement struct {
 }
 
 var (
-	toolboxAgreement = agreement{"noyabox", "noyabox-consent.txt", "1.2"}
+	toolboxAgreement = agreement{"noyabox", "noyabox-consent.txt", "1.3"}
 	campAgreement    = agreement{"trekker-camp", "camp-consent.txt", "1.0"}
 )
 

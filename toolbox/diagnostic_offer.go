@@ -30,7 +30,7 @@ func (p *panel) observeNetwork() {
 	}
 	p.lastMinute = minute
 	for _, s := range rows {
-		p.reports.Record(d.Snapshot{Event: d.Event{Kind: d.Pressure, Op: "network", Elapsed: "ge60s"}, Network: []evidence.Stats{s}, Installed: installedToolbox()}, epoch)
+		p.reports.Record(d.Snapshot{Event: d.Event{Kind: d.Pressure, Op: "network", Elapsed: "ge60s"}, Network: []evidence.Stats{s}, Release: currentToolboxVersion(), Installed: installedToolbox()}, epoch)
 	}
 }
 func historyCaption(e d.Event) string {

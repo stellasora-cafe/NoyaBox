@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-const Policy = "1.2/diagnostics-3"
+const Policy = "1.3/diagnostics-3/ref-1"
 const Unknown = "unknown"
 
 var releaseRE = regexp.MustCompile(`^v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$`)
@@ -115,6 +115,8 @@ func (k Kind) volume() string {
 }
 
 type Event struct {
+	IssueRelease                                        string          `json:"issue_release,omitempty"`
+	IssueID                                             string          `json:"issue_id,omitempty"`
 	Patch                                               *evidence.Patch `json:"patch,omitempty"`
 	At                                                  int64
 	Kind                                                Kind
@@ -123,6 +125,9 @@ type Event struct {
 
 func one(v, allowed string) bool { return slices.Contains(strings.Fields(allowed), v) }
 func (e Event) Valid() bool {
+	if e.IssueID != "" && !ValidReference(e.IssueID) || e.IssueRelease != "" && !releaseRE.MatchString(e.IssueRelease) {
+		return false
+	}
 	if int(e.Kind) >= len(rules) || !one(e.Elapsed, "lt250ms b250ms_1s b1_5s b5_15s b15_60s ge60s unknown") {
 		return false
 	}
@@ -251,6 +256,7 @@ func (b *Bundle) add(name string, x any) error {
 }
 
 type Snapshot struct {
+	nonce     string
 	Network   []evidence.Stats
 	Event     Event
 	Release   string
@@ -266,6 +272,9 @@ func (s Snapshot) make(auto bool, uid string, hardware bool, count int) (Bundle,
 	e := s.Event
 	if !e.Valid() || auto && (!e.Kind.Remote() || !hardware || uid != "" || !releaseRE.MatchString(s.Release)) {
 		return nil, ErrInvalid
+	}
+	if !auto && e.IssueRelease != "" {
+		s.Release = e.IssueRelease
 	}
 	if !releaseRE.MatchString(s.Release) {
 		s.Release = Unknown
@@ -283,6 +292,11 @@ func (s Snapshot) make(auto bool, uid string, hardware bool, count int) (Bundle,
 		names = append(names, "identity.json")
 	}
 	m := object{"schema": 3, "policy": 3, "kind": kind, "release": s.Release, "family": r.Family, "entries": names}
+	// The remote ZIP stays byte-compatible with v3. Its reference is
+	// authenticated by the protected JWE header. A local copy has no envelope.
+	if !auto && e.IssueID != "" {
+		m["issue_id"] = e.IssueID
+	}
 	occ := "once"
 	if count >= 4 {
 		occ = "four_plus"

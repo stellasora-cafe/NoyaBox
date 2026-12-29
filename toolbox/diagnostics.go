@@ -115,6 +115,7 @@ func (p *panel) watchWindow(ctx context.Context) {
 					elapsed := time.Since(start)
 					if visible && shown && elapsed >= 5*time.Second && elapsed < time.Minute && p.prompt == "" && !p.confirmingWrite && p.alertTitle == "" && p.region.valid() {
 						s := d.Snapshot{Release: currentToolboxVersion(), Event: d.Event{Kind: d.Stall, Op: "display", Region: string(p.region), Elapsed: d.Duration(elapsed)}}
+						s.Identify()
 						p.current = s
 						p.reports.Record(s, 0)
 					}
@@ -138,7 +139,7 @@ func (p *panel) initReports() {
 	if availabilityStub != nil && d.Endpoint == "https://test.invalid" {
 		version, configured = "v0.0.2", true
 	}
-	p.reports = d.Open(ctx, p.dataDirectory, version, configured && toolboxAgreement.version == "1.2", func() {
+	p.reports = d.Open(ctx, p.dataDirectory, version, configured && toolboxAgreement.version == "1.3", func() {
 		p.render(ctx, func() {
 			p.reportVersion++
 			_, _, _, items := p.reports.Status()
@@ -253,6 +254,7 @@ func (o operation) finish(p *panel, err error, rate *downloadRate) {
 		p.current = o.snap
 	}
 	if err != nil {
+		o.snap.Identify()
 		p.current = o.snap
 		if !p.shown && !p.reports.Preferences().NoPrompt && p.prompt == "" && p.alertTitle == "" && !p.confirmingWrite && p.launchDecision == nil && p.window != nil && p.window.IsVisible() && !p.window.IsMinimized() && (!p.region.valid() || e.Region == "" || e.Region == string(p.region)) {
 			p.shown = true
@@ -268,6 +270,7 @@ func (p *panel) accountFailure(region string) {
 		return
 	}
 	snap := d.Snapshot{Event: d.Event{Kind: d.Account, Region: region, Op: "sync", Elapsed: d.Unknown}, Release: currentToolboxVersion()}
+	snap.Identify()
 	p.current = snap
 	p.reports.Record(snap, 0)
 }
@@ -279,6 +282,9 @@ func (p *panel) diagnosticText() string {
 		for i := len(events) - 1; i >= 0; i-- {
 			e := events[i]
 			r := e.Kind.Rule()
+			if d.ValidReference(e.IssueID) {
+				fmt.Fprintf(&out, "问题 ID  %s\n", e.IssueID)
+			}
 			fmt.Fprintf(&out, "%s  %s %s · %s / %s · %s\n", time.Unix(e.At, 0).Format("01-02 15:04"), e.Region, e.Op, r.Stage, r.Code, e.Elapsed)
 		}
 	}
@@ -399,30 +405,46 @@ func (p *panel) reportDialog() {
 		title, body, label := "故障诊断", "", ""
 		var yes func()
 		switch mode {
-		case "consent":
+		case "consent", "disclosure":
 			title = "愿意开启诊断遥测吗？"
-			body = "默认关闭。仅在指定故障时向禾布丁发诊断 ZIP，用于排查更新、下载、补丁和网络问题。暂不开启不影响使用。\n\n仅含版本、区服、阶段、错误、配置和耗时。补丁问题含模块、版本、分片状态与文件计数；后台网络异常含该类请求量、字节、并发、速率、缓存及失败计数。不读取其他应用流量，不含 UID、路径或凭据。\n" + hardwareNotice + "\n签名或回滚失败可单次触发，其他需 30 分钟内重复异常。每天最多两份，发送前至少 60 秒可取消。Cloudflare 接触连接 IP，校验后加密存入私有 R2，仅禾布丁可解密，最多可读 7 天。可在设置的本地诊断中关闭、取消或请求删除。\n" + d.Disclosure
+			body = offerSummary
+			if mode == "disclosure" {
+				title = "诊断遥测收集哪些内容？"
+				body = privacyDetail + "\n\n" + d.Disclosure
+			}
 			label = "开启诊断遥测（推荐）"
 			yes = func() { p.setReports(true) }
-		case "fault", "export":
-			r := p.selected.Event.Kind.Rule()
-			title = "预览并导出诊断 ZIP"
-			if mode == "fault" {
+		case "fault", "reference", "export":
+			e := p.selected.Event
+			r := e.Kind.Rule()
+			if mode == "export" {
+				title = "预览并导出诊断 ZIP"
+				if e.Kind != d.Finish {
+					body = r.Tip + patchSummary(e) + "\n\n"
+				}
+				body += hardwareNotice + "\n只保存到本机，可移除硬件明细。"
+				if e.Kind == d.Account {
+					body = r.Tip + "\n仅生成账号匹配摘要，不含硬件和 UID。可在预览中单次附上 UID。"
+				}
+				label = "预览诊断包"
+				yes = func() { p.makePreview(true, false) }
+			} else {
 				title = "操作未完成"
-			}
-			if p.selected.Event.Kind != d.Finish {
-				body = r.Tip + "\n" + r.Stage + " / " + r.Code
+				if mode == "reference" {
+					title = "问题详情"
+				}
+				body = faultTip(e)
 				if r.Win32 > 0 {
-					body += fmt.Sprintf(" · Windows %d", r.Win32)
+					body += fmt.Sprintf("（Windows %d）", r.Win32)
+				}
+				if mode == "fault" {
+					label = "导出诊断包"
+					yes = func() { p.prompt = "export"; p.reportChange() }
 				}
 			}
-			body += patchSummary(p.selected.Event)
-			body += "\n\n" + hardwareNotice + "\n只保存到本机，可移除硬件明细。"
-			if p.selected.Event.Kind == d.Account {
-				body = r.Tip + "\n仅生成账号匹配摘要，不含硬件和 UID。可在预览中单次附上 UID。"
+			if d.ValidReference(e.IssueID) {
+				body += "\n\n问题 ID  " + e.IssueID + "\n" + p.delivery(e.IssueID) + "\n\nGitHub Issue 公开可见。请勿附上诊断包或凭据。"
 			}
-			label = "预览诊断包"
-			yes = func() { p.makePreview(true, false) }
 		case "loading":
 			body = "正在生成本次摘要…"
 		case "preview", "pending":
@@ -439,8 +461,18 @@ func (p *panel) reportDialog() {
 			ui.Column().Style(s.Width(func() float32 { return min(580, ctx.Size().Get().Width-96) }), s.Gap(12)).Children(func() {
 				ui.Text(title).Style(s.FontSize(19), s.FontWeight(s.Bold))
 				ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(func() float32 { return ctx.Size().Get().Height - 260 })).Children(func() { ui.Text(body).Style(s.Width(s.Fill), s.FontSize(14), s.TextColor(t.Text)).Selectable() })
-				if mode == "consent" {
-					ui.Row().Style(s.Gap(8)).Children(func() { p.agreementLinks(toolboxAgreement) })
+				if mode == "consent" || mode == "disclosure" {
+					ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() {
+						if mode == "consent" {
+							actionButton("查看收集内容").Key("report-details").OnClick(func() { p.prompt = "disclosure"; p.reportChange() })
+						} else {
+							actionButton("返回摘要").Key("report-back").OnClick(func() { p.prompt = "consent"; p.reportChange() })
+						}
+						p.agreementLinks(toolboxAgreement)
+					})
+				}
+				if (mode == "fault" || mode == "reference" || mode == "export") && d.ValidReference(p.selected.Event.IssueID) {
+					ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Align(s.Center), s.Gap(8)).Children(func() { p.issueActions(p.selected.Event, p.selected.Release) })
 				}
 				if mode == "preview" {
 					if p.selected.Event.Kind == d.Account {
@@ -459,7 +491,7 @@ func (p *panel) reportDialog() {
 				}
 				ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 					ui.Spacer()
-					if mode == "consent" {
+					if mode == "consent" || mode == "disclosure" {
 						actionButton("暂不开启").Key("report-decline").OnClick(func() {
 							if p.reports.Decline() != nil {
 								p.notice = "未能保存选择，上报保持关闭。"
@@ -494,6 +526,9 @@ func (p *panel) diagnosticsView() {
 						detail = "当前版本未开放远程服务。导出 ZIP 只保存在本机。"
 					}
 					settingLine("自动发送故障报告", detail, func() {
+						if syntheticFailure != nil {
+							actionButton("模拟故障").Key("report-fixture").OnClick(func() { syntheticFailure(p) })
+						}
 						if on {
 							actionButton("关闭并清空待发").Key("reports-off").OnClick(func() { p.setReports(false) })
 						} else {
@@ -507,6 +542,13 @@ func (p *panel) diagnosticsView() {
 						item := list[i]
 						name := map[string]string{"pending": "待发送", "cancelled": "已取消", "received": "已接收", "deleting": "删除中", "deleted": "已删除", "uncertain": "结果待确认", "rejected": "未接收", "expired": "已过期", "failed": "发送失败"}[item.State]
 						settingLine(time.Unix(item.Created, 0).Format("01-02 15:04")+" · "+name, item.Kind.Rule().Code+" "+item.ID, func() {
+							if d.ValidReference(item.ID) {
+								actionButton("问题详情").OnClick(func() {
+									p.selected = d.Snapshot{Event: d.Event{Kind: item.Kind, IssueID: item.ID}, Release: item.Release}
+									p.prompt = "reference"
+									p.reportChange()
+								})
+							}
 							if item.Pending {
 								actionButton("预览并取消").OnClick(func() {
 									p.preview = p.reports.Take(item.Created)
@@ -585,7 +627,11 @@ func (p *panel) diagnosticsView() {
 							continue
 						}
 						shown++
-						settingLine(historyCaption(e), time.Unix(e.At, 0).Format("01-02 15:04")+" · "+e.Region, func() {
+						detail := time.Unix(e.At, 0).Format("01-02 15:04") + " · " + e.Region
+						if d.ValidReference(e.IssueID) {
+							detail += " · " + e.IssueID
+						}
+						settingLine(historyCaption(e), detail, func() {
 							actionButton("预览").Key(fmt.Sprintf("history-%d", i)).OnClick(func() {
 								p.selected = d.Snapshot{Event: e, Release: currentToolboxVersion()}
 								p.prompt = "export"

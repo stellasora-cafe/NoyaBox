@@ -60,7 +60,12 @@ jobs:
             Invoke-MyGoButton key=reports-on
             Invoke-MyGoButton key=report-accept
             Invoke-MyGoButton key=reports-off
-            Invoke-MyGoButton key=export
+            Invoke-MyGoButton key=report-fixture
+            Invoke-MyGoUI wait key=copy-issue --settle --timeout 8s
+            Save-MyGoScreen fault-reference
+            Invoke-MyGoButton key=copy-issue
+            Invoke-MyGoUI wait --text '已复制' --timeout 8s --settle
+            Invoke-MyGoButton key=report-confirm
             Invoke-MyGoButton key=report-confirm
             Invoke-MyGoUI wait --text '只保存到本机' --timeout 8s --settle
             Save-MyGoScreen report-preview
@@ -74,5 +79,7 @@ jobs:
             build/consent.png
             build/noyabox-*/report-preview.png
             build/noyabox-*/startup-offer.png
+            build/noyabox-*/offer-details.png
+            build/noyabox-*/fault-reference.png
           retention-days: 2
           if-no-files-found: error

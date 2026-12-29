@@ -41,12 +41,12 @@ export async function read(req, limit) {
   if (req.headers.has("Content-Length") && p !== n) throw Error("length");
   return raw.subarray(0, p);
 }
-export async function fields(req, keys) {
+export async function fields(req, keys, alternative) {
   const text = new TextDecoder().decode(await read(req, 256));
   const o = JSON.parse(text);
   if (
     !o ||
-    Object.keys(o).sort().join(",") !== keys ||
+    ![keys, alternative].includes(Object.keys(o).sort().join(",")) ||
     JSON.stringify(o) !== text
   )
     throw Error("fields");

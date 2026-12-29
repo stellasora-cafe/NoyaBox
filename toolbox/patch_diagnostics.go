@@ -111,6 +111,9 @@ func (p *panel) recordAvailability(s locSnapshot, a evidence.Patch, grant uint64
 		return
 	}
 	snap := d.Snapshot{Event: e, Release: currentToolboxVersion(), Installed: installedToolbox()}
+	if k == d.PatchBlocked || k == d.PatchSummary {
+		snap.Identify()
+	}
 	p.current = snap
 	p.reports.Record(snap, grant)
 }

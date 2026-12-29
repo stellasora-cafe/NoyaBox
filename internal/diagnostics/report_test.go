@@ -79,6 +79,12 @@ func TestGateQueueReceipt(t *testing.T) {
 		out := reply{ID: id}
 		switch r.URL.Path {
 		case "/v2/grants":
+			var in struct{ Nonce string }
+			if json.NewDecoder(r.Body).Decode(&in) != nil || !token.MatchString(in.Nonce) {
+				t.Error("no binding")
+			}
+			id = reference(in.Nonce)
+			out.ID = id
 			out.Upload = upload
 			out.Receipt = receipt
 		case "/v2/reports":

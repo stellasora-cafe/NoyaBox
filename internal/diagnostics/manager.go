@@ -30,6 +30,9 @@ const grantFile = "noyabox-diagnostic-consent"
 const day = 86400
 
 type entry struct {
+	Release                    string `json:",omitempty"`
+	Nonce                      string `json:",omitempty"`
+	Expires                    int64  `json:",omitempty"`
 	Created, Next              int64
 	Kind                       Kind
 	Origin                     string
@@ -39,6 +42,7 @@ type entry struct {
 	Checking                   bool
 }
 type Item struct {
+	Release            string
 	Created            int64
 	State, ID          string
 	Kind               Kind
@@ -165,7 +169,14 @@ func (m *Manager) Status() (bool, bool, uint64, []Item) {
 	defer m.mu.Unlock()
 	var list []Item
 	for _, p := range m.state.Items {
-		list = append(list, Item{p.Created, p.State, p.ID, p.Kind, p.Body != nil, p.Origin == m.base && p.Receipt != "" && p.State != "deleted"})
+		state := p.State
+		if state == "received" && p.Expires > 0 && p.Expires <= time.Now().Unix() {
+			state = "expired"
+		}
+		if !ValidReference(p.ID) {
+			p.ID = ""
+		}
+		list = append(list, Item{p.Release, p.Created, state, p.ID, p.Kind, p.Body != nil, p.Origin == m.base && p.Receipt != "" && state != "deleted" && state != "expired"})
 	}
 	return m.base != "", m.on, m.generation, list
 }
@@ -216,6 +227,7 @@ func (m *Manager) drop() {
 	for i, p := range m.state.Items {
 		if p.Body != nil {
 			p.Body = nil
+			p.Nonce = ""
 			p.Upload = ""
 			p.State = "cancelled"
 			if p.Checking {
@@ -291,6 +303,7 @@ func (m *Manager) Act(created int64, remove bool) error {
 			m.cancel()
 		}
 		p.Body = nil
+		p.Nonce = ""
 		p.Upload = ""
 		p.State = "cancelled"
 		if p.Checking {
@@ -328,16 +341,20 @@ func (m *Manager) trim(now int64) {
 		e := &p.Items[i]
 		if e.Body != nil && (e.Created <= now-day || e.Created > now) {
 			e.State = "expired"
+			e.Nonce = ""
 			e.Body = nil
 			e.Upload = ""
 		}
-		if e.Created <= now-8*day && e.Receipt != "" {
+		if e.Receipt != "" && (e.Created <= now-8*day || e.State == "received" && e.Expires > 0 && e.Expires <= now) {
 			e.Receipt = ""
 			e.State = "expired"
 		}
 	}
 }
 func (m *Manager) process(j job, now int64) {
+	if j.Snap.Event.Kind.Remote() {
+		j.Snap.Identify()
+	}
 	e := j.Snap.Event
 	e.At = now
 	m.mu.Lock()
@@ -356,7 +373,7 @@ func (m *Manager) process(j job, now int64) {
 		m.state.Recent = slices.DeleteFunc(m.state.Recent, func(h hit) bool { return strings.HasPrefix(h.Key, prefix) })
 	}
 	p := &m.state
-	if !m.on || !e.Kind.Remote() || j.Epoch != m.generation || m.ctx.Err() != nil {
+	if !m.on || !e.Kind.Remote() || !token.MatchString(j.Snap.nonce) || reference(j.Snap.nonce) != e.IssueID || j.Epoch != m.generation || m.ctx.Err() != nil {
 		return
 	}
 	key := Number(int(e.Kind)) + "/" + e.Region + "/" + e.Op
@@ -401,7 +418,7 @@ func (m *Manager) process(j job, now int64) {
 		if i.Body != nil {
 			pending++
 		}
-		if i.Created == now {
+		if i.Created == now || i.ID == e.IssueID {
 			return
 		}
 	}
@@ -416,7 +433,7 @@ func (m *Manager) process(j job, now int64) {
 	if err != nil || zipErr != nil || !m.on || m.generation != j.Epoch || m.ctx.Err() != nil {
 		return
 	}
-	p.Items = append(p.Items, entry{Origin: m.base, Created: now, Next: time.Now().Unix() + 61, State: "pending", Kind: e.Kind, Body: data})
+	p.Items = append(p.Items, entry{Release: m.release, ID: e.IssueID, Nonce: j.Snap.nonce, Origin: m.base, Created: now, Next: time.Now().Unix() + 61, State: "pending", Kind: e.Kind, Body: data})
 	p.Sent = append(p.Sent, hit{now, key})
 	if m.persist() != nil {
 		p.Items = p.Items[:len(p.Items)-1]

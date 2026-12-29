@@ -3,7 +3,9 @@ import { Miniflare } from "miniflare";
 import { readFileSync, mkdtempSync, rmSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFileSync, execFile } from "node:child_process";
+import { createServer } from "node:http";
+import { promisify } from "node:util";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -169,9 +171,10 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
       body: zip ? b : JSON.stringify(b),
     });
   }
-  const issue = async (b, reportFamily = family) =>
+  const issue = async (b, reportFamily = family, extra = {}) =>
     post("grants", {
       family: reportFamily,
+      ...extra,
       policy: 3,
       release,
       schema: 3,
@@ -197,6 +200,7 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
   assert.equal(ready.status, 204);
   assert.equal(ready.headers.get("Noyabox-Policy"), "3");
   assert.equal(ready.headers.get("Noyabox-Release"), release);
+  assert.equal(ready.headers.get("Noyabox-Reference"), "1");
   const grant = await issue(raw);
   assert.equal(grant.status, 201);
   const { id, upload, receipt } = await grant.json();
@@ -297,14 +301,142 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
   assert.equal((await read("owner")).status, 404);
   assert.equal((await bucket.list()).objects.length, 0);
   assert.equal((await post("delete", { id }, receipt)).status, 200);
+  // An ID is public. It cannot authorize a write, lookup, status, or delete.
+  const nonce = "b".repeat(64);
+  const ref = (await hash("NoyaBox/issue/v1/" + nonce)).slice(0, 32);
+  assert.equal((await issue(raw, family, { id: ref })).status, 400);
+  for (const bad of [ref, "x".repeat(64), [], null])
+    assert.equal((await issue(raw, family, { nonce: bad })).status, 422);
+  const first = await (await issue(raw, family, { nonce })).json();
+  assert.equal(first.id, ref);
+  assert.equal((await issue(raw, family, { nonce })).status, 409);
+  assert.equal((await read("owner", ref)).status, 404);
+  await db
+    .prepare("UPDATE reports SET expires=? WHERE id=?")
+    .bind(now() - 1, ref)
+    .run();
+  const fresh = await (await issue(raw, family, { nonce })).json();
+  assert.equal(fresh.id, ref);
+  assert.notEqual(fresh.upload, first.upload);
+  assert.equal((await post("reports", raw, first.upload)).status, 403);
+  assert.equal((await post("reports", raw, fresh.upload)).status, 201);
+  assert.equal((await issue(raw, family, { nonce })).status, 409);
+  assert.equal((await read("other", ref)).status, 403);
+  for (const key of [ref, nonce, fresh.upload]) {
+    assert.equal((await post("delete", { id: ref }, key)).status, 403);
+    assert.equal((await post("status", { id: ref }, key)).status, 403);
+  }
+  assert.notEqual(
+    (
+      await db
+        .prepare("SELECT object_key FROM reports WHERE id=?")
+        .bind(ref)
+        .first()
+    ).object_key,
+    ref,
+  );
+  const sealed = await (await read("owner", ref)).text();
+  assert.equal(
+    (await openReport(sealed, owner.privateKey, ref, release, "test"))[
+      "fault.json"
+    ].win32,
+    32,
+  );
+  assert.equal((await post("delete", { id: ref }, fresh.receipt)).status, 200);
+  assert.equal((await read("owner", ref)).status, 404);
+  assert.equal((await issue(raw, family, { nonce })).status, 409);
   const k = await (await issue(raw)).json();
   assert.equal((await post("reports", raw, k.upload)).status, 201);
   await db
     .prepare("UPDATE reports SET expires=0,purge=0 WHERE id=?")
     .bind(k.id)
     .run();
+  assert.equal((await read("owner", k.id)).status, 404);
   await ingress.scheduled();
   assert.equal((await bucket.list()).objects.length, 0);
+  // Use the real Go queue and HTTP client against the isolated Worker.
+  // Match the manual ZIP ID to the owner-only read and decrypted object.
+  const dir = mkdtempSync(join(tmpdir(), "reference-"));
+  const routes = [];
+  let delivered = "";
+  const bridge = createServer(async (req, res) => {
+    try {
+      const route = req.url;
+      routes.push(route);
+      if (route === "/v2/availability") {
+        const r = await ingress.fetch("https://input.invalid" + route, {
+          method: "HEAD",
+        });
+        res.writeHead(r.status, Object.fromEntries(r.headers));
+        res.end();
+        return;
+      }
+      const parts = [];
+      for await (const piece of req) parts.push(piece);
+      const body = Buffer.concat(parts);
+      const response = await post(
+        route.slice(4),
+        route === "/v2/reports" ? body : JSON.parse(body),
+        req.headers.authorization?.slice(7),
+      );
+      const ack = await response.json();
+      if (route === "/v2/reports") {
+        assert.equal(response.status, 201);
+        const ownerResponse = await read("owner", ack.id);
+        assert.equal(ownerResponse.status, 200);
+        const result = await openReport(
+          await ownerResponse.text(),
+          owner.privateKey,
+          ack.id,
+          release,
+          "test",
+        );
+        assert.equal(result["fault.json"].win32, 32);
+        delivered = ack.id;
+      }
+      res.writeHead(response.status, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(ack));
+    } catch {
+      res.writeHead(500);
+      res.end();
+    }
+  });
+  await new Promise((ok, reject) =>
+    bridge.once("error", reject).listen(0, "127.0.0.1", ok),
+  );
+  try {
+    await promisify(execFile)(
+      "go",
+      [
+        "test",
+        "-count=1",
+        "-run",
+        "^TestReferenceWorkerBridge$",
+        "./internal/diagnostics",
+      ],
+      {
+        cwd: "..",
+        env: {
+          ...process.env,
+          NOYABOX_TEST_WORKER_PORT: String(bridge.address().port),
+          NOYABOX_TEST_REFERENCE_DIR: dir,
+        },
+      },
+    );
+    assert.match(delivered, /^[a-f0-9]{32}$/);
+    assert.equal(readFileSync(join(dir, "public-id"), "ascii"), delivered);
+    assert.deepEqual(routes, [
+      "/v2/availability",
+      "/v2/grants",
+      "/v2/reports",
+      "/v2/delete",
+    ]);
+    assert.equal((await read("owner", delivered)).status, 404);
+    assert.equal((await bucket.list()).objects.length, 0);
+  } finally {
+    bridge.close();
+    rmSync(dir, { recursive: true });
+  }
   await db.prepare("UPDATE budget SET used=1000").run();
   assert.equal((await issue(raw)).status, 429);
 });

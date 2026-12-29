@@ -115,7 +115,7 @@ try {
         $launchOptions.Environment = @{ APPDATA = $fakeAppData }
     }
     if ($TrayOnly) {
-        Set-Content "$run/noyabox-consent.txt" -NoNewline -Value '1.2'
+        Set-Content "$run/noyabox-consent.txt" -NoNewline -Value '1.3'
         $launchOptions.ArgumentList = @('--camp-tray')
     }
     $openWindow = {
@@ -163,6 +163,9 @@ try {
     if ($DiagnosticOffer) {
         Invoke-MyGoUI wait key=report-decline --settle --timeout 40s | Out-Null
         Save-MyGoScreen startup-offer
+        Invoke-MyGoButton key=report-details
+        Save-MyGoScreen offer-details
+        Invoke-MyGoButton key=report-back
         Invoke-MyGoButton key=report-decline
         if (Test-Path "$profileDir/noyabox-diagnostic-consent") { throw 'Refusal created approval' }
         Invoke-MyGoUI wait --gone key=report-accept --settle --timeout 3s | Out-Null
