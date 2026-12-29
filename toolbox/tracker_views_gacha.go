@@ -53,7 +53,6 @@ func (s *trackerController) overview() {
 	ui.Row().Style(style.Width(style.Fill), style.Align(style.Stretch), style.Gap(14)).Children(func() {
 		card().Style(style.Grow(1.25), style.Basis(0), style.MinWidth(0)).Children(func() {
 			sectionTitle("卡池保底")
-			muted("限时池按主 UP 重置，常驻池按五星重置。记录不足时显示未知。")
 
 			if len(a.Categories) == 0 {
 				ui.Text("暂无卡池记录").Style(style.TextColor(style.Palette.TextMuted))

@@ -103,10 +103,7 @@ func resultPill(result string) {
 	if result == "" || result == "—" {
 		return
 	}
-	badge := pill(result, resultColor(result))
-	if result == "副UP" {
-		badge.Tooltip("概率提升，保底次数继续累计")
-	}
+	pill(result, resultColor(result))
 }
 
 // meter is a slim bar that fills smoothly to value.

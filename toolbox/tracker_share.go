@@ -96,7 +96,6 @@ func (s *trackerController) shareDialog() {
 				ui.Spacer()
 				iconButton(iconClose, "关闭分享卡").OnClick(func() { s.modal = ""; s.p.publish() })
 			})
-			muted(scope + " · 不含 UID 和时间，仅保存到本机。搜索条件不影响汇总。")
 			trackerRow(func() {
 				checkBox(gallery, "最近五星和图鉴").Key("include-draw-items").Disabled(d.Five == 0).OnChange(generate)
 				checkBox(details, fmt.Sprintf("最近 %d 次五星", min(d.Five, tracker.RecentLimit))).Key("include-draw-detail").Disabled(d.Five == 0).OnChange(generate)
@@ -254,11 +253,12 @@ func renderDrawCard(ctx context.Context, d *tracker.DrawReport, opts cardOptions
 			}
 			label([]string{strconv.Itoa(d.Pulls), strconv.Itoa(d.Five), drawMean(d), strconv.Itoa(d.Four)}[i], x, 148, 105, 24, 750, ink)
 		}
-		line := "三星仅计入抽数"
 		if d.UP+d.Secondary+d.Off+d.Unknown > 0 {
-			line = drawBreakdown(d)
+			label(drawBreakdown(d), 34, 190, 435, 14, 600, sub)
+		} else {
+			label("三星", 34, 190, 36, 13, 550, sub)
+			p.FillGradient(rect(70, 195, 20, 8), blueDraw, 4)
 		}
-		label(line, 34, 190, 435, 14, 600, sub)
 		y := float32(236)
 		if len(items) > 0 {
 			h := float32(44 + ((len(items)+5)/6)*76)
@@ -320,11 +320,7 @@ func renderDrawCard(ctx context.Context, d *tracker.DrawReport, opts cardOptions
 				}
 			}
 		}
-		footer := "NoyaBox   /   仅统计已记录的抽取"
-		if len(rows) > 0 {
-			footer += "，首段起点未知"
-		}
-		label(footer, 26, b.H-29, 460, 12, 550, sub)
+		label("NoyaBox", 26, b.H-29, 460, 12, 550, sub)
 	})
 	if err := ctx.Err(); err != nil {
 		return nil, err

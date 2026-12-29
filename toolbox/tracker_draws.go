@@ -103,7 +103,7 @@ func (s *trackerController) drawHeader(d *tracker.DrawReport, scope string, shar
 			ui.Spacer()
 			ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
 				ui.Box().Style(style.Width(17), style.Height(8), style.Radius(4), ui.GradientFill(blueDraw))
-				muted("三星仅计入抽数").Style(style.TextColor(sub))
+				muted("三星").Style(style.TextColor(sub))
 			})
 		})
 	})
@@ -156,7 +156,7 @@ func (s *trackerController) progressLine(d *tracker.DrawReport) {
 	trackerRow(func() {
 		sectionTitle("五星间隔")
 		if d.Scale > 0 {
-			muted(fmt.Sprintf("0 – %d 抽  ·  首段仅计可见记录", d.Scale))
+			muted(fmt.Sprintf("0 – %d 抽", d.Scale))
 		} else if d.Five > 0 {
 			muted("抽取顺序未知")
 		} else {
