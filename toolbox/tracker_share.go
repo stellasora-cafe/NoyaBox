@@ -322,7 +322,7 @@ func renderDrawCard(ctx context.Context, d *tracker.DrawReport, opts cardOptions
 		}
 		footer := style.Of(style.FontSize(12), style.FontWeight(550), style.SingleLine(true), style.FontFeatures("tnum"))
 		left := p.ShapeText("旅人营地 × NoyaBox", footer, 0)
-		right := p.ShapeText("StellaSora Cafe", footer, 0)
+		right := p.ShapeText("StellaSora Café", footer, 0)
 		y = b.H - 29
 		p.Text(left, 26, y, sub)
 		if len(left.Lines) > 0 && len(right.Lines) > 0 {
