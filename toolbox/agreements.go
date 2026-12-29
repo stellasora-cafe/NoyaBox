@@ -73,7 +73,7 @@ func (p *panel) launcherConsent(accepted bool, start, quit, launcher func()) {
 func (p *panel) agreementDialog(a agreement, proceed, decline func()) {
 	t, ctx := p.skin(), ui.Current()
 	const localDiagnostics = "故障摘要在本机保留 7 天，可预览和导出。联网检查诊断服务时会显示来源 IP。"
-	const optionalReports = "诊断遥测默认关闭，需另行同意。授权维护者可通过 ChatGPT 按问题 ID 查看完整报告。报告最多可读 30 天，匿名硬件统计长期保留。"
+	const optionalReports = "诊断遥测默认关闭，需另行同意。授权维护者可查看报告，并按需借助 AI 排障。报告最多可读 30 天，匿名硬件统计长期保留。"
 	title, yes, no := "欢迎使用尘沙工具箱", "同意并继续", "不同意并退出"
 	lines := []string{
 		"打开后，工具箱会查找电脑上的《星塔旅人》，联网更新游戏资讯。工具箱新版会在后台下载并校验，等你点击「重启更新」后安装。",

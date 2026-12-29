@@ -102,12 +102,12 @@ func TestDiagnosticTypedError(t *testing.T) {
 }
 
 func TestDiagnosticPlainLanguage(t *testing.T) {
-	for _, bad := range []string{"硬件组合", "Worker", "Cloudflare", "R2", "D1", "SQL", "JWE", "密钥", "签名", "协议号", "阈值", "重试", "配额", ".json", "ZIP"} {
+	for _, bad := range []string{"ChatGPT", "OpenAI", "硬件组合", "Worker", "Cloudflare", "R2", "D1", "SQL", "JWE", "密钥", "签名", "协议号", "阈值", "重试", "配额", ".json", "ZIP"} {
 		if strings.Contains(offerSummary+privacyDetail+hardwareNotice, bad) {
 			t.Errorf("unexpected detail %q", bad)
 		}
 	}
-	for _, word := range []string{"ChatGPT", "问题 ID", "特定故障", "匿名硬件统计", "30 天", "关闭"} {
+	for _, word := range []string{"授权维护者", "AI 排障", "特定故障", "匿名硬件统计", "30 天", "关闭"} {
 		if !strings.Contains(offerSummary, word) || !strings.Contains(privacyDetail, word) {
 			t.Errorf("missing %q", word)
 		}

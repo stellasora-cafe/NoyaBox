@@ -25,6 +25,7 @@ try {
         if ($Version -cnotmatch '^v\d{1,4}\.\d{1,4}\.\d{1,4}$' -or
             $DiagnosticsOrigin -cnotmatch '\Ahttps://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z' -or
             [string]::IsNullOrWhiteSpace($DiagnosticsDisclosure) -or $DiagnosticsDisclosure.Length -gt 1500 -or
+            $DiagnosticsDisclosure -match 'chat\s*gpt|open\s*ai|cloud\s*flare' -or
             $DiagnosticsDisclosure -match '[\x00-\x1f\x22\x27\x7f]') {
             throw 'Diagnostics requires a v-tag, HTTPS origin and reviewed single-line public disclosure.'
         }

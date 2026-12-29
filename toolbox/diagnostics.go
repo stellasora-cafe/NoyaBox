@@ -472,6 +472,7 @@ func (p *panel) reportDialog() {
 							actionButton("返回摘要").Key("report-back").OnClick(func() { p.prompt = "consent"; p.reportChange() })
 						}
 						p.agreementLinks(toolboxAgreement)
+						p.aboutLink("report-recipients", "查看接收方", toolboxAgreement.link("third-parties")+"#diagnostic-provider")
 					})
 				}
 				if (mode == "fault" || mode == "reference" || mode == "export") && d.ValidReference(p.selected.Event.IssueID) {
