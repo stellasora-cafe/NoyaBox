@@ -1,4 +1,4 @@
-//go:build mygo_automation && devbuild && synthetic_offer
+//go:build mygo_automation && (devbuild || profile_test) && synthetic_offer
 
 package toolbox
 

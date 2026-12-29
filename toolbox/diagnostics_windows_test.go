@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/stellasora-cafe/noyabox"
 	d "github.com/stellasora-cafe/noyabox/internal/diagnostics"
 )
 
@@ -84,19 +85,29 @@ func TestDiagnosticConsent(t *testing.T) {
 }
 
 func TestDiagnosticUpgradeDecision(t *testing.T) {
-	for _, choice := range []string{"decline", "exit", "accept", "offline"} {
-		t.Run(choice, func(t *testing.T) {
-			oldEndpoint, oldDisclosure := d.Endpoint, d.Disclosure
-			d.Endpoint = "https://test.invalid"
-			d.Disclosure = "合成提示"
-			availabilityStub = func() bool { return choice != "offline" }
-			defer func() { availabilityStub = nil; d.Endpoint = oldEndpoint; d.Disclosure = oldDisclosure }()
-			p := dashboardPanel(t)
-			if err := os.WriteFile(p.dataDirectory+"/noyabox-consent.txt", []byte("1.4"), 0600); err != nil {
-				t.Fatal(err)
+	for _, tc := range []struct{ previous, choice string }{
+		{"1.0", "decline"}, {"1.0", "accept"}, {"1.0", "exit"}, {"1.0", "offline"},
+		{"1.4", "decline"}, {"1.5", "decline"}, {"1.5", "accept"}, {"1.6", "decline"}, {"", "decline"},
+	} {
+		choice := tc.choice
+		t.Run(tc.previous+"/"+choice, func(t *testing.T) {
+			oldEndpoint, oldDisclosure, oldVersion := d.Endpoint, d.Disclosure, buildVersion
+			defer func() {
+				availabilityStub = nil
+				d.Endpoint, d.Disclosure, buildVersion = oldEndpoint, oldDisclosure, oldVersion
+			}()
+			// Exercise releaseBuild on ordinary Windows builds. Only the dev build
+			// needs the test.invalid override. Neither makes a network request.
+			buildVersion, d.Endpoint, d.Disclosure = "v0.0.2", "https://fixture.invalid", "合成提示"
+			if noyabox.DevBuild {
+				d.Endpoint = "https://test.invalid"
 			}
-			if HasToolboxConsent(p.dataDirectory) {
-				t.Fatal("old agreement")
+			availabilityStub = func() bool { return choice != "offline" }
+			p := dashboardPanel(t)
+			if tc.previous != "" {
+				if err := os.WriteFile(p.dataDirectory+"/noyabox-consent.txt", []byte(tc.previous), 0600); err != nil {
+					t.Fatal(err)
+				}
 			}
 			ctx, stop := context.WithCancel(t.Context())
 			p.parent = ctx
@@ -106,14 +117,25 @@ func TestDiagnosticUpgradeDecision(t *testing.T) {
 					<-p.reports.Done()
 				}
 			}()
-			v := ui.NewTester(func() { p.launcherConsent(false, p.initReports, func() {}, p.view) }, launcherMinWidth, launcherMinHeight)
-			if p.reports != nil {
-				t.Fatal("before agreement")
+			ready := HasToolboxConsent(p.dataDirectory)
+			if ready {
+				p.initReports()
 			}
-			checkReportLanguage(t, v)
-			clickDashboard(t, v, "同意并继续")
-			if p.reports == nil || !HasToolboxConsent(p.dataDirectory) {
-				t.Fatal("agreement")
+			v := ui.NewTester(func() { p.launcherConsent(ready, p.initReports, func() {}, p.view) }, launcherMinWidth, launcherMinHeight)
+			defer v.Close()
+			if ready != (tc.previous == "1.6") || v.HasText("欢迎使用尘沙工具箱") != (tc.previous == "") ||
+				v.HasText("工具箱协议更新") != (!ready && tc.previous != "") {
+				t.Fatal("wrong startup dialog", v.Texts())
+			}
+			if !ready {
+				if p.reports != nil {
+					t.Fatal("diagnostics started before agreement")
+				}
+				checkReportLanguage(t, v)
+				clickDashboard(t, v, "同意并继续")
+			}
+			if eligible, on, _, _ := p.reports.Status(); !eligible || on || !HasToolboxConsent(p.dataDirectory) {
+				t.Fatal("expected a separate, undecided diagnostic choice")
 			}
 			p.installingUpdate = true
 			p.tryOffer()
@@ -128,7 +150,7 @@ func TestDiagnosticUpgradeDecision(t *testing.T) {
 					t.Fatal("asked offline")
 				}
 			} else {
-				if p.prompt != "consent" || !p.updateBlocked() {
+				if p.prompt != "consent" || !p.updateBlocked() || !v.HasText("愿意开启诊断遥测吗？") {
 					t.Fatal("offer missing or update not deferred", p.prompt)
 				}
 				if choice == "decline" {

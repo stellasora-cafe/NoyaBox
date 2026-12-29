@@ -97,3 +97,56 @@ func TestAgreementVersionsAndPersistence(t *testing.T) {
 	}
 	checkBindings(t, v)
 }
+
+// v1.0.0 wrote the three bytes "1.0" in the regular NoyaBox profile.
+// No separate first-run flag, update receipt or diagnostic grant is required.
+func TestLauncherConsentRenewal(t *testing.T) {
+	p := dashboardPanel(t)
+	files := map[string]string{
+		"noyabox-consent.txt":    "1.0",
+		"camp-consent.txt":       "1.0",
+		"stella-launcher-region": "cn",
+		"stella-appearance.json": `{"dark":true,"hideNews":true,"hideQuick":true,"home":"jp"}`,
+		"stella-download-limit":  "10",
+		"stella-launch-mode":     "steam",
+	}
+	for name, data := range files {
+		if err := os.WriteFile(filepath.Join(p.dataDirectory, name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.appearance = readAppearance(p.dataDirectory)
+	starts, exits := 0, 0
+	launch := func() {
+		p.launcherConsent(HasToolboxConsent(p.dataDirectory), func() {
+			starts++
+			p.loadPreferences()
+		}, func() { exits++ }, p.view)
+	}
+	for _, action := range []string{"不同意并退出", "同意并继续"} {
+		v := ui.NewTester(launch, launcherMinWidth, launcherMinHeight)
+		if p.signals != nil || HasToolboxConsent(p.dataDirectory) || !v.HasText("工具箱协议更新") || v.HasText("欢迎使用尘沙工具箱") ||
+			!v.HasText("服务条款") || !v.HasText("隐私政策") || !v.HasText("v1.6") || v.HasText("查看收集内容") {
+			t.Fatal("expected only the updated terms before startup", v.Texts())
+		}
+		clickDashboard(t, v, action)
+		if action == "不同意并退出" {
+			if starts != 0 || exits != 1 || p.signals != nil {
+				t.Fatal("declining must leave the launcher stopped")
+			}
+		} else {
+			if starts != 1 || !HasToolboxConsent(p.dataDirectory) || p.rateLimit != 10 || p.launchMode != "steam" ||
+				!p.appearance.Dark || !p.appearance.HideNews || !p.appearance.HideQuick || p.appearance.Home != regionJP {
+				t.Fatal("failed to load existing settings after confirmation")
+			}
+			files["noyabox-consent.txt"] = "1.6"
+		}
+		for name, want := range files {
+			if b, err := os.ReadFile(filepath.Join(p.dataDirectory, name)); err != nil || string(b) != want {
+				t.Fatalf("unexpected change to %s after %s", name, action)
+			}
+		}
+		checkBindings(t, v)
+		v.Close()
+	}
+}

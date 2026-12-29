@@ -73,6 +73,9 @@ jobs:
           $env:NOYABOX_TEST_SCREEN = Join-Path $pwd "build/diagnostics.png"
           $env:NOYABOX_CONSENT_SCREEN = Join-Path $pwd "build/consent.png"
           go test -count=1 -run TestDiagnostic ./toolbox
+      - name: Upgrade an isolated v1.0.0 profile and decline diagnostics
+        shell: pwsh
+        run: ./tools/mygo-ui.ps1 -Compact -Light -DiagnosticOffer -UpgradeFromV100 -Scenario {}
       - name: Open the native launcher and preview synthetic data
         shell: pwsh
         run: |
@@ -120,6 +123,8 @@ jobs:
             build/noyabox-*/settings-*.png
             build/noyabox-*/report-preview.png
             build/noyabox-*/welcome.png
+            build/noyabox-*/renewal.png
+            build/noyabox-*/upgrade-offer.png
             build/noyabox-*/startup-offer.png
             build/noyabox-*/light-offer.png
             build/noyabox-*/offer-details.png

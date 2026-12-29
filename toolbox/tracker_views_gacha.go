@@ -364,7 +364,7 @@ func (s *trackerController) poolCard(v tracker.Pool) {
 			s.drawRow(e, recordDate(e.Time), true)
 		}
 		if v.EntriesTotal > len(v.Entries) {
-			muted(fmt.Sprintf("已显示 %d / %d 条，完整记录见详细记录", len(v.Entries), v.EntriesTotal))
+			muted(fmt.Sprintf("已显示 %d / %d 条", len(v.Entries), v.EntriesTotal))
 		}
 	})
 }

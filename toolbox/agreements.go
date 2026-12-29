@@ -28,9 +28,15 @@ var (
 func (a agreement) link(document string) string {
 	return "https://www.stellasora.cafe/" + a.product + "/" + document + "/"
 }
-func (a agreement) accepted(dir string) bool {
+func (a agreement) savedVersion(dir string) string {
 	data, err := os.ReadFile(filepath.Join(dir, a.filename))
-	return err == nil && string(data) == a.version
+	if err != nil {
+		return ""
+	}
+	return string(data)
+}
+func (a agreement) accepted(dir string) bool {
+	return a.savedVersion(dir) == a.version
 }
 func (a agreement) accept(dir string) error {
 	return os.WriteFile(filepath.Join(dir, a.filename), []byte(a.version), 0600)
@@ -90,9 +96,14 @@ func (p *panel) agreementDialog(a agreement, proceed, decline func()) {
 			"新资料只有你能看到。解绑后历史仍会保留，随时可以在营地删除。",
 		}
 		dismiss = decline
-	} else if previous, err := os.ReadFile(filepath.Join(p.dataDirectory, a.filename)); err == nil && string(previous) == "1.5" {
-		title = "工具箱协议更新"
-		lines = []string{localDiagnostics, optionalReports}
+	} else if a == toolboxAgreement {
+		// A previous agreement establishes prior use, never consent to the
+		// updated terms or the separate diagnostic offer.
+		switch a.savedVersion(p.dataDirectory) {
+		case "1.0", "1.1", "1.2", "1.3", "1.4", "1.5":
+			title = "工具箱协议更新"
+			lines = []string{localDiagnostics, optionalReports}
+		}
 	}
 	problem := ui.NewSignal("")
 	p.animatedModal(dismiss, t, func() {

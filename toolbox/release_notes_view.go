@@ -78,7 +78,7 @@ func (p *panel) updateNotesDialog(tag string) {
 				ui.Box().Style(s.Width(42), s.Height(42)).Draw(drawBadge)
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
 					ui.Text(noyabox.NameZH+" "+tag+" 已就绪").Style(s.FontSize(19), s.FontWeight(s.Bold))
-					ui.Text("当前版本 "+aboutVersion()+" · 新版已下载并通过校验").Style(s.FontSize(13), s.TextColor(t.TextMuted))
+					ui.Text("当前版本 "+aboutVersion()).Style(s.FontSize(13), s.TextColor(t.TextMuted))
 				})
 				iconButton(iconClose, "关闭更新日志").Key("close-update-notes").OnClick(dismiss)
 			})
@@ -93,7 +93,7 @@ func (p *panel) updateNotesDialog(tag string) {
 						if body := notes.Get(); body != "" {
 							return body
 						}
-						return "暂时无法获取更新日志，仍可重启更新。"
+						return "暂时无法获取更新日志"
 					}).Style(s.Width(s.Fill), s.FontSize(15), s.LineHeight(1.8)).Selectable()
 				})
 			})

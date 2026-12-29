@@ -7,11 +7,18 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	d "github.com/stellasora-cafe/noyabox/internal/diagnostics"
+	"github.com/stellasora-cafe/noyabox/jploc"
 )
 
 func TestCardSequenceAndTargets(t *testing.T) {
@@ -106,19 +113,62 @@ func TestHomeAnimationAndErrorDetails(t *testing.T) {
 	}
 	v.Key(0, ui.KeyEscape)
 	v.Advance(600 * time.Millisecond)
-	err := errors.New("local manifest: test diagnostic")
+	err := &os.PathError{Op: "open", Path: "LEAK_CANARY", Err: os.ErrPermission}
+	p.reports = &d.Manager{}
+	p.beginReport(launchGameAction).finish(p, err, nil)
+	id := p.current.Event.IssueID
 	p.status = err.Error()
 	p.actionOutcome(launchGameAction, err)
 	p.publish()
 	v.Advance(400 * time.Millisecond)
-	if v.HasText(p.status) || !v.HasText("游戏未能启动") {
+	if strings.Contains(strings.Join(v.Texts(), ""), "LEAK_CANARY") || !v.HasText("游戏未能启动") {
 		t.Fatal("diagnostic shown on home or error lost")
 	}
 	clickDashboard(t, v, "查看详情")
-	if !v.HasText(p.status) {
-		t.Fatal("diagnostic is not available on demand")
+	if !v.HasText("文件访问被拒绝，请检查文件夹权限后重试。") || strings.Contains(strings.Join(v.Texts(), ""), "LEAK_CANARY") {
+		t.Fatal("missing guidance or raw error exposed", v.Texts())
+	}
+	clickDashboard(t, v, "知道了")
+	clickDashboard(t, v, "设置")
+	if strings.Contains(strings.Join(v.Texts(), ""), "LEAK_CANARY") {
+		t.Fatal("raw error escaped through settings status")
+	}
+	clickDashboard(t, v, "本地诊断")
+	p.exportDiagnostics()
+	v.Advance(420 * time.Millisecond)
+	if !d.ValidReference(id) || p.selected.Event.IssueID != id || !v.HasText("预览诊断包") {
+		t.Fatal("diagnostic reference or preview lost")
 	}
 	checkBindings(t, v)
+}
+
+func TestActionFailureDetail(t *testing.T) {
+	for _, tc := range []struct {
+		action string
+		err    error
+		want   string
+	}{
+		{launchGameAction, errors.New("LEAK_CANARY"), "修复游戏"},
+		{updateGame, &url.Error{Op: "Get", URL: "https://test.invalid/LEAK_CANARY", Err: syscall.Errno(32)}, "网络"},
+		{repairGame, replaceFailure(&os.PathError{Op: "rename", Path: "LEAK_CANARY", Err: syscall.Errno(32)}, false), "占用"},
+		{installGame, fmt.Errorf("LEAK_CANARY: %w", syscall.Errno(112)), "空间不足"},
+		{updateGame, diagnosed{kindReadback, errors.New("LEAK_CANARY")}, "校验失败"},
+		{launchGameAction, fmt.Errorf("LEAK_CANARY: %w", twProfile.checkModifiedAssets(nil, make([]gameFile, 3), false)), "3 个游戏文件"},
+	} {
+		got := actionFailureDetail(tc.action, tc.err)
+		if !strings.Contains(got, tc.want) || strings.Contains(got, "LEAK_CANARY") {
+			t.Errorf("%s: %q", tc.action, got)
+		}
+	}
+}
+
+func TestVerificationFailureKeepsCounts(t *testing.T) {
+	_, err := reportVerification(regionJP, nil, []gameFile{{Path: "LEAK_CANARY"}}, jploc.InstallStatus{})
+	p := &panel{}
+	p.actionOutcome(verifyGame, err)
+	if p.outcome.title != "游戏文件校验异常" || p.outcome.detail != "官方原件 0 个，已汉化 0 个，缺失或异常 1 个。外部汉化文件未校验。请修复游戏。" {
+		t.Fatal(p.outcome)
+	}
 }
 
 func TestQueuedLaunchCanBeCanceled(t *testing.T) {
