@@ -70,7 +70,11 @@ func (m *Manager) Available(ctx context.Context) bool {
 		return false
 	}
 	defer r.Body.Close()
-	return r.StatusCode == 204 && r.Header.Get("Noyabox-Policy") == Number(grantPolicy) &&
-		r.Header.Get("Noyabox-Retention-Days") == Number(remoteDays) &&
-		r.Header.Get("Noyabox-Hardware") == "2" && r.Header.Get("Noyabox-Reference") == "1" && r.Header.Get("Noyabox-Release") == m.release
+	matches := func(name, want string) bool {
+		v := r.Header.Values("Noyabox-" + name)
+		return len(v) == 1 && v[0] == want
+	}
+	return r.StatusCode == http.StatusNoContent && matches("Policy", Number(grantPolicy)) &&
+		matches("Storage-Format", "zip-1") && matches("Retention-Days", Number(remoteDays)) &&
+		matches("Hardware", "3") && matches("Reference", "1") && matches("Release", m.release)
 }

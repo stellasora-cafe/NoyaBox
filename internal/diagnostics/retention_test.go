@@ -46,11 +46,21 @@ func TestReceiptAndLocalWindows(t *testing.T) {
 }
 
 func TestOnlyMatchingServiceOffersNewPurpose(t *testing.T) {
-	for _, h := range [][3]string{{"3", "", ""}, {"3", "30", "1"}, {"4", "7", "1"}, {"4", "30", ""}, {"4", "30", "2"}, {"4", "30", "1"}, {"5", "30", "1"}, {"5", "7", "2"}, {"5", "30", "2"}} {
+	for _, h := range [][4]string{
+		{"3", "", "", ""}, {"4", "30", "1", ""}, {"5", "30", "2", ""}, {"5", "30", "2", "zip-1"},
+		{"6", "30", "2", ""}, {"6", "30", "2", "other"}, {"6", "7", "2", "zip-1"}, {"6", "30", "1", "zip-1"},
+		{"6", "30", "3", "duplicate"}, {"6", "30", "2", "zip-1"}, {"6", "30", "3", "zip-1"}, {"6", "30", "3", ""}, {"6", "7", "3", "zip-1"},
+	} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Noyabox-Policy", h[0])
 			w.Header().Set("Noyabox-Retention-Days", h[1])
 			w.Header().Set("Noyabox-Hardware", h[2])
+			if h[3] == "duplicate" {
+				w.Header().Add("Noyabox-Storage-Format", "zip-1")
+			}
+			if h[3] != "" {
+				w.Header().Add("Noyabox-Storage-Format", h[3])
+			}
 			w.Header().Set("Noyabox-Reference", "1")
 			w.Header().Set("Noyabox-Release", "v0.0.2")
 			w.WriteHeader(204)
@@ -58,7 +68,7 @@ func TestOnlyMatchingServiceOffersNewPurpose(t *testing.T) {
 		m := &Manager{dir: t.TempDir(), base: server.URL, release: "v0.0.2"}
 		ok := m.Available(t.Context())
 		server.Close()
-		if ok != (h == [3]string{"5", "30", "2"}) {
+		if ok != (h == [4]string{"6", "30", "3", "zip-1"}) {
 			t.Fatal("availability", h)
 		}
 	}

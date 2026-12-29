@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	d "github.com/stellasora-cafe/noyabox/internal/diagnostics"
 )
 
 // Each version covers that product's terms and privacy policy together.
@@ -20,7 +21,7 @@ type agreement struct {
 }
 
 var (
-	toolboxAgreement = agreement{"noyabox", "noyabox-consent.txt", "1.5"}
+	toolboxAgreement = agreement{"noyabox", "noyabox-consent.txt", d.AgreementVersion}
 	campAgreement    = agreement{"trekker-camp", "camp-consent.txt", "1.0"}
 )
 
@@ -77,8 +78,8 @@ func (p *panel) launcherConsent(accepted bool, start, quit, launcher func()) {
 
 func (p *panel) agreementDialog(a agreement, proceed, decline func()) {
 	t, ctx := p.skin(), ui.Current()
-	const localDiagnostics = "新版在本机保留最多 7 天的故障摘要。诊断 ZIP 含硬件与显卡驱动，可预览后另存。仅配置服务的版本会匿名检查服务可用性，连接会暴露来源 IP。"
-	const optionalReports = "诊断遥测默认关闭，需另行同意。开启后，报告最多可读 30 天，匿名硬件统计永久保留。"
+	const localDiagnostics = "故障摘要在本机保留 7 天，可导出或清除。"
+	const optionalReports = "诊断遥测默认关闭，需单独同意。"
 	title, yes, no := "欢迎使用尘沙工具箱", "同意并继续", "不同意并退出"
 	lines := []string{
 		"打开后，工具箱会查找电脑上的《星塔旅人》，联网更新游戏资讯。工具箱新版会在后台下载并校验，等你点击「重启更新」后安装。",
@@ -99,9 +100,9 @@ func (p *panel) agreementDialog(a agreement, proceed, decline func()) {
 		// A previous agreement establishes prior use, never consent to the
 		// updated terms or the separate diagnostic offer.
 		switch a.savedVersion(p.dataDirectory) {
-		case "1.0", "1.1", "1.2", "1.3", "1.4":
+		case "1.0", "1.1", "1.2", "1.3", "1.4", "1.5":
 			title = "工具箱协议更新"
-			lines = []string{localDiagnostics, optionalReports}
+			lines = []string{localDiagnostics, optionalReports + "旧授权不沿用。"}
 		}
 	}
 	problem := ui.NewSignal("")

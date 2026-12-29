@@ -105,9 +105,11 @@ func TestReferenceWorkerBridge(t *testing.T) {
 	a.Identify()
 	b.Identify()
 	m := referenceManager(t, "http://127.0.0.1:"+strconv.Itoa(int(port)), b)
+	m.collect = func() object { return probe(Snapshot{}) }
 	if !m.Available(t.Context()) || m.Set(true) != nil {
 		t.Fatal("availability")
 	}
+	<-m.sampleDone
 	now := time.Now().Unix()
 	m.process(job{a, 1}, now)
 	m.process(job{b, 1}, now+1)

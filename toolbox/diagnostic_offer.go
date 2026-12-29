@@ -3,6 +3,8 @@ package toolbox
 
 import (
 	"context"
+	"strings"
+
 	d "github.com/stellasora-cafe/noyabox/internal/diagnostics"
 	"github.com/stellasora-cafe/noyabox/internal/evidence"
 )
@@ -34,10 +36,22 @@ func (p *panel) observeNetwork() {
 	}
 }
 func historyCaption(e d.Event) string {
-	if e.Patch != nil {
-		return e.Patch.Stage + " / " + e.Patch.Reason
+	switch e.Kind {
+	case d.PatchSuccess:
+		return "补丁文件已处理"
+	case d.PatchRecovered:
+		return "补丁已恢复可用"
+	case d.PatchWaiting:
+		return "等待补丁适配"
+	case d.PatchSummary:
+		return "补丁检查"
+	case d.Traffic:
+		return "网络摘要"
+	case d.Finish:
+		return "操作已完成"
 	}
-	return e.Kind.Rule().Stage + " / " + e.Kind.Rule().Code
+	title, _, _ := strings.Cut(faultTip(e), "。")
+	return title
 }
 func (p *panel) offerBusy() bool {
 	return p.installingUpdate || p.toolboxChecking || p.scanning || p.updateBlocked() || p.alertTitle != "" || p.regionsOpen || p.locLoading || p.restarting || p.overlayBusy != nil && p.overlayBusy()
@@ -81,7 +95,7 @@ func (p *panel) checkOffer(manual bool) {
 				p.tryOffer()
 			}
 		} else if manual {
-			p.notice = "诊断服务当前不可用，仍可导出本地 ZIP。"
+			p.notice = "暂时无法开启，仍可导出到本机。"
 		}
 		p.reportChange()
 	}

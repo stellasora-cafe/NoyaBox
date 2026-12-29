@@ -68,6 +68,9 @@ type Manager struct {
 	state              persistent
 	ctx                context.Context
 	cancel             context.CancelFunc
+	stopSample         context.CancelFunc
+	sampleDone         chan struct{}
+	collect            func() object
 	generation         uint64
 
 	on     bool
@@ -124,6 +127,10 @@ func Open(ctx context.Context, dir, release string, enabledBuild bool, notify fu
 	u, err := url.Parse(Endpoint)
 	if enabledBuild && releaseRE.MatchString(release) && err == nil && u.Hostname() != "" && u.User == nil && u.Scheme == "https" && Endpoint == "https://"+u.Host && strings.TrimSpace(Disclosure) != "" {
 		m.base = Endpoint
+		// Reserved offline test origins must never inspect the runner's hardware.
+		if !strings.HasSuffix(strings.ToLower(u.Hostname()), ".invalid") {
+			m.collect = samplePlatform
+		}
 	}
 	_ = json.Unmarshal(read(dir, preferencesFile, 256), &m.prefs)
 	var logs []Event
@@ -227,6 +234,10 @@ func (m *Manager) persist() error {
 	return save(m.dir, stateFile, data)
 }
 func (m *Manager) drop() {
+	if m.stopSample != nil {
+		m.stopSample()
+		m.stopSample = nil
+	}
 	m.state.Policy = ""
 	m.state.Recent = nil
 	for i, p := range m.state.Items {
@@ -245,6 +256,9 @@ func (m *Manager) drop() {
 func (m *Manager) Set(on bool) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if on && m.on {
+		return nil
+	}
 	m.generation++
 	evidence.Traffic.Reset()
 	m.on = false
@@ -285,6 +299,7 @@ func (m *Manager) Set(on bool) error {
 			return err
 		}
 		m.on = true
+		m.startSample()
 		return nil
 	}
 	// Invalidate the independent marker first, even if DPAPI is unavailable.
@@ -509,6 +524,12 @@ func (m *Manager) loop() {
 	for {
 		select {
 		case <-m.ctx.Done():
+			m.mu.Lock()
+			done := m.sampleDone
+			m.mu.Unlock()
+			if done != nil {
+				<-done
+			}
 			m.flush(time.Now().Unix(), false)
 			return
 		case j := <-m.events:

@@ -123,9 +123,5 @@ func patchSummary(e d.Event) string {
 		return ""
 	}
 	c := a.Counts
-	labels := "秘纹、角色立绘、剧情立绘、卡池封面、图标、动态模型"
-	if e.Region == "jp" {
-		labels = "文本字幕、字体、界面图片"
-	}
-	return fmt.Sprintf("\n阶段 %s · %s · 基础包 R%d\n候选 %d，缺失 %d，已存在 %d，写入 %d，还原 %d。\n模块按%s排列，各行依次为候选、缺失、已存在、写入、还原。仅反映文件状态，不能证明游戏画面已改变。", a.Stage, a.Reason, a.Revision, c.Candidates, c.Missing, c.Present, c.Written, c.Restored, labels)
+	return fmt.Sprintf("\n候选 %d，缺失 %d，已有 %d，写入 %d，还原 %d。\n仅核对文件，游戏画面请在游戏内确认。", c.Candidates, c.Missing, c.Present, c.Written, c.Restored)
 }

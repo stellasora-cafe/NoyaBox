@@ -17,8 +17,9 @@ import (
 	"time"
 )
 
-const Policy = "1.5/diagnostics-3/ref-1/30d/hardware-2"
-const grantPolicy = 5
+const AgreementVersion = "1.6"
+const Policy = AgreementVersion + "/diagnostics-3/ref-1/30d/hardware-3/zip-1"
+const grantPolicy = 6
 const remoteDays = 30
 const Unknown = "unknown"
 
@@ -67,20 +68,20 @@ type rule struct {
 }
 
 var rules = []rule{
-	{"local", "operation", "unknown", 0, "请重试，若问题持续可保存诊断包。"},
-	{"app.update", "verify_feed", "signature_invalid", 0, "更新清单未通过签名验证。请停止安装，稍后从官方渠道重试。"},
+	{"local", "operation", "unknown", 0, "请再试一次，若问题持续可保存诊断包。"},
+	{"app.update", "verify_feed", "signature_invalid", 0, "无法确认更新来源。请停止安装，稍后从星塔咖啡厅重新下载。"},
 	{"app.update", "verify_file", "hash_mismatch", 0, "更新文件校验失败。请重新检查更新，不要运行未验证文件。"},
 	{"app.update", "swap", "replace_failed", 5, "程序目录拒绝写入。请核对安装目录的权限。"},
-	{"app.update", "swap", "replace_failed", 32, "更新文件正被占用。请退出其他工具箱实例后重试。"},
+	{"app.update", "swap", "replace_failed", 32, "更新文件正被占用。请关闭其他工具箱窗口后再试。"},
 	{"app.update", "rollback", "restore_failed", 0, "自动恢复失败。请保留原程序备份并联系维护者。"},
-	{"game.transfer", "range", "bad_range", 0, "服务器返回的续传范围不符。请检查代理或切换网络后重试。"},
-	{"game.transfer", "readback", "hash_mismatch", 0, "文件回读校验未通过。请检查磁盘空间和网络，再试修复。"},
+	{"game.transfer", "range", "bad_range", 0, "无法继续下载。请检查代理或切换网络。"},
+	{"game.transfer", "readback", "hash_mismatch", 0, "文件校验失败。请检查磁盘空间和网络，再修复游戏。"},
 	{"game.transfer", "replace", "sharing_violation", 32, "文件校验通过，但替换时被占用。请退出游戏再修复。"},
 	{"game.transfer", "replace", "access_denied", 5, "文件替换被拒绝。请检查游戏目录写入权限。"},
 	{"local", "launch", "launch_failed", 0, "启动未完成。请检查游戏是否正在运行，必要时修复文件。"},
 	{"local", "patch", "patch_failed", 0, "补丁未完成。请保留备份，检查客户端版本并尝试还原。"},
 	{"local", "sync", "identity_mismatch", 0, "档案身份不符，已停止合并。请核对区服和绑定。"},
-	{"local", "fetch", "network", 0, "请检查网络连接后重试。"},
+	{"local", "fetch", "network", 0, "请检查网络连接后再试。"},
 	{"local", "write", "disk_full", 112, "空间不足。请为游戏和临时文件腾出空间。"},
 	{"local", "init", "startup", 0, "启动组件未就绪。请检查工具箱安装。"},
 	{"local", "display", "display", 0, "检查显示比例和显卡驱动。"},
@@ -93,8 +94,8 @@ var rules = []rule{
 	{"local", "availability", "available_again", 0, "此前不可用的基础包现已可用。"},
 	{"local", "patch", "file_result", 0, "仅验证文件和所选模块，无法确认游戏内画面效果。"},
 	{"local", "availability", "waiting", 0, "暂时不能安装，请先完成游戏更新或等待适配。"},
-	{"network.pressure", "background", "repeated_pressure", 0, "后台请求出现流量或请求量异常并伴随失败，不能据此认定其他应用受影响。"},
-	{"local", "network", "network_summary", 0, "仅统计本工具箱近五分钟的业务请求，不读取其他应用流量。"},
+	{"network.pressure", "background", "repeated_pressure", 0, "后台请求频繁失败。请检查网络连接。"},
+	{"local", "network", "network_summary", 0, "仅统计工具箱最近的网络请求。"},
 }
 
 func (k Kind) Rule() rule {
@@ -294,8 +295,8 @@ func (s Snapshot) make(auto bool, uid string, hardware bool, count int) (Bundle,
 		names = append(names, "identity.json")
 	}
 	m := object{"schema": 3, "policy": 3, "kind": kind, "release": s.Release, "family": r.Family, "entries": names}
-	// The remote ZIP stays byte-compatible with v3. Its reference is
-	// authenticated by the protected JWE header. A local copy has no envelope.
+	// Automatic ZIPs have no identifiers. The server assigns their storage
+	// key and maps the issue reference separately.
 	if !auto && e.IssueID != "" {
 		m["issue_id"] = e.IssueID
 	}

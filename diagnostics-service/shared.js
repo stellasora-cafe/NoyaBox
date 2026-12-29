@@ -54,3 +54,12 @@ export async function fields(req, keys, alternative) {
     throw Error("fields");
   return o;
 }
+
+// Only exact object names minted by the corresponding writer are readable.
+export const plainKey = /^v5\/[0-9a-f]{48}$/;
+export const sealedKey = /^(?:v4\/)?[0-9a-f]{48}$/;
+export function objectDays(key) {
+  if (plainKey.test(key)) return 30;
+  if (!sealedKey.test(key)) return 0;
+  return key.startsWith("v4/") ? 30 : 7;
+}

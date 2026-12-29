@@ -13,12 +13,6 @@ const families = [
   "AMD Ryzen 9",
   "AMD Ryzen AI",
 ];
-const cpu = new Map(
-  models.cpu.map((name) => [
-    name,
-    families.find((f) => name.startsWith(f + " ") || name.startsWith(f + "-")),
-  ]),
-);
 const labels = {
   gpu: new Set(
     ["intel", "nvidia", "amd", "qualcomm"].flatMap((k) => models[k]),
@@ -37,77 +31,73 @@ const labels = {
 const minimum = 10,
   step = 10,
   batch = 50;
-function band(mib, limits, key) {
-  if (!Number.isSafeInteger(mib) || mib <= 0) return;
-  const i = limits.findIndex((n) => mib <= n * 1024);
-  return [...labels[key]][i < 0 ? limits.length : i];
-}
-export function dimensions(system) {
-  // At most one vote per dimension. No guessing from the first of multiple cards.
-  const card =
-    system.gpus[
-      Number.isInteger(system.render_slot)
-        ? system.render_slot
-        : system.gpus.length === 1
-          ? 0
-          : -1
-    ];
-  const values = {
-    gpu: card?.model,
-    cpu: cpu.get(system.cpu.model),
-    ram: band(system.ram_mib, [8, 16, 32, 64], "ram"),
-    vram: band(card?.dedicated_mib, [2, 4, 8, 12, 16], "vram"),
-  };
-  return Object.entries(values).filter(([key, value]) =>
-    labels[key].has(value),
-  );
-}
-
-// D1 batch is transactional. Every statement is gated on the same still-live
-// write claim as the final ready transition. Cancellation or replay contributes
-// nothing. No separate ledger of samples or membership is kept.
-export async function accept(db, id, key, expiry, values) {
-  const claimed = "id=? AND object_key=? AND state='storing'";
-  const gate = `EXISTS(SELECT 1 FROM reports WHERE ${claimed})`;
-  const statements = values.map(([dimension, label]) =>
-    db
-      .prepare(
-        `INSERT INTO hardware(dimension,label,samples) SELECT ?,?,1 WHERE ${gate}
- ON CONFLICT(dimension,label) DO UPDATE SET samples=samples+1`,
-      )
-      .bind(dimension, label, id, key),
-  );
-  if (values.length) {
-    statements.push(
-      db
-        .prepare(
-          `INSERT INTO hardware_batch(slot,n) SELECT 1,1 WHERE ${gate}
-     ON CONFLICT(slot) DO UPDATE SET n=(n+1)%?`,
-        )
-        .bind(id, key, batch),
-      db
-        .prepare(
-          `UPDATE hardware SET shown=samples-samples%?
-    WHERE (SELECT n FROM hardware_batch WHERE slot=1)=0 AND ${gate}
-    AND samples>=? AND samples-shown>=?`,
-        )
-        .bind(step, id, key, minimum, step),
-    );
+// These are independent categories, never an inventory. Empty strings and 0
+// mean unavailable. Accept only canonical labels and integer band indices.
+export function sampleValues({ gpu, cpu, ram, vram }) {
+  const values = [];
+  for (const [key, name] of [
+    ["gpu", gpu],
+    ["cpu", cpu],
+  ]) {
+    if (name === "") continue;
+    if (!labels[key].has(name)) return null;
+    values.push([key, name]);
   }
-  statements.push(
-    db
-      .prepare(
-        `UPDATE reports SET state='ready',expires=?,purge=? WHERE ${claimed}`,
-      )
-      .bind(expiry, expiry, id, key),
-  );
-  return (await db.batch(statements)).at(-1).meta.changes === 1;
+  for (const [key, index] of [
+    ["ram", ram],
+    ["vram", vram],
+  ]) {
+    if (!Number.isInteger(index) || index < 0 || index > labels[key].size)
+      return null;
+    if (index) values.push([key, [...labels[key]][index - 1]]);
+  }
+  return values.length ? values : null;
 }
 
-export async function leaderboard(db) {
+// Only a nonce proof and a coarse expiry survive. A random, per-attempt
+// claim gates every mutation in this D1 transaction, and is cleared before
+// commit. Even a retry with changed values cannot cast a second vote.
+export async function contribute(db, proof, expiry, values) {
+  const claim = crypto.randomUUID();
+  const gate = "EXISTS(SELECT 1 FROM hardware_dedup WHERE proof=? AND claim=?)";
+  const statements = [
+    db
+      .prepare("INSERT OR IGNORE INTO hardware_dedup VALUES(?,?,?)")
+      .bind(proof, expiry, claim),
+    ...values.map(([dimension, label]) =>
+      db
+        .prepare(
+          `INSERT INTO hardware_opt_ins(dimension,label,samples) SELECT ?,?,1 WHERE ${gate}
+        ON CONFLICT(dimension,label) DO UPDATE SET samples=samples+1`,
+        )
+        .bind(dimension, label, proof, claim),
+    ),
+    db
+      .prepare(
+        `INSERT INTO hardware_opt_in_batch(slot,n) SELECT 1,1 WHERE ${gate}
+        ON CONFLICT(slot) DO UPDATE SET n=(n+1)%?`,
+      )
+      .bind(proof, claim, batch),
+    db
+      .prepare(
+        `UPDATE hardware_opt_ins SET shown=samples-samples%?
+        WHERE (SELECT n FROM hardware_opt_in_batch WHERE slot=1)=0 AND ${gate}
+          AND samples>=? AND samples-shown>=?`,
+      )
+      .bind(step, proof, claim, minimum, step),
+    db
+      .prepare("UPDATE hardware_dedup SET claim=NULL WHERE proof=? AND claim=?")
+      .bind(proof, claim),
+  ];
+  await db.batch(statements);
+}
+
+export async function leaderboard(db, optIns = false) {
   const { results } = await db
     .prepare(
-      "SELECT dimension,label,shown FROM hardware WHERE shown>=? ORDER BY shown DESC,label ASC",
+      optIns
+        ? "SELECT dimension,label,shown FROM hardware_opt_ins WHERE shown>=? ORDER BY shown DESC,label ASC"
+        : "SELECT dimension,label,shown FROM hardware WHERE shown>=? ORDER BY shown DESC,label ASC",
     )
     .bind(minimum)
     .all();
@@ -124,5 +114,7 @@ export async function leaderboard(db) {
     for (const { label, shown } of group.slice(0, 20))
       rows.push({ dimension, label, count: shown });
   }
+  if (optIns)
+    return { version: 2, unit: "opt_ins", minimum, step, batch, rows };
   return { version: 1, unit: "fault_reports", minimum, step, batch, rows };
 }

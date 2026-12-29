@@ -9,10 +9,19 @@ import (
 
 func init() {
 	d.Endpoint = "https://test.invalid"
-	d.Disclosure = "隔离测试，仅模拟可用状态，不连接真实服务。"
+	d.Disclosure = reviewedNotice
 	availabilityStub = func() bool { return true }
 	openIssuePage = func(string) error { return nil }
+	// Second press exercises the local-only mismatch branch.
+	transferShown := false
 	syntheticFailure = func(p *panel) {
+		if transferShown {
+			p.campState.MismatchUID, p.campState.MismatchRegion = "100001", "cn"
+			p.accountFailure("cn")
+			p.exportDiagnostics()
+			return
+		}
+		transferShown = true
 		op := p.beginReport(repairGame)
 		op.finish(p, replaceFailure(syscall.Errno(32), false), &downloadRate{})
 		p.reportChange()
