@@ -366,6 +366,40 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
   } finally {
     jwks.mock.restore();
   }
+  // In a rollback only the intake closes. The approved reader, status,
+  // deletion and cleanup must remain available on the same bindings.
+  const paused = (path, init = {}) =>
+    worker.fetch(new Request("https://input.invalid/v2/" + path, init), {
+      ENABLED: "no",
+      INGRESS: "input.invalid",
+      RELEASE: release,
+      DB: db,
+      REPORTS: bucket,
+      LIMIT: { limit: async () => ({ success: true }) },
+    });
+  assert.equal((await paused("availability", { method: "HEAD" })).status, 503);
+  const json = {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id }),
+  };
+  assert.equal((await paused("grants", json)).status, 503);
+  assert.equal(
+    (
+      await paused("reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/zip" },
+        body: raw,
+      })
+    ).status,
+    503,
+  );
+  assert.equal((await paused("delete", json)).status, 403);
+  const proof = {
+    ...json,
+    headers: { ...json.headers, Authorization: "Bearer " + receipt },
+  };
+  assert.equal((await (await paused("status", proof)).json()).state, "ready");
   const opts = { httpMetadata: { contentType: "application/zip" } };
   const badDocs = unpack();
   badDocs["manifest.json"].release = "LEAK_CANARY";
@@ -432,7 +466,7 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
     .bind(now() - 1, dead.id)
     .run();
   assert.equal((await post("reports", raw, dead.upload)).status, 403);
-  assert.equal((await post("delete", { id }, receipt)).status, 200);
+  assert.equal((await paused("delete", proof)).status, 200);
   assert.equal((await read("owner")).status, 404);
   assert.equal((await bucket.list()).objects.length, 0);
   assert.equal((await post("delete", { id }, receipt)).status, 200);

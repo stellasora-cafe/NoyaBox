@@ -20,7 +20,7 @@ func TestDiagnosticConsent(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	endpoint, disclosure := d.Endpoint, d.Disclosure
 	defer func() { d.Endpoint, d.Disclosure = endpoint, disclosure }()
-	d.Endpoint, d.Disclosure = "https://example.invalid", "合成测试告知。此测试不会发送任何报告。"
+	d.Endpoint, d.Disclosure = "https://example.invalid", "星塔咖啡厅玩家团队 · hello@stellasora.cafe · 存于亚太地区，可能跨境处理。"
 	p.reports = d.Open(ctx, p.dataDirectory, "v0.0.2", true, func() {})
 	defer func() { cancel(); <-p.reports.Done() }()
 	view := ui.NewTester(p.view, launcherMinWidth, launcherMinHeight)
@@ -30,21 +30,7 @@ func TestDiagnosticConsent(t *testing.T) {
 	if !view.HasText("查看收集内容") || strings.Contains(strings.Join(view.Texts(), ""), d.Disclosure) || !view.HasText(offerSummary) || !strings.Contains(offerSummary, "匿名硬件统计长期保留") || !strings.Contains(offerSummary, "30 天") {
 		t.Fatal("missing summary")
 	}
-	capture := func(suffix string) {
-		t.Helper()
-		if path := os.Getenv("NOYABOX_CONSENT_SCREEN"); path != "" {
-			view.Advance(time.Second)
-			f, e := os.Create(strings.TrimSuffix(path, ".png") + suffix + ".png")
-			if e != nil {
-				t.Fatal(e)
-			}
-			defer f.Close()
-			if e := png.Encode(f, view.Image()); e != nil {
-				t.Fatal(e)
-			}
-		}
-	}
-	capture("")
+	captureDiagnostic(t, view, "")
 	if view.Focused("开启诊断遥测（推荐）") {
 		t.Fatal("default acceptance focus")
 	}
@@ -57,7 +43,7 @@ func TestDiagnosticConsent(t *testing.T) {
 		t.Fatal("unexpected keyboard choice", p.prompt)
 	}
 	clickDashboard(t, view, "查看收集内容")
-	capture("-details")
+	captureDiagnostic(t, view, "-details")
 	for _, scale := range []float32{1, 1.5, 2} {
 		view.SetScale(scale)
 		for _, name := range []string{"返回摘要", "隐私政策", "暂不开启", "开启诊断遥测（推荐）"} {
@@ -81,11 +67,11 @@ func TestDiagnosticConsent(t *testing.T) {
 		}
 	}
 	assertOn(false)
-	capture("-off")
+	captureDiagnostic(t, view, "-off")
 	clickDashboard(t, view, "了解并开启")
 	clickDashboard(t, view, "开启诊断遥测（推荐）")
 	assertOn(true)
-	capture("-on")
+	captureDiagnostic(t, view, "-on")
 	if view.HasText("停止统计并清空待发") || !strings.Contains(strings.Join(view.Texts(), ""), "匿名硬件统计长期保留") {
 		t.Fatal("unexpected separate statistics control or missing notice")
 	}
@@ -209,5 +195,23 @@ func TestDiagnosticConsentThemes(t *testing.T) {
 				t.Fatal("keyboard refusal failed")
 			}
 		})
+	}
+}
+
+func TestDiagnosticRenewalWindow(t *testing.T) {
+	p := dashboardPanel(t)
+	if err := os.WriteFile(p.dataDirectory+"/noyabox-consent.txt", []byte("1.5"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	v := ui.NewTester(func() { p.launcherConsent(HasToolboxConsent(p.dataDirectory), func() {}, func() {}, p.view) }, launcherMinWidth, launcherMinHeight)
+	defer v.Close()
+	v.Advance(time.Second)
+	if !v.HasText("工具箱协议更新") || !v.HasText("v1.6") || v.HasText("欢迎使用尘沙工具箱") || v.HasText("开启诊断遥测（推荐）") {
+		t.Fatal("expected updated terms only")
+	}
+	captureDiagnostic(t, v, "-renewal")
+	clickDashboard(t, v, "不同意并退出")
+	if HasToolboxConsent(p.dataDirectory) {
+		t.Fatal("decline saved consent")
 	}
 }

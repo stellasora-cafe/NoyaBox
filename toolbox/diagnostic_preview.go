@@ -100,7 +100,17 @@ func previewValue(out *strings.Builder, value any, indent string) {
 	}
 }
 
+// These labels describe constrained report values, never exception text.
+var previewTerms = map[string]string{
+	"operation": "当前操作", "verify_feed": "检查更新来源", "verify_file": "检查更新文件", "swap": "替换程序", "rollback": "恢复旧版本", "range": "继续下载", "persistent": "修复资源", "launch": "启动", "sync": "同步", "fetch": "获取内容", "write": "写入", "init": "初始化", "display": "显示", "complete": "完成", "post_wait": "恢复响应", "availability": "可用性检查", "background": "后台请求",
+	"signature_invalid": "无法确认更新来源", "signature": "来源无法确认", "hash_mismatch": "文件校验失败", "replace_failed": "替换失败", "restore_failed": "恢复失败", "bad_range": "无法继续下载", "access_denied": "写入被拒绝", "launch_failed": "启动失败", "patch_failed": "补丁未完成", "identity_mismatch": "账号不匹配", "network": "网络", "disk_full": "空间不足", "startup": "启动", "partial_repair": "部分修复", "recovered": "已恢复", "install_disabled": "不可安装", "patch_blocked": "补丁受阻", "patch_state": "补丁状态", "available_again": "恢复可用", "file_result": "文件处理结果", "waiting": "等待适配", "repeated_pressure": "后台请求异常", "network_summary": "网络摘要",
+	"install": "安装", "patch": "补丁", "update": "更新", "download": "下载", "news": "公告", "artwork": "图片", "none": "无", "primary": "主站", "backup": "备用", "both": "主站和备用", "accepted206": "继续下载", "restart200": "重新下载", "complete_part": "已完整", "mixed": "多种", "2_3": "2 至 3", "4_plus": "至少 4", "unavailable": "不可用", "partial": "部分完成", "skipped": "已跳过", "other": "其他", "win11": "Windows 11", "win10": "Windows 10", "game": "游戏", "program": "工具箱", "fixed": "本地磁盘", "d3d11": "Direct3D 11",
+}
+
 func previewLabel(value string) string {
+	if label, ok := previewTerms[value]; ok {
+		return label
+	}
 	switch value {
 	case "manual":
 		return "手动导出"

@@ -80,9 +80,11 @@ jobs:
             Invoke-MyGoButton key=theme
             Invoke-MyGoButton key=settings
             Invoke-MyGoButton key=diagnostics
+            Save-MyGoScreen settings-off
             Invoke-MyGoButton key=reports-on
             Save-MyGoScreen light-offer
             Invoke-MyGoButton key=report-accept
+            Save-MyGoScreen settings-on
             Invoke-MyGoButton key=reports-off
             Invoke-MyGoButton key=report-fixture
             Invoke-MyGoUI wait key=copy-issue --settle --timeout 8s
@@ -90,9 +92,20 @@ jobs:
             Invoke-MyGoButton key=copy-issue
             Invoke-MyGoUI wait --text '已复制' --timeout 8s --settle
             Invoke-MyGoButton key=report-confirm
+            Save-MyGoScreen report-export
             Invoke-MyGoButton key=report-confirm
             Invoke-MyGoUI wait --text '只保存到本机' --timeout 8s --settle
             Save-MyGoScreen report-preview
+            Invoke-MyGoButton key=report-cancel
+            Invoke-MyGoButton key=report-fixture
+            Invoke-MyGoButton key=report-confirm
+            foreach ($state in 'default', 'attached', 'removed') {
+              if ($state -ne 'default') { Invoke-MyGoButton key=diagnostic-uid }
+              Invoke-MyGoUI wait key=diagnostic-uid --settle --timeout 8s | Out-Null
+              Save-MyGoScreen "account-$state"
+              $hasIdentity = Select-String -LiteralPath "$run/account-$state.txt" -Quiet -SimpleMatch -Pattern '本次附带的身份'
+              if ($hasIdentity -ne ($state -eq 'attached')) { throw "Incorrect identity preview in $state" }
+            }
             Invoke-MyGoButton key=report-cancel
           }
       - uses: actions/upload-artifact@v4
@@ -102,7 +115,11 @@ jobs:
             build/diagnostics.png
             build/consent.png
             build/consent-*.png
+            build/noyabox-*/account-*.png
+            build/noyabox-*/report-export.png
+            build/noyabox-*/settings-*.png
             build/noyabox-*/report-preview.png
+            build/noyabox-*/welcome.png
             build/noyabox-*/startup-offer.png
             build/noyabox-*/light-offer.png
             build/noyabox-*/offer-details.png

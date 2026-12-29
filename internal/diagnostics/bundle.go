@@ -68,11 +68,11 @@ type rule struct {
 }
 
 var rules = []rule{
-	{"local", "operation", "unknown", 0, "请重试，若问题持续可保存诊断包。"},
+	{"local", "operation", "unknown", 0, "请再试一次，若问题持续可保存诊断包。"},
 	{"app.update", "verify_feed", "signature_invalid", 0, "无法确认更新来源。请停止安装，稍后从官方渠道下载。"},
 	{"app.update", "verify_file", "hash_mismatch", 0, "更新文件校验失败。请重新检查更新，不要运行未验证文件。"},
 	{"app.update", "swap", "replace_failed", 5, "程序目录拒绝写入。请核对安装目录的权限。"},
-	{"app.update", "swap", "replace_failed", 32, "更新文件正被占用。请退出其他工具箱实例后重试。"},
+	{"app.update", "swap", "replace_failed", 32, "更新文件正被占用。请关闭其他工具箱窗口后再试。"},
 	{"app.update", "rollback", "restore_failed", 0, "自动恢复失败。请保留原程序备份并联系维护者。"},
 	{"game.transfer", "range", "bad_range", 0, "无法继续下载。请检查代理或切换网络。"},
 	{"game.transfer", "readback", "hash_mismatch", 0, "文件校验失败。请检查磁盘空间和网络，再修复游戏。"},
@@ -81,7 +81,7 @@ var rules = []rule{
 	{"local", "launch", "launch_failed", 0, "启动未完成。请检查游戏是否正在运行，必要时修复文件。"},
 	{"local", "patch", "patch_failed", 0, "补丁未完成。请保留备份，检查客户端版本并尝试还原。"},
 	{"local", "sync", "identity_mismatch", 0, "档案身份不符，已停止合并。请核对区服和绑定。"},
-	{"local", "fetch", "network", 0, "请检查网络连接后重试。"},
+	{"local", "fetch", "network", 0, "请检查网络连接后再试。"},
 	{"local", "write", "disk_full", 112, "空间不足。请为游戏和临时文件腾出空间。"},
 	{"local", "init", "startup", 0, "启动组件未就绪。请检查工具箱安装。"},
 	{"local", "display", "display", 0, "检查显示比例和显卡驱动。"},

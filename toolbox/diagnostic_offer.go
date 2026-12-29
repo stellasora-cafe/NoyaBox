@@ -3,9 +3,10 @@ package toolbox
 
 import (
 	"context"
+	"strings"
+
 	d "github.com/stellasora-cafe/noyabox/internal/diagnostics"
 	"github.com/stellasora-cafe/noyabox/internal/evidence"
-	"strings"
 )
 
 func (p *panel) reportLimit() string {

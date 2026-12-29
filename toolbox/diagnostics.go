@@ -409,7 +409,7 @@ func (p *panel) reportDialog() {
 			body = offerSummary
 			if mode == "disclosure" {
 				title = "诊断报告详情"
-				body = privacyDetail + "\n\n" + d.Disclosure
+				body = privacyDetail + "\n" + d.Disclosure
 			}
 			label = "开启诊断遥测（推荐）"
 			yes = func() { p.setReports(true) }
@@ -421,7 +421,7 @@ func (p *panel) reportDialog() {
 				if e.Kind != d.Finish {
 					body = faultTip(e) + patchSummary(e) + "\n\n"
 				}
-				body += hardwareNotice + "\n只保存到本机，可移除硬件明细。"
+				body += hardwareNotice + "\n可在预览时移除硬件明细。"
 				if e.Kind == d.Account {
 					body = r.Tip + "\n仅包含账号匹配摘要。可在预览时选择附上 UID。"
 				}
@@ -442,9 +442,9 @@ func (p *panel) reportDialog() {
 				}
 			}
 			if d.ValidReference(e.IssueID) {
-				body += "\n\n问题 ID  " + e.IssueID + "\n" + p.delivery(e.IssueID) + "\n\nGitHub Issue 公开可见。请勿附上诊断包或凭据。"
+				body += "\n\n问题 ID  " + e.IssueID + "\n" + p.delivery(e.IssueID)
 				if mode == "fault" {
-					body += "\n也可以将问题 ID 发到星塔咖啡厅 QQ 群反馈。"
+					body += "\n\n可提交 Issue 或在星塔咖啡厅 QQ 群反馈，请附上问题 ID。"
 				}
 			}
 		case "loading":
@@ -454,7 +454,7 @@ func (p *panel) reportDialog() {
 			body = reportPreview(p.preview)
 			if mode == "preview" {
 				title = "诊断包预览"
-				body = "仅供排查，请勿公开分享。\n" + body
+				body = "诊断包仅供排查，请勿公开分享。\n" + body
 				label = "只保存到本机"
 				yes = p.savePreview
 			}
@@ -482,8 +482,10 @@ func (p *panel) reportDialog() {
 						if p.campState.MismatchUID != "" && p.campState.MismatchRegion == p.selected.Event.Region {
 							enabled := ui.NewSignal(p.attached)
 							checkBox(enabled, "仅本次附上区服和 UID，与问题关联").Key("diagnostic-uid")
-							ui.Watch(enabled.Get, func(next, previous bool) {
-								if next != previous {
+							// Watch also runs on mount. Rebuilding a checked preview
+							// must not start another generation of that same bundle.
+							ui.Watch(enabled.Get, func(next, _ bool) {
+								if next != p.attached {
 									p.makePreview(false, next)
 								}
 							})
@@ -524,7 +526,7 @@ func (p *panel) diagnosticsView() {
 				v.reportVersion.Get()
 				ready, on, _, list := p.reports.Status()
 				settingCard(t, iconRecords, "诊断遥测", func() {
-					detail := "仅在特定故障时发送。授权维护者可通过 ChatGPT 查看完整报告。报告最多可读 30 天，匿名硬件统计长期保留。"
+					detail := "仅在特定故障时发送。报告最多可读 30 天，匿名硬件统计长期保留。"
 					if !ready {
 						detail = "当前版本仅支持导出到本机。"
 					}
