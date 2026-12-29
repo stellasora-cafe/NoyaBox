@@ -7,6 +7,10 @@
 - `toolbox` 管理原生界面、区服、下载、启动和诊断。`jploc` 处理日服汉化和国服资源补丁。`tracker` 提供招募档案引擎，开发版档案在 EXE 旁的 `tracker` 子目录。
 - 测试用临时目录、模拟清单和隔离实例。不要对真实游戏、用户档案或生产资源运行写入、安装、修复、卸载或上传操作。发布和外部推送需要用户明确授权。
 
+## 工具箱发版
+
+每次准备推送 NoyaBox 更新、打版本标签或编写、复核 GitHub Release 时，先按 [`$noyabox-changelog`](.agents/skills/noyabox-changelog/SKILL.md) 核对变更并完成发版检查。客户端和官网共用对应正式 Release 的正文。
+
 ## MyGo 工作流
 
 先读 [.agents/skills/mygo-skills/SKILL.md](.agents/skills/mygo-skills/SKILL.md)。版本与两个 CLI 由 `go.mod` 统一锁定。只读取本次任务对应的内置指南。
