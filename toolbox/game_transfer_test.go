@@ -5,7 +5,6 @@ package toolbox
 
 import (
 	"context"
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -161,12 +160,12 @@ func TestTransferFailureDuringAnotherAction(t *testing.T) {
 	cn := p.beginTransfer(updateGame, func() {})
 	p.switchRegion(regionJP)
 	p.action, p.cancel, p.status = launchGameAction, func() {}, "正在启动"
-	if p.finishTransfer(cn, "", errors.New("连接中断")) || p.cancel == nil || p.status != "正在启动" || p.outcome.title != "" {
+	if p.finishTransfer(cn, "", &os.PathError{Op: "open", Path: "LEAK_CANARY", Err: os.ErrPermission}) || p.cancel == nil || p.status != "正在启动" || p.outcome.title != "" {
 		t.Fatal("failed update interrupted another game's launch")
 	}
 	p.cancel = nil
 	p.switchRegion(regionCN)
-	if p.outcome.detail != "连接中断" || p.transfers[regionCN] != nil {
+	if p.outcome.detail != "文件访问被拒绝，请检查文件夹权限后重试。" || p.status != p.outcome.detail || p.transfers[regionCN] != nil {
 		t.Fatal("background error not available when returning to its game")
 	}
 }

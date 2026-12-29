@@ -6,6 +6,8 @@ package toolbox
 import (
 	"context"
 	"errors"
+	"io/fs"
+	"syscall"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -27,11 +29,62 @@ func startsGame(action string) bool {
 	return action == launchGameAction || action == confirmPatchAction
 }
 
+// actionHint is limited to authored messages and counts, never OS or server text.
+type actionHint string
+
+func (h actionHint) Error() string { return string(h) }
+
+func actionFailureDetail(action string, err error) string {
+	var hint actionHint
+	var failure diagnosed
+	if errors.As(err, &failure) {
+		switch failure.kind {
+		case kindReadback:
+			return "下载的文件校验失败，请重新下载。"
+		case kindRange:
+			return "无法继续下载，请检查网络后重试。"
+		}
+	}
+	switch {
+	case errors.As(err, &hint):
+		return string(hint)
+	case errors.Is(err, errInstallResidue):
+		return errInstallResidue.Error()
+	case transportFailure(err):
+		return "请检查网络连接后重试。"
+	case errors.Is(err, syscall.Errno(112)):
+		return "磁盘空间不足，请腾出空间后重试。"
+	case errors.Is(err, syscall.Errno(32)):
+		return "文件正被占用，请关闭使用它的程序后重试。"
+	case errors.Is(err, fs.ErrPermission), errors.Is(err, syscall.Errno(5)):
+		return "文件访问被拒绝，请检查文件夹权限后重试。"
+	case action == steamRegister:
+		return "请登录一次 Steam，完全退出后再试。"
+	case action == shortcutGame:
+		return "请检查桌面文件夹的写入权限后重试。"
+	case startsGame(action), action == verifyGame:
+		return "请检查游戏目录，必要时修复游戏。"
+	case isLocAction(action):
+		return "请核对游戏版本和补丁状态后重试。"
+	case action == uninstallGame, action == discardDownload:
+		return "请关闭游戏，检查安装目录后重试。"
+	default:
+		return "请检查安装目录和网络连接后重试。"
+	}
+}
+
 func (p *panel) actionOutcome(action string, err error) {
 	p.outcome = actionNotice{}
-	switch {
-	case errors.Is(err, context.Canceled), p.launchDecision != nil, p.modified, p.alertTitle != "":
+	if errors.Is(err, context.Canceled) || p.launchDecision != nil || p.modified {
 		return
+	}
+	if err != nil {
+		p.status = actionFailureDetail(action, err)
+	}
+	if p.alertTitle != "" {
+		return
+	}
+	switch {
 	case err != nil:
 		title := "没能完成" + action
 		switch {
@@ -46,7 +99,7 @@ func (p *panel) actionOutcome(action string, err error) {
 		case isLocAction(action):
 			title = "补丁未能应用"
 		}
-		p.outcome = actionNotice{title, err.Error()}
+		p.outcome = actionNotice{title, p.status}
 	case startsGame(action):
 		p.receipt = launchReceipt{p.region, p.directory}
 		if p.status != "" {

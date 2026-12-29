@@ -923,9 +923,9 @@ func (p *panel) runWithSource(action, source string) {
 			if (locChanged || launchBlocked) && (p.locPage || (p.locStatus.region == p.region && p.locStatus.dir != "")) {
 				p.refreshLoc()
 			}
+			recordDetail := p.status
 			p.actionOutcome(workerAction, err)
 			p.saveLocalState()
-			recordDetail := p.status
 			if canceled {
 				recordDetail = "操作已取消。"
 			}
@@ -961,7 +961,7 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 		return "", errors.New("当前区服不支持补丁")
 	}
 	if (writeGame || action == launchGameAction || action == confirmPatchAction) && profile.gameRunning(directory) {
-		return "", errors.New("星塔旅人正在运行，请先关闭游戏。")
+		return "", actionHint("星塔旅人正在运行，请先关闭游戏。")
 	}
 	if action == installGame {
 		if err := os.MkdirAll(directory, 0755); err != nil {
@@ -983,7 +983,7 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 	}
 	if isLocAction(action) {
 		if _, err := root.Stat(pendingName); !errors.Is(err, fs.ErrNotExist) {
-			return "", errors.New("请先完成游戏维护")
+			return "", actionHint("请先完成游戏维护")
 		}
 		return runLocAction(ctx, manager, profile.id, settings, directory, action, source, rate, progress)
 	}
@@ -1048,7 +1048,7 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 		}
 		if profile.id == regionBili {
 			if current, e := jploc.BiliVersion(root); e == nil && newerVersion(current, release.Version) {
-				return "", errors.New("B服本地版本高于远端版本，已停止维护")
+				return "", actionHint("B服本地版本较新，请稍后再试。")
 			}
 		}
 		files := release.Files
@@ -1153,7 +1153,7 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 		return summary, nil
 	}
 	if _, err := root.Stat(pendingName); !errors.Is(err, fs.ErrNotExist) {
-		return "", errors.New("请先完成安装或修复")
+		return "", actionHint("请先完成安装或修复")
 	}
 	m, err := profile.localManifest(root)
 	if err != nil {
@@ -1161,7 +1161,7 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 	}
 	if action == steamRegister {
 		if info, err := root.Stat(profile.executable); err != nil || !info.Mode().IsRegular() {
-			return "", errors.New("找不到游戏启动程序，请先修复游戏")
+			return "", actionHint("找不到游戏启动程序，请先修复游戏")
 		}
 		return profile.steamAction(ctx, dataDir, directory, params, true, progress)
 	}
@@ -1245,7 +1245,7 @@ func (profile regionProfile) verifyLaunchManifest(
 	if profile.id == regionBili {
 		version, err := jploc.BiliVersion(root)
 		if err != nil || version != m.Version || m.Name != profile.tag {
-			return errors.New("B服游戏目录或版本已变化，请重新选择游戏目录")
+			return actionHint("B服游戏目录或版本已变化，请重新选择游戏目录")
 		}
 	}
 	if progress == nil {
@@ -1311,7 +1311,7 @@ func (e modifiedAssetsError) Error() string {
 
 func (profile regionProfile) checkModifiedAssets(root *os.Root, damaged []gameFile, confirmed bool) error {
 	if len(damaged) > 0 && !profile.id.supportsPatch() {
-		return fmt.Errorf("有 %d 个游戏文件与官方清单不符，请先修复游戏", len(damaged))
+		return actionHint(fmt.Sprintf("有 %d 个游戏文件与官方清单不符，请先修复游戏", len(damaged)))
 	}
 	for _, file := range damaged {
 		if strings.HasPrefix(strings.ToLower(file.name()), profile.dataPrefix+"/streamingassets/") {
@@ -1320,7 +1320,7 @@ func (profile regionProfile) checkModifiedAssets(root *os.Root, damaged []gameFi
 				continue
 			}
 		}
-		return fmt.Errorf("有 %d 个游戏文件缺失或异常，请检查安装目录", len(damaged))
+		return actionHint(fmt.Sprintf("有 %d 个游戏文件缺失或异常，请检查安装目录", len(damaged)))
 	}
 	if len(damaged) > 0 && !confirmed {
 		return modifiedAssetsError(len(damaged))
