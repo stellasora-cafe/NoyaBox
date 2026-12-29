@@ -401,8 +401,9 @@ func (p *panel) refreshRegion(now time.Time, publish func(func())) {
 	}
 	if !entry.operationsLoading && now.Sub(entry.operationsAt) >= presentationTTL {
 		entry.operationsLoading = true
+		dataDir := p.dataDirectory
 		go func() {
-			presentation, err := presentationProfile.loadNews(ctx, func(news []announcementGroup) {
+			presentation, err := presentationProfile.loadNews(ctx, dataDir, func(news []announcementGroup) {
 				publish(func() {
 					active := p.region == profile.id
 					if active {

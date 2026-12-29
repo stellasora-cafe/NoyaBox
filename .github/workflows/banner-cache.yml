@@ -1,0 +1,31 @@
+name: Home banner cache
+on:
+  pull_request:
+    paths:
+      - "toolbox/banner_cache*.go"
+      - "toolbox/presentation.go"
+      - "toolbox/artwork_diagnostics_test.go"
+      - ".github/workflows/banner-cache.yml"
+permissions:
+  contents: read
+
+jobs:
+  banner-cache:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Test cache reuse and concurrent readers
+        shell: pwsh
+        env:
+          CGO_ENABLED: "1"
+        run: go test -race -count=1 -v ./toolbox -run 'TestBannerDiskCache|TestBannerConcurrentLookups|TestArtworkCacheExport'
+      - name: Build Windows launcher
+        env:
+          CGO_ENABLED: "0"
+        run: go build -o launcher.exe ./cmd/noyabox
