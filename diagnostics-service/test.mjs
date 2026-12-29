@@ -1,3 +1,4 @@
+import worker from "./worker.js";
 import { openReport } from "./owner.mjs";
 import { Miniflare } from "miniflare";
 import { readFileSync, mkdtempSync, rmSync, readdirSync } from "node:fs";
@@ -770,4 +771,87 @@ test("R2 expiry rules cover the two disjoint key formats and additive D1 upgrade
   const migration = readFileSync("upgrade-v4.sql", "utf8");
   assert(readFileSync("schema.sql", "utf8").endsWith(migration));
   assert.doesNotMatch(migration, /UPDATE|DELETE|DROP|ALTER/i);
+});
+
+test("cleanup index upgrades populated D1 without changing the purge batch", async (t) => {
+  const mf = new Miniflare({
+    modules: true,
+    script: "export default {}",
+    d1Databases: ["DB"],
+  });
+  t.after(() => mf.dispose());
+  const db = await mf.getD1Database("DB");
+  const migration = readFileSync("upgrade-purge-index.sql", "utf8");
+  const schema = readFileSync("schema.sql", "utf8");
+  assert(schema.includes(migration));
+  await db.exec(
+    schema.replace(migration, "").replaceAll("\n", " ").replaceAll(";", ";\n"),
+  );
+  await db.exec(
+    "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<7500) INSERT INTO reports(id,receipt,state,expires,purge,object_key) SELECT i,'test','ready',4102444800,4102444800,i FROM n",
+  );
+
+  // Capture the scheduled handler's actual statement on an idle pass.
+  let claim;
+  await worker.scheduled(null, {
+    DB: {
+      batch: (queries) => db.batch(queries),
+      prepare(sql) {
+        if (sql.startsWith("UPDATE reports")) claim = sql;
+        return db.prepare(sql);
+      },
+    },
+  });
+  const run = (sql) => db.prepare(sql).bind(100, 100, 100).all();
+  // All four active states, the separate expires branch, and an unexpired ticket.
+  async function batches() {
+    await db.exec(
+      "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<14) INSERT INTO reports(id,receipt,state,expires,purge,object_key) SELECT 'job'||i,'test',CASE i%4 WHEN 0 THEN 'checking' WHEN 1 THEN 'ready' WHEN 2 THEN 'storing' ELSE 'deleting' END,999,i,'job'||i FROM n",
+    );
+    await db.exec(
+      "INSERT INTO reports(id,receipt,state,expires,purge,object_key) VALUES('expiry','test','ready',100,102,'expiry'),('ticket','test','issued',101,101,'ticket')",
+    );
+    const result = [];
+    for (let i = 0; i < 2; i++) {
+      const rows = (await run(claim)).results;
+      result.push(rows.map((r) => r.id).sort());
+      await db.exec("DELETE FROM reports WHERE state='deleting' AND purge=100");
+    }
+    assert.equal(
+      await db
+        .prepare("SELECT count(*) AS n FROM reports WHERE state='ready'")
+        .first("n"),
+      7500,
+    );
+    assert.equal(
+      (
+        await db
+          .prepare("DELETE FROM reports WHERE id='ticket' AND state='issued'")
+          .run()
+      ).meta.changes,
+      1,
+    );
+    return result;
+  }
+
+  const before = await run(claim);
+  assert.equal(before.results.length, 0);
+  const original = await batches();
+  assert.deepEqual(original, [
+    Array.from({ length: 12 }, (_, i) => "job" + (i + 1)).sort(),
+    ["expiry", "job13", "job14"],
+  ]);
+  await db.exec(migration);
+  await db.exec(migration);
+  const plan = await run("EXPLAIN QUERY PLAN " + claim);
+  assert(
+    plan.results.some((row) => row.detail.includes("reports_state_purge")),
+  );
+  const after = await run(claim);
+  assert.deepEqual(after.results, before.results);
+  assert.deepEqual(await batches(), original);
+  assert(after.meta.rows_read < before.meta.rows_read / 10);
+  t.diagnostic(
+    `idle reads: ${before.meta.rows_read} -> ${after.meta.rows_read}`,
+  );
 });
