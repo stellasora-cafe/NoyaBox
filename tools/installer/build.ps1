@@ -5,6 +5,10 @@ param(
     [ValidatePattern('^(preview|v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$')]
     [string] $Version = 'preview',
     [string] $MakeNSIS,
+    [Parameter(ParameterSetName = 'Setup')]
+    [string] $DiagnosticsOrigin = '',
+    [Parameter(ParameterSetName = 'Setup')]
+    [string] $DiagnosticsDisclosure = '',
     [Parameter(Mandatory, ParameterSetName = 'Artwork')]
     [switch] $AssetsOnly,
     [Parameter(Mandatory, ParameterSetName = 'Smoke')]
@@ -143,7 +147,8 @@ if ($smoke) {
     $payload = Join-Path $build 'fixture.bin'
     $options += @("/DSMOKE_ID=$SmokeId", "/DSMOKE_ROOT=$build")
 } else {
-    & "$repo/tools/build-windows.ps1" -Version $Version -OutFile $payload
+    & "$repo/tools/build-windows.ps1" -Version $Version -OutFile $payload `
+        -DiagnosticsOrigin $DiagnosticsOrigin -DiagnosticsDisclosure $DiagnosticsDisclosure
     if ($LASTEXITCODE -ne 0) { throw '构建尘沙工具箱失败。' }
 }
 if (-not [IO.File]::Exists($payload)) { throw "缺少安装载荷 $payload" }
