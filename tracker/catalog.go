@@ -127,8 +127,23 @@ func (c *catalogView) ItemName(id int) string {
 	}
 	return fmt.Sprintf("物品 #%d", id)
 }
+func (c *catalogView) Rarity(id int) int {
+	if id == hiddenPull {
+		return 3
+	}
+	if i, ok := c.items[id]; ok {
+		return i.Rarity
+	}
+	if c.IsFiveStar(id) {
+		return 5
+	}
+	return 0
+}
 func (c *catalogView) IsFiveStar(id int) bool {
-	return c.items[id].Rarity >= 5 || (id >= 161 && id < 200) || (id >= 214000 && id < 215000)
+	if i, ok := c.items[id]; ok {
+		return i.Rarity >= 5
+	}
+	return (id >= 161 && id < 200) || (id >= 214000 && id < 215000)
 }
 func (c *catalogView) IsGachaItem(id int) bool { return id != 997 && id != 998 && id != 999 }
 func (c *catalogView) ItemKind(id int) string {

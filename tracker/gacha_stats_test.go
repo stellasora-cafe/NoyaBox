@@ -14,6 +14,7 @@ import (
 )
 
 type statsTestItem struct {
+	Rarity     int
 	ID         int
 	Name, Kind string
 	Five       bool `json:"five_star"`
@@ -91,6 +92,12 @@ func (c *statsTestCatalog) ItemKind(id int) string {
 	return "unknown"
 }
 
+func (c *statsTestCatalog) Rarity(id int) int {
+	if c.IsFiveStar(id) {
+		return 5
+	}
+	return c.items[id].Rarity
+}
 func (c *statsTestCatalog) IsFiveStar(id int) bool  { return c.ItemKind(id) != "unknown" }
 func (c *statsTestCatalog) IsGachaItem(id int) bool { return id != 997 && id != 998 && id != 999 }
 func (c *statsTestCatalog) PoolInfo(gid int) (poolInfo, bool) {
@@ -260,22 +267,25 @@ func TestGachaRoundingAndNames(t *testing.T) {
 
 func TestGachaUnknownPoolAndPity(t *testing.T) {
 	cat := loadStatsTestCatalog(t)
-	for _, tc := range []struct {
-		ids []int
-		key string
-	}{{[]int{997, 998, 999}, ""}, {[]int{997, 998, 211001}, categoryDiscLimited},
-		{[]int{103, 211001}, categoryTravelerLimited}, {[]int{103, 211001, 211002}, categoryDiscLimited}} {
-		if key := displayCategory(historyGroup{Gid: 33333, Ids: tc.ids}); key != tc.key {
-			t.Errorf("category of %v = %q, want %q", tc.ids, key, tc.key)
+	for _, ids := range [][]int{{997, 998, 999}, {997, 998, 211001}, {103, 211001}, {103, 211001, 211002}} {
+		group := historyGroup{Gid: 33333, Ids: ids}
+		view := buildRecordsView(viewInput{Groups: []historyGroup{group}}, cat)
+		if len(view.Pools) != 1 || view.Pools[0].Category != categoryOther || view.Pools[0].Pulls != len(ids) {
+			t.Errorf("unidentified pool must remain separate with all pulls: %v", view.Pools)
+		}
+		for _, c := range view.Summary.Categories {
+			if c.Pulls != 0 || c.PityKnown {
+				t.Fatalf("unknown pool affected %s", c.Name)
+			}
 		}
 	}
 	for _, tc := range []struct {
 		groups []historyGroup
 		pity   int
-	}{{[]historyGroup{{Gid: 10901, Ids: []int{103, 114, 103}}}, 1}, // last five when all hits were off-banner
-		{[]historyGroup{{Gid: 10901, Ids: []int{110, 114, 103}}}, 2}, // UP reset before off-banner
-		{[]historyGroup{{Gid: 19999, Ids: []int{110, 114, 103}}}, 1}, // unknown banner resets on each hit
-		{[]historyGroup{{Gid: 10901, Ids: []int{103, 107}}}, 2}} {
+	}{{[]historyGroup{{Gid: 10901, Time: 1767196801, Ids: []int{103, 114, 103}}}, 3}, // no primary UP reset
+		{[]historyGroup{{Gid: 10901, Time: 1767196801, Ids: []int{110, 114, 103}}}, 2}, // UP reset before off-banner
+		{[]historyGroup{{Gid: 19999, Ids: []int{110, 114, 103}}}, 3},                   // unknown banner cannot establish a reset
+		{[]historyGroup{{Gid: 10901, Time: 1767196801, Ids: []int{103, 107}}}, 2}} {
 		view := buildRecordsView(viewInput{Groups: tc.groups}, cat)
 		card := view.Summary.Categories[0]
 		if card.Pity != tc.pity {

@@ -268,6 +268,9 @@ func (tx *storageTx) commitCapture(pid int, id identity, data history) (CaptureR
 	if err := tx.checkSession(pid, id); err != nil {
 		return out, err
 	}
+	if err := tx.minimizeDraws(data); err != nil {
+		return out, err
+	}
 	if err := tx.checkAccountRecords(id.UID, data); err != nil {
 		return out, err
 	}

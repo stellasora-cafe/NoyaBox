@@ -84,7 +84,8 @@
                 "five": 66,
                 "pity": 292,
                 "limit": 160,
-                "average": 7.3
+                "average": 7.3,
+                "sinceFive": 292
               },
               {
                 "key": "disc_limited",
@@ -93,7 +94,8 @@
                 "five": 4,
                 "pity": 3,
                 "limit": 120,
-                "average": 2.2
+                "average": 2.2,
+                "sinceFive": 1
               },
               {
                 "key": "traveler_standard",
@@ -125,7 +127,8 @@
               }
             ],
             "firstTime": 1767196799,
-            "lastTime": 1767974405
+            "lastTime": 1767974405,
+            "four": 421
           },
           "tasks": [],
           "outputPath": "<OUTPUT_DIR>",
@@ -213,7 +216,7 @@
               "itemId": 214099,
               "time": 1767974403,
               "poolName": "合成秘纹乙池",
-              "result": "歪"
+              "result": "未知"
             },
             {
               "key": "disc_limited:2:0",
@@ -529,7 +532,8 @@
                   "time": 1767974405,
                   "interval": 2,
                   "reward": false,
-                  "result": "—"
+                  "result": "—",
+                  "partial": true
                 }
               ],
               "entriesTotal": 2
@@ -553,7 +557,7 @@
                   "time": 1767974403,
                   "interval": 1,
                   "reward": false,
-                  "result": "歪"
+                  "result": "未知"
                 },
                 {
                   "itemId": 214001,
@@ -569,9 +573,10 @@
                   "kind": "disc",
                   "name": "空与花与诗",
                   "time": 1767974402,
-                  "interval": 4,
+                  "interval": 1,
                   "reward": false,
-                  "result": "UP"
+                  "result": "UP",
+                  "partial": true
                 }
               ],
               "entriesTotal": 3
@@ -595,7 +600,8 @@
                   "time": 1767974401,
                   "interval": 2,
                   "reward": false,
-                  "result": "UP"
+                  "result": "UP",
+                  "partial": true
                 }
               ],
               "entriesTotal": 1
@@ -1234,7 +1240,8 @@
                   "time": 1767196800,
                   "interval": 3,
                   "reward": false,
-                  "result": "歪"
+                  "result": "歪",
+                  "partial": true
                 }
               ],
               "entriesTotal": 3
@@ -1288,7 +1295,8 @@
                   "time": 1767196800,
                   "interval": 3,
                   "reward": false,
-                  "result": "歪"
+                  "result": "歪",
+                  "partial": true
                 }
               ],
               "entriesTotal": 3
@@ -1909,7 +1917,8 @@
                   "time": 1767974401,
                   "interval": 2,
                   "reward": false,
-                  "result": "UP"
+                  "result": "UP",
+                  "partial": true
                 }
               ],
               "entriesTotal": 1
@@ -1933,7 +1942,7 @@
                   "time": 1767974403,
                   "interval": 1,
                   "reward": false,
-                  "result": "歪"
+                  "result": "未知"
                 },
                 {
                   "itemId": 214001,
@@ -1949,9 +1958,10 @@
                   "kind": "disc",
                   "name": "空与花与诗",
                   "time": 1767974402,
-                  "interval": 4,
+                  "interval": 1,
                   "reward": false,
-                  "result": "UP"
+                  "result": "UP",
+                  "partial": true
                 }
               ],
               "entriesTotal": 3
@@ -1984,7 +1994,8 @@
                   "time": 1767974405,
                   "interval": 2,
                   "reward": false,
-                  "result": "—"
+                  "result": "—",
+                  "partial": true
                 }
               ],
               "entriesTotal": 2
@@ -2029,7 +2040,8 @@
                   "time": 1767974405,
                   "interval": 2,
                   "reward": false,
-                  "result": "—"
+                  "result": "—",
+                  "partial": true
                 }
               ],
               "entriesTotal": 2
@@ -3773,7 +3785,8 @@
               "poolName": "合成旅人一百二十池",
               "interval": 3,
               "activity": false,
-              "result": "歪"
+              "result": "歪",
+              "partial": true
             }
           ],
           "total": 72,
@@ -5465,7 +5478,8 @@
               "poolName": "合成旅人一百二十池",
               "interval": 3,
               "activity": false,
-              "result": "歪"
+              "result": "歪",
+              "partial": true
             },
             {
               "key": "traveler_limited:1:0",
@@ -5508,20 +5522,6 @@
         "result": {
           "items": [
             {
-              "key": "disc_limited:3:0",
-              "category": "disc_limited",
-              "gid": 20902,
-              "time": 1767974404,
-              "itemId": 212005,
-              "kind": "unknown",
-              "name": "情热",
-              "five": false,
-              "poolName": "合成秘纹乙池",
-              "interval": null,
-              "activity": false,
-              "result": "—"
-            },
-            {
               "key": "disc_limited:2:1",
               "category": "disc_limited",
               "gid": 20902,
@@ -5533,7 +5533,7 @@
               "poolName": "合成秘纹乙池",
               "interval": 1,
               "activity": false,
-              "result": "歪"
+              "result": "未知"
             },
             {
               "key": "disc_limited:2:0",
@@ -5559,51 +5559,10 @@
               "name": "空与花与诗",
               "five": true,
               "poolName": "合成秘纹乙池",
-              "interval": 4,
+              "interval": 1,
               "activity": false,
-              "result": "UP"
-            },
-            {
-              "key": "disc_limited:1:1",
-              "category": "disc_limited",
-              "gid": 20902,
-              "time": 1767974402,
-              "itemId": 212004,
-              "kind": "unknown",
-              "name": "物品 #212004",
-              "five": false,
-              "poolName": "合成秘纹乙池",
-              "interval": null,
-              "activity": false,
-              "result": "—"
-            },
-            {
-              "key": "disc_limited:1:0",
-              "category": "disc_limited",
-              "gid": 20902,
-              "time": 1767974402,
-              "itemId": 212003,
-              "kind": "unknown",
-              "name": "极乐",
-              "five": false,
-              "poolName": "合成秘纹乙池",
-              "interval": null,
-              "activity": false,
-              "result": "—"
-            },
-            {
-              "key": "disc_limited:0:2",
-              "category": "disc_limited",
-              "gid": 20901,
-              "time": 1767974401,
-              "itemId": 212002,
-              "kind": "unknown",
-              "name": "喧哗",
-              "five": false,
-              "poolName": "合成秘纹甲池",
-              "interval": null,
-              "activity": false,
-              "result": "—"
+              "result": "UP",
+              "partial": true
             },
             {
               "key": "disc_limited:0:1",
@@ -5617,24 +5576,11 @@
               "poolName": "合成秘纹甲池",
               "interval": 2,
               "activity": false,
-              "result": "UP"
-            },
-            {
-              "key": "disc_limited:0:0",
-              "category": "disc_limited",
-              "gid": 20901,
-              "time": 1767974401,
-              "itemId": 212001,
-              "kind": "unknown",
-              "name": "盛宴",
-              "five": false,
-              "poolName": "合成秘纹甲池",
-              "interval": null,
-              "activity": false,
-              "result": "—"
+              "result": "UP",
+              "partial": true
             }
           ],
-          "total": 9,
+          "total": 4,
           "page": 1,
           "pageSize": 50
         }
@@ -5887,7 +5833,9 @@
                 "five": 1,
                 "pity": 1,
                 "limit": 160,
-                "average": 2.0
+                "average": 2.0,
+                "pityKnown": true,
+                "sinceFive": 1
               },
               {
                 "key": "disc_standard",
@@ -5901,7 +5849,8 @@
             ],
             "activity": [],
             "firstTime": 1769875200,
-            "lastTime": 1769875200
+            "lastTime": 1769875200,
+            "four": 1
           },
           "tasks": [
             {

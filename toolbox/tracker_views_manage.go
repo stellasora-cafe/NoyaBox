@@ -268,6 +268,10 @@ func (s *trackerController) accountDialogs() {
 	if s.modal == "" {
 		return
 	}
+	if s.modal == "分享卡" {
+		s.shareDialog()
+		return
+	}
 	action, key, client := s.modal, s.account, s.client
 	if s.confirm {
 		message := "将删除账号 " + key + " 的本地档案。"

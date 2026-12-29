@@ -78,14 +78,20 @@ func pill(text string, color style.Color) ui.Element {
 
 // resultColor distinguishes the two featured rates, off-banner pulls and rewards.
 func resultColor(result string) style.Color {
-	c := ui.Current()
-	pal := paletteOf(ui.Untrack(c.Theme))
+	t := ui.Untrack(ui.Current().Theme)
+	pal := paletteOf(t)
 	switch result {
 	case "UP":
 		return pal.up
-	case "副UP":
+	case "副UP", "四星":
+		if !t.Dark {
+			return style.Hex("#78470a")
+		}
 		return pal.gold
 	case "歪":
+		if t.Dark {
+			return style.Hex("#ffb18b")
+		}
 		return pal.off
 	case "井":
 		return pal.well
@@ -97,23 +103,7 @@ func resultPill(result string) {
 	if result == "" || result == "—" {
 		return
 	}
-	badge := pill(result, resultColor(result))
-	if result == "副UP" {
-		badge.Tooltip("概率提升，保底次数继续累计")
-	}
-}
-
-// pityColor shifts from cyan to amber near soft pity and to coral by the limit.
-func pityColor(ratio float64) style.Color {
-	c := ui.Current()
-	pal := paletteOf(ui.Untrack(c.Theme))
-	switch {
-	case ratio >= .85:
-		return pal.coral
-	case ratio >= .5:
-		return pal.amber
-	}
-	return pal.accent
+	pill(result, resultColor(result))
 }
 
 // meter is a slim bar that fills smoothly to value.

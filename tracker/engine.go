@@ -217,9 +217,18 @@ func (e *engine) readView(ctx context.Context, method string, data json.RawMessa
 				return nil, err
 			}
 			if p.Mode == RecordsAll {
-				return recordPage[Record]{page.Records, page.PageInfo}, nil
+				// The legacy endpoint exposes ItemKind only for five-stars.
+				// Use the catalog for four-star portraits on the native analysis page.
+				if p.Analyze {
+					for i, row := range page.Records {
+						if item, ok := cat.items[row.ItemID]; ok && item.Rarity == 4 {
+							page.Records[i].Kind = item.Kind
+						}
+					}
+				}
+				return recordPage[Record]{page.Records, page.Analysis, page.PageInfo}, nil
 			}
-			return recordPage[Pool]{page.Pools, page.PageInfo}, nil
+			return recordPage[Pool]{page.Pools, page.Analysis, page.PageInfo}, nil
 		}
 		busy, tasks := e.jobs.state()
 		servers := make([]Server, 0, len(serverOrder))

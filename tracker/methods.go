@@ -18,14 +18,15 @@ func runJobResult[T any](ctx context.Context, c *Client, method string, params a
 func (c *Client) RecordsQuery(ctx context.Context, params RecordsQueryParams) (RecordsQueryResult, error) {
 	if params.Mode == RecordsAll {
 		page, err := callResult[recordPage[Record]](ctx, c, "records.query", params)
-		return RecordsQueryResult{Records: page.Items, PageInfo: page.PageInfo}, err
+		return RecordsQueryResult{Records: page.Items, PageInfo: page.PageInfo, Analysis: page.Analysis}, err
 	}
 	page, err := callResult[recordPage[Pool]](ctx, c, "records.query", params)
-	return RecordsQueryResult{Pools: page.Items, PageInfo: page.PageInfo}, err
+	return RecordsQueryResult{Pools: page.Items, PageInfo: page.PageInfo, Analysis: page.Analysis}, err
 }
 
 type recordPage[T any] struct {
-	Items []T `json:"items"`
+	Items    []T         `json:"items"`
+	Analysis *DrawReport `json:"analysis,omitempty"`
 	PageInfo
 }
 
