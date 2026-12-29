@@ -117,10 +117,14 @@ func (p *panel) regionSettings(t *ui.Theme) {
 		trackerRow(func() {
 			primaryButton("检查更新").Key("update").Disabled(busy || p.checking).OnClick(func() { defer p.publish(); p.checkUpdates(true) })
 			actionButton(verifyGame).Key("verify").Disabled(unavailable).OnClick(func() { defer p.publish(); p.run(verifyGame) })
-			actionButton(repairGame).Key("repair").Disabled(busy || !p.installed || p.pending != "").OnClick(func() { p.confirmWrite(repairGame) })
+			actionButton(repairGame).Key("repair").Disabled(busy || !p.installed || p.steam || p.pending != "").OnClick(func() { p.confirmWrite(repairGame) })
 			actionButton(uninstallGame).Key("uninstall").Disabled(p.signals.uninstallDisabled).OnClick(func() { p.confirmWrite(uninstallGame) })
 		})
-		for _, line := range []string{p.gameUpdate, p.toolboxUpdate} {
+		gameUpdate := p.gameUpdate
+		if p.steam {
+			gameUpdate = "游戏由 Steam 更新"
+		}
+		for _, line := range []string{gameUpdate, p.toolboxUpdate} {
 			if line != "" {
 				ui.Text(line).Style(s.Width(s.Fill), s.FontSize(13))
 			}

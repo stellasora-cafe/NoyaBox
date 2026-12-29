@@ -162,7 +162,7 @@ func (p *panel) applyInstallScan(before gameOverview, result installScan, autoSe
 		// Never undo a new association, a launch, or work that finished
 		// after the scan started. Version checks can change latest alone.
 		if !local.loaded || c.transfer != "" || c.locationRevision != previous.locationRevision ||
-			c.directory != previous.directory || c.pending != previous.pending || c.version != previous.version ||
+			c.directory != previous.directory || c.pending != previous.pending || c.version != previous.version || c.steam != previous.steam ||
 			c.running || c.modified || (r == p.region && (!p.canSwitchRegion() || p.launchRequested)) {
 			continue
 		}
@@ -179,7 +179,7 @@ func (p *panel) applyInstallScan(before gameOverview, result installScan, autoSe
 		}
 		if r == p.region {
 			p.directory, p.version, p.pending = local.directory, local.version, local.pending
-			p.installed, p.folderExists = local.installed, local.folderExists
+			p.installed, p.folderExists, p.steam = local.installed, local.folderExists, local.steam
 			if local.pending != previous.pending {
 				p.status = local.status
 			}

@@ -253,15 +253,15 @@ type regionCacheEntry struct {
 }
 
 type regionLocalState struct {
-	directory, version, pending, status       string
-	installed, folderExists, modified, loaded bool
+	directory, version, pending, status              string
+	installed, folderExists, modified, loaded, steam bool
 }
 
 func (p *panel) saveLocalState() {
 	if entry := p.regionCache[p.region]; entry != nil {
 		entry.local = regionLocalState{
 			directory: p.directory, version: p.version, pending: p.pending, status: p.status,
-			installed: p.installed, folderExists: p.folderExists, modified: p.modified, loaded: true,
+			installed: p.installed, steam: p.steam, folderExists: p.folderExists, modified: p.modified, loaded: true,
 		}
 	}
 }
@@ -331,7 +331,7 @@ func (p *panel) selectRegion(region launcherRegion) bool {
 	p.checking, p.startupChecking = entry.versionLoading, entry.versionLoading && p.latest == ""
 	local := entry.local
 	p.directory, p.version, p.pending, p.status = local.directory, local.version, local.pending, local.status
-	p.installed, p.folderExists, p.modified = local.installed, local.folderExists, local.modified
+	p.installed, p.folderExists, p.modified, p.steam = local.installed, local.folderExists, local.modified, local.steam
 	p.settings = filepath.Join(p.dataDirectory, profile.pathFile)
 	if !local.loaded {
 		p.directory = savedInstallDirectory(p.dataDirectory, profile)
@@ -461,7 +461,7 @@ func (entry *regionCacheEntry) applyNews(news []announcementGroup) {
 func (p *panel) checkRegionVersion(interactive bool, publish func(func())) {
 	profile, ctx := p.profile(), p.parent
 	entry := p.regionCache[profile.id]
-	if entry.versionLoading {
+	if entry.versionLoading || p.steam {
 		return
 	}
 	entry.versionLoading = true
@@ -559,6 +559,7 @@ type panel struct {
 	version                             string
 	status                              string
 	installed                           bool
+	steam                               bool
 	folderExists                        bool
 	modified                            bool
 	cancel                              context.CancelFunc
@@ -617,6 +618,8 @@ func (p *panel) requestLaunch(protected bool) {
 	switch {
 	case p.pending != "":
 		return
+	case p.steam:
+		p.run(launchGameAction)
 	case p.version == "" && p.installed:
 		p.status = "请先修复游戏。"
 	case p.version == "":
@@ -639,6 +642,7 @@ func (p *panel) requestLaunch(protected bool) {
 
 func (p *panel) refresh() {
 	local := p.profile().inspectLocal(p.directory)
+	p.directory, p.steam = local.directory, local.steam
 	p.version, p.installed, p.folderExists, p.pending = local.version, local.installed, local.folderExists, local.pending
 	if local.pending != "" {
 		p.status = local.status
@@ -648,6 +652,15 @@ func (p *panel) refresh() {
 
 func (profile regionProfile) inspectLocal(directory string) (local regionLocalState) {
 	local.directory, local.loaded = directory, true
+	if steamGlobalPath(directory) {
+		// A missing Steam install must never become a Yostar download target.
+		if profile.id == regionEN && steamGlobalInstalled(directory) {
+			local.steam, local.installed, local.folderExists = true, true, true
+		} else {
+			local.directory = ""
+		}
+		return
+	}
 	root, err := os.OpenRoot(directory)
 	if err != nil {
 		return
@@ -706,7 +719,22 @@ func (profile regionProfile) selectedDirectory(path string) (string, error) {
 	if !filepath.IsAbs(path) {
 		return "", errors.New("请选择绝对路径")
 	}
-	if profile.otherInstallTag(filepath.Base(filepath.Clean(path))) {
+	path = filepath.Clean(path)
+	if profile.id == regionEN && steamCommon(path) {
+		if dir := filepath.Join(path, steamGlobalDir); profile.inspectLocal(dir).steam {
+			if other := profile.inspectLocal(filepath.Join(path, profile.tag)); other.installed || other.pending != "" {
+				return "", errTwoGlobalInstalls
+			}
+			return dir, nil
+		}
+	}
+	if steamGlobalPath(path) {
+		if !profile.inspectLocal(path).steam {
+			return "", errors.New("请选择已安装的 Steam 版国际服游戏目录。")
+		}
+		return path, nil
+	}
+	if profile.otherInstallTag(filepath.Base(path)) {
 		return "", errors.New("所选目录属于其他区服，请选择" + profile.label + "游戏目录")
 	}
 	if profile.id == regionBili {
@@ -962,6 +990,18 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 	}
 	if (writeGame || action == launchGameAction || action == confirmPatchAction) && profile.gameRunning(directory) {
 		return "", actionHint("星塔旅人正在运行，请先关闭游戏。")
+	}
+	if steamGlobalPath(directory) {
+		if action != launchGameAction {
+			return "", actionHint("请在 Steam 中管理游戏。")
+		}
+		if !profile.inspectLocal(directory).steam {
+			return "", actionHint("请在 Steam 中检查游戏安装。")
+		}
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		return "", openSteamApp("steam://rungameid/" + steamGlobalID)
 	}
 	if action == installGame {
 		if err := os.MkdirAll(directory, 0755); err != nil {

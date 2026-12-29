@@ -57,7 +57,7 @@ func (p *panel) gameTitle(t *ui.Theme) {
 				return pausedCaption(c.pending)
 			case c.modified:
 				return "检测到本地补丁"
-			case c.version == "":
+			case !c.steam && c.version == "":
 				return "需要修复游戏文件"
 			}
 			return versionLine(c)
@@ -117,6 +117,8 @@ func (p *panel) localPicker(t *ui.Theme) {
 									return "运行中"
 								case c.pending != "":
 									return pausedCaption(c.pending)
+								case c.steam:
+									return steamEdition
 								case c.version == "":
 									return "待修复"
 								case c.modified:

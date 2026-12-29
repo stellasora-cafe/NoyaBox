@@ -282,3 +282,15 @@ func (p regionProfile) runSteam(ctx context.Context, root, dataDir, dir string, 
 	restart = false
 	return "", nil
 }
+
+// Leave updates, account selection and game arguments to the Steam client.
+func launchSteamApp(uri string) error {
+	root, err := steamInstall()
+	if err != nil {
+		return actionHint("请先安装并登录 Steam。")
+	}
+	if err := startSteam(filepath.Join(root, "steam.exe"), uri); err != nil {
+		return errors.Join(actionHint("请打开 Steam 后重试。"), err)
+	}
+	return nil
+}

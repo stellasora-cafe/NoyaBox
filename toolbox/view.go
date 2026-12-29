@@ -122,7 +122,7 @@ func (p *panel) nextAction() (label, action string) {
 		return "继续" + p.pending, p.pending
 	case p.version != "" && newerVersion(p.latest, p.version):
 		return updateGame, updateGame
-	case p.version != "":
+	case p.steam || p.version != "":
 		return launchGameAction, launchGameAction
 	case p.installed:
 		return repairGame, repairGame

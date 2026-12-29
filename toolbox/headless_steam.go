@@ -78,7 +78,7 @@ func tryHeadlessSteamLaunch(ctx context.Context, dataDir, region string, protect
 	}
 	profile := initialRegion(dataDir, region).profile()
 	directory := deps.resolveDir(dataDir, profile)
-	if !filepath.IsAbs(directory) || profile.otherInstallTag(filepath.Base(filepath.Clean(directory))) {
+	if !filepath.IsAbs(directory) || steamGlobalPath(directory) || profile.otherInstallTag(filepath.Base(filepath.Clean(directory))) {
 		return false
 	}
 	if deps.gameRunning(profile, directory) {
