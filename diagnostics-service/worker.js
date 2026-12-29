@@ -206,10 +206,13 @@ export default {
       const manageRoute = ["/v2/delete", "/v2/status"].includes(route);
       if (!manageRoute && e.ENABLED !== "yes") return response(503);
       if (
-        !manageRoute &&
         !(
           await e.LIMIT.limit({
-            key: route === "/v2/grants" ? "grants" : "reports",
+            key: manageRoute
+              ? route
+              : route === "/v2/grants"
+                ? "grants"
+                : "reports",
           })
         ).success
       )

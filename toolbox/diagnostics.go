@@ -61,6 +61,55 @@ type reportUI struct {
 	notice                        string
 }
 
+func partialRepair(summary string, err error) error {
+	wrapped := fmt.Errorf("%s\n热更层修复未完成：%w", summary, err)
+	var ne net.Error
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.As(err, &ne) {
+		return wrapped
+	}
+	return diagnosed{d.PartialRepair, wrapped}
+}
+
+// Single outstanding callback. Never blocks the event thread or monitors other processes.
+func (p *panel) watchWindow(ctx context.Context) {
+	window := p.window
+	if window == nil || p.reports == nil {
+		return
+	}
+	go func() {
+		tick := time.NewTicker(3 * time.Second)
+		defer tick.Stop()
+		visible := false
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				start := time.Now()
+				done := make(chan bool, 1)
+				window.Update(func() {
+					if ctx.Err() != nil || window.IsDestroyed() {
+						done <- false
+						return
+					}
+					shown := window.IsVisible() && !window.IsMinimized()
+					elapsed := time.Since(start)
+					if visible && shown && elapsed >= 5*time.Second && elapsed < time.Minute && p.prompt == "" && !p.confirmingWrite && p.alertTitle == "" && p.region.valid() {
+						s := d.Snapshot{Release: currentToolboxVersion(), Event: d.Event{Kind: d.Stall, Op: "display", Region: string(p.region), Elapsed: d.Duration(elapsed)}}
+						p.current = s
+						p.reports.Record(s, 0)
+					}
+					done <- shown
+				})
+				select {
+				case visible = <-done:
+				case <-ctx.Done():
+					return
+				}
+			}
+		}
+	}()
+}
 func (p *panel) initReports() {
 	if p.parent == nil || p.reports != nil {
 		return
@@ -153,7 +202,7 @@ func (o operation) finish(p *panel, err error, rate *downloadRate) {
 	}
 	if err != nil {
 		p.current = o.snap
-		if !p.shown && p.prompt == "" && p.alertTitle == "" && !p.confirmingWrite && p.launchDecision == nil && p.window != nil && p.window.IsVisible() && !p.window.IsMinimized() && (!p.region.valid() || e.Region == "" || e.Region == string(p.region)) {
+		if !p.shown && !p.reports.Preferences().NoPrompt && p.prompt == "" && p.alertTitle == "" && !p.confirmingWrite && p.launchDecision == nil && p.window != nil && p.window.IsVisible() && !p.window.IsMinimized() && (!p.region.valid() || e.Region == "" || e.Region == string(p.region)) {
 			p.shown = true
 			p.selected = o.snap
 			p.prompt = "fault"
@@ -196,6 +245,15 @@ func (p *panel) closeReport() {
 }
 func (p *panel) exportDiagnostics() {
 	p.selected = p.current
+	if p.selected.Event.Op == "" && p.reports != nil {
+		events := p.reports.Recent()
+		for i := len(events) - 1; i >= 0; i-- {
+			if events[i].Kind != d.Finish {
+				p.selected = d.Snapshot{Event: events[i], Release: currentToolboxVersion()}
+				break
+			}
+		}
+	}
 	if p.selected.Event.Op == "" {
 		p.selected = p.beginReport("").snap
 		p.selected.Event.Kind = d.Finish
@@ -282,7 +340,7 @@ func (p *panel) reportDialog() {
 		switch mode {
 		case "consent":
 			title = "允许自动发送故障报告吗？"
-			body = "诊断遥测默认关闭。仅在更新签名或回滚失败，或 30 分钟内两次更新校验、续传、文件校验或替换失败时，向禾布丁发送 ZIP。每 24 小时最多两份，每 7 天最多五份，待发 60 秒内可取消。拒绝不影响使用。\n\n" + hardwareNotice + "\n另含版本、区服、阶段、配置、错误码与耗时区间，不含 UID、凭据、路径或原始日志。Cloudflare 会接触连接 IP，在内存校验后加密存入私有 R2，最多可读 7 天。可关闭并逐份请求删除。\n" + d.Disclosure
+			body = "诊断遥测默认关闭。仅在更新签名或回滚失败，或 30 分钟内两次更新校验、续传、文件校验、替换或热更修复失败时，向禾布丁发送 ZIP。每 24 小时最多两份，每 7 天最多五份，待发 60 秒内可取消。拒绝不影响使用。\n\n" + hardwareNotice + "\n另含版本、区服、阶段、配置、错误码与耗时区间，不含 UID、凭据、路径或原始日志。Cloudflare 会接触连接 IP，在内存校验后加密存入私有 R2，最多可读 7 天。可关闭并逐份请求删除。\n" + d.Disclosure
 			label = "同意并开启"
 			yes = func() { p.setReports(true) }
 		case "fault", "export":
@@ -324,10 +382,14 @@ func (p *panel) reportDialog() {
 				}
 				if mode == "preview" {
 					if p.selected.Event.Kind == d.Account {
-						if p.attached {
-							actionButton("移除本次 UID").OnClick(func() { p.makePreview(false, false) })
-						} else if p.campState.MismatchUID != "" {
-							actionButton("仅本次附上区服和 UID，关联此游戏身份").OnClick(func() { p.makePreview(false, true) })
+						if p.campState.MismatchUID != "" && p.campState.MismatchRegion == p.selected.Event.Region {
+							enabled := ui.NewSignal(p.attached)
+							checkBox(enabled, "仅本次附上区服和 UID，关联此游戏身份").Key("diagnostic-uid")
+							ui.Watch(enabled.Get, func(next, previous bool) {
+								if next != previous {
+									p.makePreview(false, next)
+								}
+							})
 						}
 					} else {
 						actionButton("移除硬件明细").OnClick(func() { p.makePreview(false, false) })
@@ -394,6 +456,25 @@ func (p *panel) diagnosticsView() {
 					}
 				})
 			})
+			ui.Dynamic(func() {
+				v.reportVersion.Get()
+				if p.reports == nil {
+					return
+				}
+				pref := p.reports.Preferences()
+				apply := func() {
+					if p.reports.Configure(pref) != nil {
+						p.notice = "未能保存本机诊断偏好。"
+					}
+					p.reportChange()
+				}
+				settingLine("在本机保存摘要", "仅控制历史记录，不改变上方独立授权。关闭时清除已保存的摘要。", func() {
+					actionButton(map[bool]string{true: "启用记录", false: "停止记录"}[pref.NoLog]).OnClick(func() { pref.NoLog = !pref.NoLog; apply() })
+				})
+				settingLine("出错时主动提示", "每次运行最多一次。关闭后仍可手动导出。", func() {
+					actionButton(map[bool]string{true: "开启提示", false: "关闭提示"}[pref.NoPrompt]).OnClick(func() { pref.NoPrompt = !pref.NoPrompt; apply() })
+				})
+			})
 			settingCard(t, iconRecords, "本机摘要", func() {
 				settingLine("保留 7 天，最多 80 条", "只导出所选故障，不打包历史文件。", func() {
 					actionButton("显示问题").OnClick(func() {
@@ -410,6 +491,28 @@ func (p *panel) diagnosticsView() {
 						p.current = d.Snapshot{}
 						p.reportChange()
 					})
+				})
+				ui.Dynamic(func() {
+					v.reportVersion.Get()
+					if p.reports == nil {
+						return
+					}
+					events := p.reports.Recent()
+					shown := 0
+					for i := len(events) - 1; i >= 0 && shown < 5; i-- {
+						e := events[i]
+						if e.Kind == d.Finish {
+							continue
+						}
+						shown++
+						settingLine(e.Kind.Rule().Stage+" / "+e.Kind.Rule().Code, time.Unix(e.At, 0).Format("01-02 15:04")+" · "+e.Region, func() {
+							actionButton("预览").Key(fmt.Sprintf("history-%d", i)).OnClick(func() {
+								p.selected = d.Snapshot{Event: e, Release: currentToolboxVersion()}
+								p.prompt = "export"
+								p.reportChange()
+							})
+						})
+					}
 				})
 				ui.Text(v.diagnostic).Style(s.Width(s.Fill), s.FontSize(13)).Selectable()
 			})

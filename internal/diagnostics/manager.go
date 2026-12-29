@@ -19,6 +19,10 @@ import (
 // Bound to a reviewed release. Empty in ordinary builds, including development.
 var Endpoint, Disclosure string
 
+const preferencesFile = "noyabox-diagnostic-settings.json"
+
+type Preferences struct{ NoLog, NoPrompt bool }
+
 const historyFile = "noyabox-events.json"
 const stateFile = "noyabox-reports.bin"
 const grantFile = "noyabox-diagnostic-consent"
@@ -59,12 +63,14 @@ type Manager struct {
 	ctx                context.Context
 	cancel             context.CancelFunc
 	generation         uint64
-	on                 bool
-	logs               []Event
-	dirty              bool
-	events             chan job
-	notify             func()
-	secure             func([]byte, bool) ([]byte, error)
+
+	on     bool
+	logs   []Event
+	dirty  bool
+	prefs  Preferences
+	events chan job
+	notify func()
+	secure func([]byte, bool) ([]byte, error)
 }
 
 func read(dir, name string, max int) []byte {
@@ -111,8 +117,9 @@ func Open(ctx context.Context, dir, release string, enabledBuild bool, notify fu
 	if enabledBuild && releaseRE.MatchString(release) && err == nil && u.Hostname() != "" && u.User == nil && u.Scheme == "https" && Endpoint == "https://"+u.Host && strings.TrimSpace(Disclosure) != "" {
 		m.base = Endpoint
 	}
+	_ = json.Unmarshal(read(dir, preferencesFile, 256), &m.prefs)
 	var logs []Event
-	if json.Unmarshal(read(dir, historyFile, 64<<10), &logs) == nil {
+	if !m.prefs.NoLog && json.Unmarshal(read(dir, historyFile, 64<<10), &logs) == nil {
 		for _, e := range logs {
 			if e.Valid() {
 				m.logs = append(m.logs, e)
@@ -155,6 +162,25 @@ func (m *Manager) Status() (bool, bool, uint64, []Item) {
 		list = append(list, Item{p.Created, p.State, p.ID, p.Kind, p.Body != nil, p.Origin == m.base && p.Receipt != "" && p.State != "deleted"})
 	}
 	return m.base != "", m.on, m.generation, list
+}
+func (m *Manager) Preferences() Preferences {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.prefs
+}
+func (m *Manager) Configure(next Preferences) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	b, _ := json.Marshal(next)
+	if err := save(m.dir, preferencesFile, b); err != nil {
+		return err
+	}
+	m.prefs = next
+	if next.NoLog {
+		m.logs = nil
+		return save(m.dir, historyFile, []byte("[]"))
+	}
+	return nil
 }
 func (m *Manager) Recent() []Event { m.mu.Lock(); defer m.mu.Unlock(); return slices.Clone(m.logs) }
 func (m *Manager) Clear()          { m.mu.Lock(); defer m.mu.Unlock(); m.logs = nil; m.dirty = true }
@@ -279,7 +305,9 @@ func (m *Manager) process(j job, now int64) {
 	e.At = now
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.logs = append(m.logs, e)
+	if !m.prefs.NoLog {
+		m.logs = append(m.logs, e)
+	}
 	m.dirty = true
 	m.trim(now)
 	p := &m.state
@@ -346,7 +374,9 @@ func (m *Manager) flush(now int64, force bool) {
 	m.trim(now)
 	b, _ := json.Marshal(m.logs)
 	if len(b) <= 64<<10 {
-		_ = save(m.dir, historyFile, b)
+		if !m.prefs.NoLog {
+			_ = save(m.dir, historyFile, b)
+		}
 	}
 	if m.on || len(m.state.Items) > 0 {
 		_ = m.persist()

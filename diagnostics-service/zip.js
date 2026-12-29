@@ -141,7 +141,10 @@ export function verify(raw, release, family) {
   );
   for (const g of s.gpus)
     check(g.model === "unknown" || models[g.vendor]?.includes(g.model));
-  check(t.at(-1).phase === f.stage && t.at(-1).state === "failed");
+  check(
+    t.at(-1).phase === f.stage &&
+      t.at(-1).state === (f.code === "partial_repair" ? "partial" : "failed"),
+  );
   check(
     t.length === 1 ||
       (t.length === 2 &&
@@ -149,7 +152,6 @@ export function verify(raw, release, family) {
         t[0].phase === "readback" &&
         t[0].state === "ok"),
   );
-  check(f.code !== "partial_repair"); // not instrumented in this release
   const out = build(docs);
   check(out.length === raw.length && out.every((b, i) => b === raw[i]));
   return out;

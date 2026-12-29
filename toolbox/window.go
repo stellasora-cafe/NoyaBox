@@ -91,6 +91,7 @@ func OpenResidentLauncher(parent context.Context, dataDirectory string, theme fu
 		}
 		p.switchRegion(p.appearance.startRegion(dataDirectory, region))
 		p.startToolboxUpdates()
+		p.watchWindow(ctx)
 		p.loadGames(region == "" && !launchOnOpen, false, p.publishRegionResult)
 		if launchOnOpen {
 			p.requestLaunch(protected)
@@ -1086,7 +1087,7 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 				summary += fmt.Sprintf("\n热更层直接修复 %d 个文件（%s）。", len(r.RepairedFiles), formatBytes(r.BytesDownloaded))
 			}
 			if e != nil {
-				return "", fmt.Errorf("%s\n热更层修复未完成：%w", summary, e)
+				return "", partialRepair(summary, e)
 			}
 			if repairPrep != nil && repairPrep.CatalogUnavailable {
 				summary += fmt.Sprintf("\n暂未拉取到云端%s清单，热更校验仅覆盖已登记文件。", meta.noun)

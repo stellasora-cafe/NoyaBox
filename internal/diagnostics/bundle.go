@@ -45,6 +45,8 @@ const (
 	Startup
 	Display
 	Finish
+	PartialRepair
+	Stall
 )
 
 type rule struct {
@@ -72,6 +74,8 @@ var rules = []rule{
 	{"local", "init", "startup", 0, "启动组件未就绪。请检查工具箱安装。"},
 	{"local", "display", "display", 0, "检查显示比例和显卡驱动。"},
 	{"local", "complete", "ok", 0, "操作已完成。"},
+	{"game.transfer", "persistent", "partial_repair", 0, "基础包已完成，热更资源修复未完成。请保留已有文件，再检查网络和游戏版本。"},
+	{"local", "post_wait", "recovered", 0, "窗口出现过长时间未响应。请检查显卡驱动和显示缩放。"},
 }
 
 func (k Kind) Rule() rule {
@@ -80,7 +84,7 @@ func (k Kind) Rule() rule {
 	}
 	return rules[k]
 }
-func (k Kind) Remote() bool { return k >= Signature && k <= ReplaceDenied }
+func (k Kind) Remote() bool { return k >= Signature && k <= ReplaceDenied || k == PartialRepair }
 func (k Kind) volume() string {
 	switch k {
 	case SwapDenied, SwapBusy, Restore:
@@ -106,6 +110,9 @@ func (e Event) Valid() bool {
 		return e.Op == map[bool]string{true: "check", false: "apply"}[e.Kind <= UpdateHash] && e.Region+e.Limit+e.Resume+e.Source+e.Retries == ""
 	}
 	if !one(e.Region, "cn bili tw jp intl kr") {
+		return false
+	}
+	if e.Kind == PartialRepair && (e.Op != "repair" || !one(e.Region, "cn bili jp")) {
 		return false
 	}
 	if e.Kind.Rule().Family == "game.transfer" {
@@ -241,7 +248,11 @@ func (s Snapshot) make(auto bool, uid string, hardware bool, count int) (Bundle,
 		timeline = append(timeline, object{"phase": "readback", "state": "ok", "elapsed": Unknown})
 	}
 	state := "failed"
-	if e.Kind == Finish {
+	if e.Kind == PartialRepair {
+		state = "partial"
+	} else if e.Kind == Stall {
+		state = "recovered"
+	} else if e.Kind == Finish {
 		state = "ok"
 	}
 	timeline = append(timeline, object{"phase": r.Stage, "state": state, "elapsed": e.Elapsed})

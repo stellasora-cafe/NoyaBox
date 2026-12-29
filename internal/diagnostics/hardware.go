@@ -53,7 +53,7 @@ func blank(k Kind) object {
 	if role := k.volume(); role != "" {
 		v["volume"] = object{"role": role, "fs": Unknown, "drive": Unknown, "free_gib": Unknown, "capacity_gib": Unknown}
 	}
-	if k == Display {
+	if k == Display || k == Stall {
 		v["display"] = object{"width_px": Unknown, "height_px": Unknown, "dpi": Unknown}
 	}
 	return v
