@@ -20,7 +20,7 @@ type agreement struct {
 }
 
 var (
-	toolboxAgreement = agreement{"noyabox", "noyabox-consent.txt", "1.3"}
+	toolboxAgreement = agreement{"noyabox", "noyabox-consent.txt", "1.4"}
 	campAgreement    = agreement{"trekker-camp", "camp-consent.txt", "1.0"}
 )
 
@@ -75,7 +75,7 @@ func (p *panel) agreementDialog(a agreement, proceed, decline func()) {
 	lines := []string{
 		"打开后，工具箱会查找电脑上的《星塔旅人》，联网更新游戏资讯。工具箱新版会在后台下载并校验，等你点击「重启更新」后安装。",
 		"抓取记录时，工具箱会从游戏进程读取 UID、招募记录和好感度，保存在这台电脑上。你可以稍后再连接旅人营地。",
-		"新版在本机保留最多 7 天的故障摘要。诊断 ZIP 含硬件与显卡驱动，可预览后另存。仅配置服务的版本会匿名检查服务可用性，连接会暴露来源 IP。自动上报默认关闭，需另行同意。",
+		"新版在本机保留最多 7 天的故障摘要。诊断 ZIP 含硬件与显卡驱动，可预览后另存。仅配置服务的版本会匿名检查服务可用性，连接会暴露来源 IP。上报默认关闭，需另行同意。远程报告最多可读 30 天，永久匿名统计另选。",
 		"关闭窗口会收起到托盘，右键托盘图标即可退出。",
 	}
 	var dismiss func()

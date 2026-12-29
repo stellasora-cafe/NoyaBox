@@ -30,6 +30,7 @@ const grantFile = "noyabox-diagnostic-consent"
 const day = 86400
 
 type entry struct {
+	RetentionDays              int64  `json:",omitempty"`
 	Release                    string `json:",omitempty"`
 	Nonce                      string `json:",omitempty"`
 	Expires                    int64  `json:",omitempty"`
@@ -54,6 +55,7 @@ type hit struct {
 }
 type persistent struct {
 	Policy       string
+	Hardware     bool `json:",omitempty"`
 	Items        []entry
 	Recent, Sent []hit
 }
@@ -72,6 +74,7 @@ type Manager struct {
 	on     bool
 	logs   []Event
 	dirty  bool
+	erased bool
 	prefs  Preferences
 	done   chan struct{}
 	events chan job
@@ -156,7 +159,18 @@ func Open(ctx context.Context, dir, release string, enabledBuild bool, notify fu
 	go m.loop()
 	return m
 }
-func (m *Manager) scope() string { return m.policyScope() + "/" + m.release }
+func (m *Manager) scope() string {
+	purpose := "/diagnosis"
+	if m.state.Hardware {
+		purpose = "/diagnosis+statistics"
+	}
+	return m.policyScope() + purpose + "/" + m.release
+}
+func (m *Manager) Statistics() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.on && m.state.Hardware
+}
 func (m *Manager) policyScope() string {
 	digest := sha256.Sum256([]byte(m.base + "\n" + Disclosure))
 	return Policy + "/" + hex.EncodeToString(digest[:])
@@ -170,7 +184,7 @@ func (m *Manager) Status() (bool, bool, uint64, []Item) {
 	var list []Item
 	for _, p := range m.state.Items {
 		state := p.State
-		if state == "received" && p.Expires > 0 && p.Expires <= time.Now().Unix() {
+		if state == "received" && p.receiptUntil() <= time.Now().Unix() {
 			state = "expired"
 		}
 		if !ValidReference(p.ID) {
@@ -223,6 +237,7 @@ func (m *Manager) persist() error {
 }
 func (m *Manager) drop() {
 	m.state.Policy = ""
+	m.state.Hardware = false
 	m.state.Recent = nil
 	for i, p := range m.state.Items {
 		if p.Body != nil {
@@ -237,7 +252,10 @@ func (m *Manager) drop() {
 		}
 	}
 }
-func (m *Manager) Set(on bool) error {
+func (m *Manager) Set(on bool) error { return m.SetConsent(on, false) }
+
+// Changing purposes also invalidates in-flight jobs and clears the old queue.
+func (m *Manager) SetConsent(on, statistics bool) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.generation++
@@ -249,12 +267,27 @@ func (m *Manager) Set(on bool) error {
 	wasEnabled := m.state.Policy != ""
 	m.drop()
 	if on {
+		if wasEnabled {
+			// Changing purpose must invalidate the old marker even if
+			// persisting the new choice subsequently fails.
+			root, err := os.OpenRoot(m.dir)
+			if err != nil {
+				return err
+			}
+			err = root.Remove(grantFile)
+			_ = root.Close()
+			if err != nil && !os.IsNotExist(err) {
+				_ = m.persist()
+				return err
+			}
+		}
 		if m.base == "" {
 			return ErrInvalid
 		}
 		if err := m.remember("enabled"); err != nil {
 			return err
 		}
+		m.state.Hardware = statistics
 		m.state.Policy = m.scope()
 		if m.persist() != nil {
 			m.drop()
@@ -328,6 +361,20 @@ func (m *Manager) Preview(created int64) []byte {
 	}
 	return nil
 }
+
+// Never extend an older receipt. A lost acknowledgement can delay the
+// known arrival time by up to the one-day offline queue window.
+func (e entry) receiptUntil() int64 {
+	days := int64(7)
+	if e.RetentionDays == remoteDays {
+		days = remoteDays
+	}
+	end := e.Created + (days+1)*day
+	if e.Expires > 0 {
+		end = min(end, e.Expires)
+	}
+	return end
+}
 func (m *Manager) trim(now int64) {
 	m.logs = slices.DeleteFunc(m.logs, func(e Event) bool { return e.At <= now-7*day || e.At > now })
 	if len(m.logs) > 80 {
@@ -336,7 +383,13 @@ func (m *Manager) trim(now int64) {
 	p := &m.state
 	p.Recent = slices.DeleteFunc(p.Recent, func(h hit) bool { return h.At <= now-1800 })
 	p.Sent = slices.DeleteFunc(p.Sent, func(h hit) bool { return h.At <= now-7*day })
-	p.Items = slices.DeleteFunc(p.Items, func(e entry) bool { return e.Created <= now-30*day })
+	hadItems := len(p.Items) > 0
+	p.Items = slices.DeleteFunc(p.Items, func(e entry) bool {
+		return e.Created <= now-30*day && (e.Receipt == "" || e.receiptUntil() <= now)
+	})
+	if hadItems && len(p.Items) == 0 {
+		m.erased = true
+	}
 	for i := range p.Items {
 		e := &p.Items[i]
 		if e.Body != nil && (e.Created <= now-day || e.Created > now) {
@@ -345,7 +398,7 @@ func (m *Manager) trim(now int64) {
 			e.Body = nil
 			e.Upload = ""
 		}
-		if e.Receipt != "" && (e.Created <= now-8*day || e.State == "received" && e.Expires > 0 && e.Expires <= now) {
+		if e.Receipt != "" && e.receiptUntil() <= now {
 			e.Receipt = ""
 			e.State = "expired"
 		}
@@ -433,7 +486,7 @@ func (m *Manager) process(j job, now int64) {
 	if err != nil || zipErr != nil || !m.on || m.generation != j.Epoch || m.ctx.Err() != nil {
 		return
 	}
-	p.Items = append(p.Items, entry{Release: m.release, ID: e.IssueID, Nonce: j.Snap.nonce, Origin: m.base, Created: now, Next: time.Now().Unix() + 61, State: "pending", Kind: e.Kind, Body: data})
+	p.Items = append(p.Items, entry{RetentionDays: remoteDays, Release: m.release, ID: e.IssueID, Nonce: j.Snap.nonce, Origin: m.base, Created: now, Next: time.Now().Unix() + 61, State: "pending", Kind: e.Kind, Body: data})
 	p.Sent = append(p.Sent, hit{now, key})
 	if m.persist() != nil {
 		p.Items = p.Items[:len(p.Items)-1]
@@ -442,7 +495,7 @@ func (m *Manager) process(j job, now int64) {
 func (m *Manager) flush(now int64, force bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if !m.dirty && (!force || len(m.logs) == 0 && len(m.state.Items) == 0) {
+	if !m.dirty && !m.erased && (!force || len(m.logs) == 0 && len(m.state.Items) == 0) {
 		return
 	}
 	m.trim(now)
@@ -456,8 +509,10 @@ func (m *Manager) flush(now int64, force bool) {
 			_ = save(m.dir, historyFile, b)
 		}
 	}
-	if m.on || len(m.state.Items) > 0 {
-		_ = m.persist()
+	if m.on || m.erased || len(m.state.Items) > 0 {
+		if m.persist() == nil {
+			m.erased = false
+		}
 	}
 	m.dirty = false
 }

@@ -92,6 +92,10 @@ func (m *Manager) send(now int64) bool {
 	defer cancel()
 	m.cancel = cancel
 	epoch := m.generation
+	stats := 0
+	if m.state.Hardware {
+		stats = 1
+	}
 	m.mu.Unlock()
 	route, key := "reports", p.Upload
 	body := p.Body
@@ -104,7 +108,7 @@ func (m *Manager) send(now int64) bool {
 		body, _ = json.Marshal(object{"id": p.ID})
 	case p.Upload == "":
 		route = "grants"
-		body, _ = json.Marshal(object{"nonce": p.Nonce, "schema": 3, "policy": 3, "release": m.release, "family": p.Kind.Rule().Family, "size": len(p.Body), "sha256": fmt.Sprintf("%x", sha256.Sum256(p.Body))})
+		body, _ = json.Marshal(object{"nonce": p.Nonce, "schema": 3, "policy": grantPolicy, "stats": stats, "release": m.release, "family": p.Kind.Rule().Family, "size": len(p.Body), "sha256": fmt.Sprintf("%x", sha256.Sum256(p.Body))})
 	}
 	r, status := m.request(ctx, route, key, body)
 	m.mu.Lock()
@@ -127,13 +131,20 @@ func (m *Manager) send(now int64) bool {
 			p.Upload, p.Receipt = r.Upload, r.Receipt
 			p.Nonce = ""
 		case route != "grants" && ok && r.State == "ready" && r.ID == p.ID && p.ID != "":
-			p.State = "received"
-			p.Expires = r.Expires
-			if p.Expires <= 0 || p.Expires > now+7*day {
-				p.Expires = now + 7*day
+			p.State = "uncertain"
+			// Do not manufacture a new deadline for a malformed receipt or
+			// a status retry. Retain deletion ability even if clocks disagree.
+			if r.Expires > now && r.Expires <= p.receiptUntil() && r.Expires <= max(now, time.Now().Unix())+remoteDays*day {
+				p.State = "received"
+				p.Expires = r.Expires
 			}
 			p.Body = nil
 			p.Upload = ""
+		case route == "status" && ok && r.ID == p.ID && (r.State == "expired" || r.State == "deleted"):
+			p.State = r.State
+			p.Receipt = ""
+			p.Upload = ""
+			p.Body = nil
 		case route == "status" && ok && r.ID == p.ID && r.State == "issued":
 			p.Checking = false
 		case route == "status" && ok && r.ID == p.ID && r.State == "checking":

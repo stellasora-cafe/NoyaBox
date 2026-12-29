@@ -76,3 +76,41 @@ func TestProtectedConsentAcrossRestarts(t *testing.T) {
 	}
 	run(s.Release, false, nil)
 }
+
+func TestProtectedLegacyCannotJoinStatistics(t *testing.T) {
+	old, notice := Endpoint, Disclosure
+	t.Cleanup(func() { Endpoint, Disclosure = old, notice })
+	Endpoint, Disclosure = "https://test.invalid", "synthetic"
+	dir := t.TempDir()
+	now := time.Now().Unix()
+	oldScope := "1.3/diagnostics-3/ref-1/legacy/v0.0.2"
+	original := &Manager{dir: dir, secure: protect, state: persistent{Policy: oldScope, Items: []entry{
+		{State: "pending", Created: now, Body: []byte("synthetic")},
+		{State: "received", Created: now - 100, Receipt: "synthetic", Origin: Endpoint, Expires: now - 100 + 7*day},
+	}}}
+	if original.persist() != nil || save(dir, grantFile, []byte(oldScope)) != nil {
+		t.Fatal("fixture")
+	}
+	for i := 0; i < 3; i++ {
+		ctx, stop := context.WithCancel(t.Context())
+		m := Open(ctx, dir, "v0.0.2", true, func() {})
+		_, on, _, items := m.Status()
+		if on != (i > 0) || m.Statistics() != (i == 1) || len(items) != 2 || items[0].Pending || !items[1].Deletable {
+			stop()
+			<-m.Done()
+			t.Fatal("legacy purpose or deletion continuity", i)
+		}
+		if i == 0 && (!m.ShouldAsk() || m.SetConsent(true, true) != nil) {
+			stop()
+			<-m.Done()
+			t.Fatal("fresh explicit choice")
+		}
+		if i == 1 && m.Set(true) != nil {
+			stop()
+			<-m.Done()
+			t.Fatal("withdrawal")
+		}
+		stop()
+		<-m.Done()
+	}
+}

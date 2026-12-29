@@ -79,8 +79,12 @@ func TestGateQueueReceipt(t *testing.T) {
 		out := reply{ID: id}
 		switch r.URL.Path {
 		case "/v2/grants":
-			var in struct{ Nonce string }
-			if json.NewDecoder(r.Body).Decode(&in) != nil || !token.MatchString(in.Nonce) {
+			var in struct {
+				Nonce  string
+				Stats  *int
+				Policy int
+			}
+			if json.NewDecoder(r.Body).Decode(&in) != nil || !token.MatchString(in.Nonce) || in.Stats == nil || *in.Stats != 0 || in.Policy != 4 {
 				t.Error("no binding")
 			}
 			id = reference(in.Nonce)
@@ -99,6 +103,7 @@ func TestGateQueueReceipt(t *testing.T) {
 			return
 		case "/v2/status":
 			out.State = "ready"
+			out.Expires = time.Now().Unix() + 30*day
 		case "/v2/delete":
 			if r.Header.Get("Authorization") != "Bearer "+receipt {
 				t.Error("delete token")

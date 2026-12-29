@@ -58,7 +58,10 @@ jobs:
             Invoke-MyGoButton key=settings
             Invoke-MyGoButton key=diagnostics
             Invoke-MyGoButton key=reports-on
+            Invoke-MyGoUI click key=report-statistics --settle
             Invoke-MyGoButton key=report-accept
+            Invoke-MyGoButton key=statistics-off
+            Invoke-MyGoUI wait --gone key=statistics-off --settle --timeout 3s
             Invoke-MyGoButton key=reports-off
             Invoke-MyGoButton key=report-fixture
             Invoke-MyGoUI wait key=copy-issue --settle --timeout 8s
@@ -77,6 +80,7 @@ jobs:
           path: |
             build/diagnostics.png
             build/consent.png
+            build/consent-*.png
             build/noyabox-*/report-preview.png
             build/noyabox-*/startup-offer.png
             build/noyabox-*/offer-details.png

@@ -70,7 +70,7 @@ func TestSteamCampTrayConsent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	put("noyabox-consent.txt", "1.3")
+	put("noyabox-consent.txt", "1.4")
 	put("camp-consent.txt", "1.0")
 	if canStartCampTray(dir) {
 		t.Fatal("no saved grant")

@@ -46,6 +46,8 @@ export async function fields(req, keys, alternative) {
   const o = JSON.parse(text);
   if (
     !o ||
+    typeof o !== "object" ||
+    Array.isArray(o) ||
     ![keys, alternative].includes(Object.keys(o).sort().join(",")) ||
     JSON.stringify(o) !== text
   )

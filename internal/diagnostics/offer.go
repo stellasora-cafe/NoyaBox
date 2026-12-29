@@ -19,7 +19,13 @@ func (m *Manager) shouldAsk() bool {
 		return false
 	}
 	var d decision
-	if json.Unmarshal(read(m.dir, decisionFile, 1024), &d) != nil || d.Scope != m.policyScope() {
+	if json.Unmarshal(read(m.dir, decisionFile, 1024), &d) != nil {
+		return true
+	}
+	if d.Choice == "declined" || d.Choice == "dismissed" || d.Choice == "off" {
+		return false
+	}
+	if d.Scope != m.policyScope() {
 		return true
 	}
 	return d.Choice == "enabled" && d.Release != m.release
@@ -64,5 +70,7 @@ func (m *Manager) Available(ctx context.Context) bool {
 		return false
 	}
 	defer r.Body.Close()
-	return r.StatusCode == 204 && r.Header.Get("Noyabox-Policy") == "3" && r.Header.Get("Noyabox-Reference") == "1" && r.Header.Get("Noyabox-Release") == m.release
+	return r.StatusCode == 204 && r.Header.Get("Noyabox-Policy") == Number(grantPolicy) &&
+		r.Header.Get("Noyabox-Retention-Days") == Number(remoteDays) &&
+		r.Header.Get("Noyabox-Hardware") == "1" && r.Header.Get("Noyabox-Reference") == "1" && r.Header.Get("Noyabox-Release") == m.release
 }

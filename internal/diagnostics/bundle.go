@@ -17,7 +17,9 @@ import (
 	"time"
 )
 
-const Policy = "1.3/diagnostics-3/ref-1"
+const Policy = "1.4/diagnostics-3/ref-1/30d/hardware-1"
+const grantPolicy = 4
+const remoteDays = 30
 const Unknown = "unknown"
 
 var releaseRE = regexp.MustCompile(`^v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$`)

@@ -10,7 +10,13 @@ import {
 } from "./shared.js";
 import { verify } from "./zip.js";
 
+import { accept, dimensions } from "./hardware.js";
 const day = 86400;
+// A v3 ticket cannot be redeemed as v4. Bind the independent checkbox
+// to the one-use ticket, without a new per-report consent column.
+const ticket = (token, stats) => hash("NoyaBox/grant/4/" + stats + "/" + token);
+const confirmation = (id, receipt) =>
+  hash("NoyaBox/removed/" + id + "/" + receipt);
 async function spend(db, kind, limit) {
   return await db
     .prepare(
@@ -22,14 +28,15 @@ async function spend(db, kind, limit) {
 async function issue(req, e) {
   const input = await fields(
     req,
-    "family,policy,release,schema,sha256,size",
-    "family,nonce,policy,release,schema,sha256,size",
+    "family,policy,release,schema,sha256,size,stats",
+    "family,nonce,policy,release,schema,sha256,size,stats",
   );
-  const { family, nonce, policy, release, schema, sha256, size } = input;
+  const { family, nonce, policy, release, schema, sha256, size, stats } = input;
   if (
     (nonce !== undefined &&
       (typeof nonce !== "string" || !/^[0-9a-f]{64}$/.test(nonce))) ||
-    policy !== 3 ||
+    (stats !== 0 && stats !== 1) ||
+    policy !== 4 ||
     schema !== 3 ||
     release !== e.RELEASE ||
     !/^v\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(release) ||
@@ -69,7 +76,7 @@ async function issue(req, e) {
   )
     .bind(
       id,
-      await hash(upload),
+      await ticket(upload, stats),
       await hash(receipt),
       family,
       release,
@@ -77,7 +84,7 @@ async function issue(req, e) {
       size,
       now() + 120,
       now() + 120,
-      random(24),
+      "v4/" + random(24),
       now(),
     )
     .first();
@@ -86,29 +93,34 @@ async function issue(req, e) {
 }
 async function upload(req, e, token) {
   const db = e.DB;
+  const denied = await ticket(token, 0),
+    allowed = await ticket(token, 1);
   const record = await db
     .prepare(
-      "UPDATE reports SET state='checking',upload=NULL,purge=? WHERE upload=? AND state='issued' AND expires>? AND release=? RETURNING *",
+      "UPDATE reports SET state='checking',purge=? WHERE upload IN (?,?) AND state='issued' AND expires>? AND release=? RETURNING *",
     )
-    .bind(now() + 300, token, now(), e.RELEASE)
+    .bind(now() + 300, denied, allowed, now(), e.RELEASE)
     .first();
   if (!record) return response(403);
   const { id, size, digest, family, release, object_key: key } = record;
   await db
     .prepare(
-      "UPDATE reports SET digest=NULL,family=NULL,release=NULL,size=NULL WHERE id=?",
+      "UPDATE reports SET upload=NULL,digest=NULL,family=NULL,release=NULL,size=NULL WHERE id=? AND object_key=?",
     )
-    .bind(id)
+    .bind(id, key)
     .run();
   let stored = false;
   try {
     if (!(await spend(db, "body", 250))) return response(429);
-    let data;
+    let data,
+      values = [];
     try {
       const body = await read(req, size);
       if (body.length !== size || (await hash(body)) !== digest)
         return response(422);
-      data = verify(body, release, family);
+      data = verify(body, release, family, (system) => {
+        if (record.upload === allowed) values = dimensions(system);
+      });
     } catch {
       return response(422);
     }
@@ -118,7 +130,7 @@ async function upload(req, e, token) {
       !/^[a-zA-Z0-9_-]{1,40}$/.test(e.KID ?? "")
     )
       throw Error();
-    const expiry = now() + 7 * day;
+    const expiry = now() + 30 * day;
     const sealed = await new CompactEncrypt(data)
       .setProtectedHeader({
         alg: "RSA-OAEP-256",
@@ -133,9 +145,9 @@ async function upload(req, e, token) {
     // A deletion can win during any await. Never publish bytes before the CAS.
     const started = await db
       .prepare(
-        "UPDATE reports SET state='storing',purge=? WHERE id=? AND state='checking'",
+        "UPDATE reports SET state='storing',purge=? WHERE id=? AND object_key=? AND state='checking'",
       )
-      .bind(now() + 300, id)
+      .bind(now() + 300, id, key)
       .run();
     if (!started.meta.changes) return response(409);
     if (
@@ -148,14 +160,7 @@ async function upload(req, e, token) {
       }))
     )
       return response(409);
-    stored = !!(
-      await db
-        .prepare(
-          "UPDATE reports SET state='ready',expires=?,purge=? WHERE id=? AND state='storing'",
-        )
-        .bind(expiry, expiry, id)
-        .run()
-    ).meta.changes;
+    stored = await accept(db, id, key, expiry, values);
     return stored
       ? response(201, { id, state: "ready", expires: expiry })
       : response(409);
@@ -163,15 +168,17 @@ async function upload(req, e, token) {
     if (!stored) {
       const row = await db
         .prepare(
-          "UPDATE reports SET state='deleting',purge=? WHERE id=? AND state IN ('checking','storing') RETURNING id",
+          "UPDATE reports SET state='deleting',purge=? WHERE id=? AND object_key=? AND state IN ('checking','storing') RETURNING id",
         )
-        .bind(now() + 300, id)
+        .bind(now() + 300, id, key)
         .first();
       if (
         row ||
-        (await db
-          .prepare("SELECT id FROM reports WHERE id=? AND state='deleting'")
-          .bind(id)
+        !(await db
+          .prepare(
+            "SELECT id FROM reports WHERE id=? AND object_key=? AND state='ready'",
+          )
+          .bind(id, key)
           .first())
       )
         await e.REPORTS.delete(key);
@@ -181,29 +188,53 @@ async function upload(req, e, token) {
 async function purge(e, r) {
   await e.REPORTS.delete(r.object_key);
   if (await e.REPORTS.head(r.object_key)) return false;
-  return !!(
-    await e.DB.prepare(
-      "UPDATE reports SET state='deleted',purge=?,upload=NULL,digest=NULL,family=NULL,size=NULL,release=NULL WHERE id=? AND state='deleting' AND purge<=?",
-    )
-      .bind(now() + day, r.id, now())
-      .run()
-  ).meta.changes;
+  const t = now();
+  // No membership ledger and no report row after cleanup. A blinded proof
+  // lets a client recover a lost deletion acknowledgement for at most 24 h.
+  const commands = [
+    e.DB.prepare("UPDATE audit SET ref='-' WHERE ref=?").bind(await hash(r.id)),
+  ];
+  if (r.receipt && Number.isSafeInteger(r.expires) && r.expires > t)
+    commands.push(
+      e.DB.prepare(
+        "INSERT OR IGNORE INTO confirmations SELECT ?,? FROM reports WHERE id=? AND object_key=? AND state='deleting' AND purge<=?",
+      ).bind(
+        await confirmation(r.id, r.receipt),
+        Math.min(t + day, r.expires),
+        r.id,
+        r.object_key,
+        t,
+      ),
+    );
+  commands.push(
+    e.DB.prepare(
+      "DELETE FROM reports WHERE id=? AND object_key=? AND state='deleting' AND purge<=?",
+    ).bind(r.id, r.object_key, t),
+  );
+  return (await e.DB.batch(commands)).at(-1).meta.changes === 1;
 }
 async function manage(req, e, auth, remove) {
   const { id } = await fields(req, "id");
   if (!validID(id)) return response(403);
   let r = await e.DB.prepare(
-    "SELECT state,expires,id,object_key,purge FROM reports WHERE id=? AND receipt=?",
+    "SELECT state,expires,id,object_key,purge,receipt FROM reports WHERE id=? AND receipt=?",
   )
     .bind(id, auth)
     .first();
-  if (!r) return response(403);
+  if (!r) {
+    const confirmed = await e.DB.prepare(
+      "SELECT 1 FROM confirmations WHERE proof=? AND expires>?",
+    )
+      .bind(await confirmation(id, auth), now())
+      .first();
+    return confirmed ? response(200, { id, state: "deleted" }) : response(403);
+  }
   if (remove && r.state !== "deleted") {
     if (r.state !== "deleting") {
       r = await e.DB.prepare(
-        "UPDATE reports SET state='deleting',upload=NULL,purge=CASE WHEN state IN ('checking','storing') THEN ? ELSE ? END WHERE id=? AND state NOT IN ('deleted','deleting') RETURNING *",
+        "UPDATE reports SET state='deleting',upload=NULL,purge=CASE WHEN state IN ('checking','storing') THEN ? ELSE ? END WHERE id=? AND receipt=? AND object_key=? AND state NOT IN ('deleted','deleting') RETURNING *",
       )
-        .bind(now() + 300, now(), id)
+        .bind(now() + 300, now(), id, auth, r.object_key)
         .first();
       if (!r) return response(202, { state: "deleting" });
     }
@@ -214,7 +245,12 @@ async function manage(req, e, auth, remove) {
   const state =
     r.state === "storing"
       ? "checking"
-      : r.state === "ready" && r.expires <= now()
+      : ["issued", "ready"].includes(r.state) &&
+          (!Number.isSafeInteger(r.expires) ||
+            r.expires <= now() ||
+            r.expires >
+              now() + (r.object_key.startsWith("v4/") ? 30 : 7) * day ||
+            (r.state === "ready" && r.expires !== r.purge))
         ? "expired"
         : r.state;
   return response(200, {
@@ -253,11 +289,17 @@ export default {
           !(await e.LIMIT.limit({ key: "availability" })).success
         )
           return new Response(null, { status: 503 });
+        // A reachable pre-migration D1 must not advertise the new policy.
+        await e.DB.prepare(
+          "SELECT shown FROM hardware,hardware_batch,confirmations LIMIT 0",
+        ).all();
         return new Response(null, {
           status: 204,
           headers: {
             "Cache-Control": "no-store",
-            "Noyabox-Policy": "3",
+            "Noyabox-Policy": "4",
+            "Noyabox-Retention-Days": "30",
+            "Noyabox-Hardware": "1",
             "Noyabox-Reference": "1",
             "Noyabox-Release": e.RELEASE,
           },
@@ -288,9 +330,9 @@ export default {
         req.headers.get("Authorization") || "",
       );
       if (!auth) return response(403);
-      const token = await hash(auth[1]);
+      const token = auth[1];
       if (manageRoute)
-        return await manage(req, e, token, route === "/v2/delete");
+        return await manage(req, e, await hash(token), route === "/v2/delete");
       if (body) return await upload(req, e, token);
       return response(404);
     } catch {
@@ -307,16 +349,25 @@ export default {
         )
         .bind(t),
       db.prepare("DELETE FROM audit WHERE expires<=?").bind(t),
+      db.prepare("DELETE FROM confirmations WHERE expires<=?").bind(t),
       db
         .prepare("DELETE FROM budget WHERE slot<?")
         .bind(String(Math.floor(t / day) - 1)),
     ]);
     const rows = await db
       .prepare(
-        "UPDATE reports SET state='deleting',upload=NULL WHERE id IN (SELECT id FROM reports WHERE purge<=? AND state IN ('checking','storing','ready','deleting') ORDER BY purge LIMIT 12) RETURNING *",
+        "UPDATE reports SET state='deleting',upload=NULL,purge=? WHERE id IN (SELECT id FROM reports WHERE (purge<=? AND state IN ('checking','storing','ready','deleting')) OR (state='ready' AND expires<=?) ORDER BY purge LIMIT 12) RETURNING *",
       )
-      .bind(t)
+      .bind(t, t, t)
       .all();
-    for (const r of rows.results) await purge(e, r);
+    let failed = false;
+    for (const r of rows.results) {
+      try {
+        await purge(e, r);
+      } catch {
+        failed = true;
+      }
+    }
+    if (failed) throw Error("cleanup incomplete");
   },
 };

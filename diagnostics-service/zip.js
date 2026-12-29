@@ -110,7 +110,7 @@ export function build(docs) {
   short(0);
   return out.slice(0, n);
 }
-export function verify(raw, release, family) {
+export function verify(raw, release, family, onVerified) {
   const view = new DataView(raw.buffer, raw.byteOffset, raw.length),
     docs = {};
   let n = 0;
@@ -162,6 +162,7 @@ export function verify(raw, release, family) {
   );
   const out = build(docs);
   check(out.length === raw.length && out.every((b, i) => b === raw[i]));
+  onVerified?.(s);
   return out;
 }
 function checkPatch(p, config, family) {
