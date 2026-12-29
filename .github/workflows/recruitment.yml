@@ -1,0 +1,74 @@
+name: Recruitment history
+on:
+  pull_request:
+    paths:
+      - 'tracker/**'
+      - 'camp/storage.go'
+      - 'toolbox/tracker_*.go'
+      - '.github/workflows/recruitment.yml'
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Use full paths for the isolated test profile
+        run: |
+          "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+      - name: Render synthetic records in MyGo
+        run: |
+          $env:NOYABOX_DRAW_SCREENS = Join-Path $pwd 'build/recruitment'
+          go test ./toolbox -run '^TestRecruitViews$' -count=1
+      - run: go tool mygo vet .
+      - run: go test ./...
+      - run: go test -tags devbuild ./...
+      - name: Open the records and preview in an isolated Windows launcher
+        run: |
+          $env:SS_CAFE_TRACKER_DATA_URL = 'off'
+          ./tools/mygo-ui.ps1 -Light -Scenario {
+            $dir = Join-Path $profileDir 'tracker/accounts/default'
+            New-Item -ItemType Directory -Force $dir | Out-Null
+            $rows = @(
+              @{Gid=10166;Time=1798171200;Ids=@(999,103,166,999,110,999,999,158,999)}
+              @{Gid=10166;Time=1798174800;Ids=@(999,999,999,999,999,103,999,166,999)}
+            )
+            @{version=1;categories=@{'1'=$rows}} | ConvertTo-Json -Depth 6 |
+              Set-Content "$dir/stellasora_gacha_archive.json" -Encoding utf8NoBOM
+            Invoke-MyGoButton key=tools
+            Invoke-MyGoUI wait --text '卡池保底' --settle --timeout 10s | Out-Null
+            Invoke-MyGoButton 'key=nav-招募记录'
+            Invoke-MyGoUI wait key=draw-share --settle --timeout 10s | Out-Null
+            Save-MyGoScreen native-records
+            Invoke-MyGoButton key=draw-share
+            Invoke-MyGoUI wait key=save-draw-card --settle | Out-Null
+            Save-MyGoScreen native-preview
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-recruitment
+          path: |
+            build/recruitment/*.png
+            build/noyabox-*/native-*.png
+          retention-days: 7
+  race:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: go test -race ./tracker ./camp

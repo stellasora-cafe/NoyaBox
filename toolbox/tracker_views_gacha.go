@@ -34,17 +34,6 @@ func recordDate(n int64) string {
 	return time.Unix(n, 0).Format("2006-01-02")
 }
 
-func poolEntryDetail(e tracker.PoolEntry) string {
-	if e.Interval == nil {
-		return recordDate(e.Time)
-	}
-	detail := intervalText(e.Interval)
-	if e.Time > 0 {
-		detail += " · " + time.Unix(e.Time, 0).Format("01-02")
-	}
-	return detail
-}
-
 func averageText(v *float64) string {
 	if v == nil {
 		return "—"
@@ -52,36 +41,19 @@ func averageText(v *float64) string {
 	return fmt.Sprintf("%.1f", *v)
 }
 
-// kpi is one figure of the overview's strip.
-func kpi(label, value string, color style.Color) {
-	card().Style(style.Gap(4), style.Padding(14, 16, 14, 16)).Children(func() {
-		ui.Text(label).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
-		text := ui.Text(value).Style(style.FontSize(24), style.FontWeight(style.Bold), style.FontFeatures("tnum"), style.SingleLine(true), style.Ellipsis("…"))
-		if color.A > 0 {
-
-			text.Style(style.TextColor(color))
-		}
-	})
-}
-
 func (s *trackerController) overview() {
 	c := ui.Current()
 	a := s.app.Summary
 	pal := paletteOf(ui.Untrack(c.Theme))
-	uid := a.UID
-	if uid == "" {
-		uid = "—"
+	d := tracker.DrawReport{Pulls: a.Pulls, Five: a.Five, Four: a.Four}
+	if len(s.home.RecentFive) > 0 {
+		d.Recent = []tracker.Record{{RecentFive: s.home.RecentFive[0]}}
 	}
-	ui.Box().Style(style.Width(style.Fill), style.Columns(style.Repeat(5, style.Fr(1))), style.Gap(12)).Children(func() {
-		kpi("总抽数", strconv.Itoa(a.Pulls), style.Transparent)
-		kpi("五星数", strconv.Itoa(a.Five), pal.gold)
-		kpi("出金率", fmt.Sprintf("%.2f%%", a.Rate), style.Transparent)
-		kpi("平均抽数", averageText(a.Average), style.Transparent)
-		kpi("当前 UID", uid, style.Transparent)
-	})
+	s.drawHeader(&d, "招募概览", false)
 	ui.Row().Style(style.Width(style.Fill), style.Align(style.Stretch), style.Gap(14)).Children(func() {
 		card().Style(style.Grow(1.25), style.Basis(0), style.MinWidth(0)).Children(func() {
 			sectionTitle("卡池保底")
+			muted("限时池按主 UP 重置，常驻池按五星重置。记录不足时显示未知。")
 
 			if len(a.Categories) == 0 {
 				ui.Text("暂无卡池记录").Style(style.TextColor(style.Palette.TextMuted))
@@ -129,42 +101,32 @@ func (s *trackerController) overview() {
 	})
 }
 
-// pityTile shows a banner's pity against its limit, colored by how close the
-// guarantee is.
 func (s *trackerController) pityTile(v tracker.Category) {
-	c := ui.Current()
-	t := ui.Untrack(c.Theme)
-	pal := paletteOf(t)
-	ratio := 0.0
-	if v.Limit > 0 {
-		ratio = float64(v.Pity) / float64(v.Limit)
-	}
-	color := pityColor(ratio)
-
-	ui.Column().Key("pity-"+v.Key+v.Name).Style(style.Padding(12, 14, 12, 14), style.Gap(8), style.Radius(cardRadius)).Material(smoothFill(pal.sunken.Alpha(.75))).Children(func() {
-		ui.Text(v.Name).Style(style.FontSize(13), style.FontWeight(style.Bold), style.SingleLine(true), style.Ellipsis("…"))
-		ui.Row().Style(style.Align(style.End), style.Gap(4)).Children(func() {
-			ui.Text(strconv.Itoa(v.Pity)).Style(style.FontSize(26), style.FontWeight(style.Bold), style.FontFeatures("tnum"), style.TextColor(color))
-			ui.Textf("/ %d", v.Limit).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.Margin(0, 0, 4, 0))
+	pal := paletteOf(ui.Untrack(ui.Current().Theme))
+	ui.Column().Key("pity-"+v.Key+v.Name).Style(style.MinWidth(0), style.Padding(12), style.Gap(7), style.Radius(cardRadius)).Material(smoothFill(pal.sunken)).Children(func() {
+		sectionTitle(v.Name)
+		text := "未知"
+		if v.PityKnown {
+			text = strconv.Itoa(v.Pity)
+		}
+		ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
+			ui.Text(text).Style(style.FontSize(20), style.FontWeight(style.Bold))
+			ui.Textf("/ %d", v.Limit).Style(style.TextColor(style.Palette.TextMuted))
 		})
-		s.meter(ratio, color, 6)
-		ui.Row().Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
-			ui.Textf("%d 抽", v.Pulls).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"))
-			ui.Text("·").Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
-			ui.Textf("%d 五星", v.Five).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"))
-			ui.Spacer()
-			ui.Text("平均 "+averageText(v.Average)).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"))
-		})
+		if v.PityKnown {
+			s.meter(float64(v.Pity)/float64(v.Limit), pal.up, 5)
+		}
+		ui.Textf("%d 抽 · %d 五星", v.Pulls, v.Five).Style(style.FontSize(13))
+		ui.Text("平均每五星 "+averageText(v.Average)).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 	})
 }
 
 func (s *trackerController) recentFive(r tracker.RecentFive) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
-	color := resultColor(r.Result)
 
 	ui.Row().Key("recent-"+r.Key+r.Name+strconv.FormatInt(r.Time, 10)).Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(12), style.Padding(6, 10, 6, 6), style.Radius(cardRadius)).Material(smoothFill(paletteOf(t).sunken.Alpha(.6))).Children(func() {
-		s.avatar(r.Kind, r.ItemID, r.Name, 48, color.Alpha(.75))
+		s.drawAvatar(r.Kind, r.ItemID, r.Name, 46, true)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 			ui.Text(r.Name).Style(style.FontSize(15), style.FontWeight(style.Bold), style.SingleLine(true), style.Ellipsis("…"))
 			ui.Text(r.PoolName).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Ellipsis("…"))
@@ -232,12 +194,17 @@ func (s *trackerController) recordsView() {
 	q := &s.query
 	reset := func() {
 		q.Page = 1
+		if s.mode == 1 {
+			q.PageSize = 30
+		} else {
+			q.PageSize = 8
+		}
 		s.reload()
 	}
 	card().Style(style.Width(style.Fill), style.Padding(10, 12, 10, 12)).Children(func() {
 		trackerRow(func() {
-			labels := []string{"全部卡池", "活动卡池"}
-			keys := []string{"all", "activity"}
+			labels := []string{"全部卡池", "活动卡池", "其他卡池"}
+			keys := []string{"all", "activity", "other"}
 			selected := labels[0]
 			for _, v := range s.app.Summary.Categories {
 				if v.Key != "activity" && v.Key != "all" {
@@ -258,6 +225,7 @@ func (s *trackerController) recordsView() {
 				for i, k := range labels {
 					if selected == k {
 						q.Category = keys[i]
+						s.records = tracker.RecordsQueryResult{}
 						reset()
 						return
 					}
@@ -265,10 +233,7 @@ func (s *trackerController) recordsView() {
 			})
 
 			queryValue := ui.NewSignal(q.Query)
-			textInput(queryValue).Placeholder("搜索旅人或卡池").Label("搜索旅人或卡池").Style(style.Width(210)).OnChange(func() { defer s.p.publish(); q.Query = queryValue.Peek(); reset() })
-
-			fiveOnlyValue := ui.NewSignal(q.FiveOnly)
-			checkBox(fiveOnlyValue, "仅看五星").Disabled(func() bool { return s.p.signals.mode.Get() == 0 }).OnChange(func() { defer s.p.publish(); q.FiveOnly = fiveOnlyValue.Peek(); reset() })
+			textInput(queryValue).Placeholder("搜索旅人或卡池").Label("搜索旅人或卡池").Style(style.Width(182)).OnChange(func() { defer s.p.publish(); q.Query = queryValue.Peek(); reset() })
 
 			ascendingValue := ui.NewSignal(q.Ascending)
 			checkBox(ascendingValue, "时间升序").OnChange(func() { defer s.p.publish(); q.Ascending = ascendingValue.Peek(); reset() })
@@ -290,20 +255,45 @@ func (s *trackerController) recordsView() {
 		r := s.records
 		pages := max(1, (r.Total+q.PageSize-1)/q.PageSize)
 
-		ui.Column().Key(s.mode).Style(style.Width(style.Fill), style.Gap(14)).Style(s.p.slideIn(pageMotion, 0, 8)).Children(func() {
-
+		ui.Column().Key(s.mode).Style(style.Width(style.Fill), style.Gap(12)).Style(s.p.slideIn(pageMotion, 0, 8)).Children(func() {
 			if s.mode == 1 {
-				s.recordsTable(r)
-			} else if len(r.Pools) > 0 {
-				ui.Box().Style(style.Width(style.Fill), style.Columns(style.Repeat(2, style.Fr(1))), style.Gap(14)).Children(func() {
-					for _, v := range r.Pools {
-						s.poolCard(v)
-					}
+				filter := 0
+				if q.FiveOnly {
+					filter = 1
+				} else if q.FourOnly {
+					filter = 2
+				}
+				selected := ui.NewSignal(filter)
+				segments(selected, "全部星级", "仅看五星", "仅看四星").Label("星级筛选").Key("draw-stars").OnChange(func() {
+					defer s.p.publish()
+					q.FiveOnly = selected.Peek() == 1
+					q.FourOnly = selected.Peek() == 2
+					reset()
 				})
+				s.recordsTable(r)
+			} else {
+				if d := r.Analysis; d != nil && d.Pulls > 0 {
+					s.drawHeader(d, s.drawScope(), true)
+					if len(d.Items) > 0 {
+						s.collection(d.Items)
+					}
+					s.progressLine(d)
+				}
+				if len(r.Pools) > 0 {
+					c := ui.Current()
+					ui.Box().Style(style.Width(style.Fill), style.Columns(style.Repeat(1, style.Fr(1))), style.When(func() bool { return c.Size().Get().Width > 1100 }, style.Columns(style.Repeat(2, style.Fr(1)))), style.Gap(12), style.Align(style.Start)).Children(func() {
+						for _, v := range r.Pools {
+							s.poolCard(v)
+						}
+					})
+				}
 			}
-
-			if r.Total == 0 && s.app.Summary.Pulls > 0 {
-				ui.Text("没有符合条件的招募记录").Style(style.TextColor(style.Palette.TextMuted))
+			if r.Total == 0 {
+				if s.app.Summary.Pulls > 0 {
+					muted("没有符合条件的招募记录")
+				} else {
+					muted("暂无招募记录")
+				}
 			}
 		})
 		trackerRow(func() {
@@ -323,7 +313,6 @@ func (s *trackerController) recordsView() {
 	})
 }
 
-// poolCard lists a banner's five-star pulls as portrait chips.
 func (s *trackerController) poolCard(v tracker.Pool) {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
@@ -332,13 +321,13 @@ func (s *trackerController) poolCard(v tracker.Pool) {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10)).Children(func() {
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
-					ui.Text(v.Name).Tooltip(v.Name).Style(style.FontSize(16), style.FontWeight(style.Bold), style.SingleLine(true), style.Ellipsis("…"))
+					ui.Text(v.Name).Tooltip(v.Name).Style(style.FontSize(16), style.MinWidth(0), style.Shrink(1), style.FontWeight(style.Bold), style.SingleLine(true), style.Ellipsis("…"))
 					if v.Well {
-						pill("井", pal.well)
+						pill("奖励", pal.well)
 					}
 				})
 				if v.Start != "" || v.End != "" {
-					ui.Text(v.Start+" – "+v.End).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"))
+					ui.Text(v.Start+" – "+v.End).Style(style.SingleLine(true), style.Ellipsis("…"), style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"))
 				}
 			})
 			stat := func(value, label string) {
@@ -359,81 +348,38 @@ func (s *trackerController) poolCard(v tracker.Pool) {
 			ui.Text("尚未出五星").Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted))
 			return
 		}
-		ui.Box().Style(style.Width(style.Fill), style.Columns(style.Repeat(2, style.Fr(1))), style.Gap(8)).Children(func() {
-			for _, e := range v.Entries {
-				color := resultColor(e.Result)
-				row := ui.Row().Style(style.MinWidth(0), style.Align(style.Center), style.Gap(8), style.Padding(6, 10, 6, 6), style.Radius(cardRadius)).Material(smoothFill(pal.sunken.Alpha(.7)))
-				if e.Kind == "reward" {
-					row.Style(style.ColumnSpan(2))
-				}
-				row.Children(func() {
-					s.avatar(e.Kind, e.ItemID, e.Name, 40, color.Alpha(.7))
-					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(1)).Children(func() {
-						ui.Text(e.Name).Tooltip(e.Name).Style(style.FontSize(14), style.FontWeight(style.Bold), style.SingleLine(true), style.Ellipsis("…"))
-						ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(4)).Children(func() {
-							ui.Text(poolEntryDetail(e)).Tooltip(recordTime(e.Time)).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true))
-							ui.Spacer()
-							resultPill(e.Result)
-						})
-					})
+		for _, e := range v.Entries {
+			if e.Reward {
+				trackerRow(func() {
+					s.avatar(e.Kind, e.ItemID, e.Name, 32, pal.line)
+					ui.Text(e.Name)
+					pill("120 抽奖励", pal.well)
+					muted("领取未知")
 				})
+				continue
 			}
-		})
+			s.drawRow(e, recordDate(e.Time), true)
+		}
 		if v.EntriesTotal > len(v.Entries) {
-			ui.Textf("已显示 %d / %d 条，完整记录见详细记录", len(v.Entries), v.EntriesTotal).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+			muted(fmt.Sprintf("已显示 %d / %d 条，完整记录见详细记录", len(v.Entries), v.EntriesTotal))
 		}
 	})
 }
 
-// recordsTable lists every pull, five-stars in gold.
 func (s *trackerController) recordsTable(r tracker.RecordsQueryResult) {
-	c := ui.Current()
-	t := ui.Untrack(c.Theme)
-	pal := paletteOf(t)
-	cols := []ui.TableColumn{{Title: "时间", Width: 150}, {Title: "名称", Width: 230}, {Title: "卡池"}, {Title: "星级", Width: 70}, {Title: "结果", Width: 70}, {Title: "间隔", Width: 80}}
-	card().Style(style.Width(style.Fill), style.Padding(6, 8, 6, 8)).Children(func() {
-		ui.Table(recordIndexes(len(r.Records)), func(i int) int { return i }, cols, func(i, j int) {
-			v := r.Records[i]
-			switch j {
-			case 1:
-				ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
-					if v.Five {
-						s.avatar(v.Kind, v.ItemID, v.Name, 22, style.Transparent)
-					}
-					name := ui.Text(v.Name).Style(style.SingleLine(true), style.Ellipsis("…"))
-					if v.Five {
-
-						name.Style(style.FontWeight(style.Bold), style.TextColor(pal.gold))
-					}
-				})
-			case 3:
-				if v.Five {
-					pill("五星", pal.gold)
-				} else {
-					ui.Text("—").Style(style.TextColor(style.Palette.TextMuted))
-				}
-			case 4:
-				if v.Five && v.Result != "" && v.Result != "—" {
-					resultPill(v.Result)
-				} else {
-					ui.Text(v.Result).Style(style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
-				}
-			default:
-				text := []string{recordTime(v.Time), v.Name, v.PoolName, "", "", intervalText(v.Interval)}[j]
-				cell := ui.Text(text).Style(style.SingleLine(true), style.Ellipsis("…"), style.FontFeatures("tnum"))
-				if !v.Five {
-
-					cell.Style(style.TextColor(style.Palette.TextMuted))
+	if len(r.Records) == 0 {
+		return
+	}
+	trackerCardBody(func() {
+		for _, v := range r.Records {
+			kind := v.Kind
+			if !v.Five && kind == "unknown" {
+				kind = "traveler"
+				if v.ItemID >= 200000 {
+					kind = "disc"
 				}
 			}
-		}).Style(style.Width(style.Fill), style.Height(396))
+			s.drawRow(tracker.PoolEntry{Kind: kind, ItemID: v.ItemID, Name: v.Name, Interval: v.Interval, Partial: v.Partial, Result: v.Result, Time: v.Time}, v.PoolName+"   ·   "+recordTime(v.Time), v.Five)
+		}
 	})
-}
-
-func recordIndexes(n int) []int {
-	rows := make([]int, n)
-	for i := range rows {
-		rows[i] = i
-	}
-	return rows
 }

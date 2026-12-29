@@ -64,13 +64,23 @@ func writeArchiveExport(dir, uid string, h history) (ExportResult, error) {
 	}{1, uid, flatArchiveGroups(h), h}
 	var buf bytes.Buffer
 	buf.Write([]byte{0xef, 0xbb, 0xbf})
-	buf.WriteString("category,group,item,Gid,Time,Id,NextPackage\r\n")
+	extra := ""
+	for _, g := range payload.Groups {
+		if savedDrawKey(g) != "" {
+			extra = "," + drawKey
+			break
+		}
+	}
+	buf.WriteString("category,group,item,Gid,Time,Id,NextPackage" + extra + "\r\n")
 	for _, cat := range archiveCategories {
 		for i, g := range h[cat] {
 			// Python's csv.excel dialect preserves whitespace and embedded CR/LF.
 			next := csvPackageValue(g.NextPackage, false)
 			if strings.ContainsAny(next, ",\"\r\n") {
 				next = "\"" + strings.ReplaceAll(next, "\"", "\"\"") + "\""
+			}
+			if extra != "" {
+				next += "," + savedDrawKey(g)
 			}
 			for j, id := range g.Ids {
 				fmt.Fprintf(&buf, "%d,%d,%d,%d,%d,%d,%s\r\n", cat, i+1, j+1, g.Gid, g.Time, id, next)

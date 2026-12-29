@@ -76,7 +76,11 @@ type archiveFingerprint struct {
 }
 
 func groupFingerprint(g historyGroup) archiveFingerprint {
-	return archiveFingerprint{g.Gid, g.Time, fmt.Sprint(g.Ids)}
+	key := savedDrawKey(g)
+	if key == "" {
+		key = drawDigest(g)
+	}
+	return archiveFingerprint{g.Gid, g.Time, key}
 }
 func mergeGachaCategories(old, current history) history {
 	return mergeArchiveGroups(old, current, false)
@@ -91,6 +95,10 @@ func mergeArchiveGroups(old, current history, fromCSV bool) history {
 			for _, row := range src[cat] {
 				key := groupFingerprint(row)
 				if i, ok := positions[key]; ok {
+					if savedDrawKey(row) != "" && savedDrawKey(groups[i]) == "" {
+						// Re-importing a redacted copy must not replace a legacy original.
+						continue
+					}
 					if fromCSV && source == 1 {
 						switch string(groups[i].NextPackage) {
 						case "", "null", `""`:

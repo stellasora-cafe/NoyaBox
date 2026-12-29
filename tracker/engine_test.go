@@ -131,9 +131,9 @@ func TestNativeBaseline(t *testing.T) {
 				v, err := c.RecordsQuery(ctx, p)
 				storageOK(t, err)
 				if p.Mode == RecordsAll {
-					got = recordPage[Record]{v.Records, v.PageInfo}
+					got = recordPage[Record]{v.Records, v.Analysis, v.PageInfo}
 				} else {
-					got = recordPage[Pool]{v.Pools, v.PageInfo}
+					got = recordPage[Pool]{v.Pools, v.Analysis, v.PageInfo}
 				}
 			case "app.shutdown":
 				v, err := c.AppShutdown(ctx)

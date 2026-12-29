@@ -291,6 +291,9 @@ func parseArchiveCSV(b []byte) (history, error) {
 			out[cat] = append(out[cat], historyGroup{Gid: key.gid, Time: key.t, NextPackage: next})
 		}
 		out[cat][i].Ids = append(out[cat][i].Ids, id)
+		if k := cell(drawKey); k != "" {
+			out[cat][i].Extra = map[string]json.RawMessage{drawKey: json.RawMessage(strconv.Quote(k))}
+		}
 	}
 	return normalizeCategoryKeys(out)
 }
@@ -327,6 +330,9 @@ func (tx *storageTx) importFile(path string) (ImportedFile, error) {
 		return out, errors.New("请选择 JSON 或 CSV 文件")
 	}
 	if err != nil {
+		return out, err
+	}
+	if err = tx.minimizeDraws(incoming); err != nil {
 		return out, err
 	}
 	if len(incoming) == 0 {

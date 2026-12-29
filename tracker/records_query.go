@@ -68,7 +68,7 @@ func (view *recordsView) query(params RecordsQueryParams) (RecordsQueryResult, e
 		return RecordsQueryResult{}, errors.New("记录筛选无效")
 	}
 	switch params.Category {
-	case "all", "activity", categoryTravelerLimited, categoryTravelerStandard, categoryDiscLimited, categoryDiscStandard:
+	case "all", "activity", categoryTravelerLimited, categoryTravelerStandard, categoryDiscLimited, categoryDiscStandard, categoryOther:
 	default:
 		return RecordsQueryResult{}, errors.New("记录筛选无效")
 	}
@@ -82,10 +82,13 @@ func (view *recordsView) query(params RecordsQueryParams) (RecordsQueryResult, e
 	term := []rune(foldGachaText(strings.TrimSpace(params.Query)))
 	query := string(term[:min(len(term), 200)])
 	var result RecordsQueryResult
+	if params.Analyze {
+		result.Analysis = view.report(matchesPool)
+	}
 	if params.Mode == RecordsAll {
 		rows := make([]Record, 0)
 		for _, row := range view.Rows {
-			if !matchesPool(row.GID, row.Category, row.Activity) || (params.FiveOnly && !row.Five) {
+			if !matchesPool(row.GID, row.Category, row.Activity) || (params.FiveOnly && !row.Five) || (params.FourOnly && row.Five) {
 				continue
 			}
 			if query == "" || strings.Contains(foldGachaText(row.Name+" "+row.PoolName), query) {

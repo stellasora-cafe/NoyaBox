@@ -90,6 +90,7 @@ type catalogLookup interface {
 	ItemName(int) string
 	ItemKind(int) string
 	IsFiveStar(int) bool
+	Rarity(int) int
 	IsGachaItem(int) bool
 	PoolInfo(int) (poolInfo, bool)
 	BannerType(int) string

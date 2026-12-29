@@ -22,6 +22,11 @@ func RestoreCamp(ctx context.Context, dir, region, uid string, groups []CampGrou
 	if err := validateCategories(h); err != nil {
 		return err
 	}
+	cat, err := loadCatalog("", serverProfiles[key])
+	if err != nil {
+		return err
+	}
+	minimizeDraws(h, cat)
 	for _, rows := range h {
 		sortArchiveGroups(rows)
 	}

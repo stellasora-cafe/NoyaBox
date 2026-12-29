@@ -99,6 +99,7 @@ type Server struct {
 }
 
 type Summary struct {
+	Four       int            `json:"four,omitempty"`
 	UID        string         `json:"uid"`
 	Pulls      int            `json:"pulls"`
 	Five       int            `json:"five"`
@@ -112,13 +113,15 @@ type Summary struct {
 }
 
 type Category struct {
-	Key     string   `json:"key"`
-	Name    string   `json:"name"`
-	Pulls   int      `json:"pulls"`
-	Five    int      `json:"five"`
-	Pity    int      `json:"pity"`
-	Limit   int      `json:"limit"`
-	Average *float64 `json:"average"`
+	SinceFive *int     `json:"sinceFive,omitempty"`
+	PityKnown bool     `json:"pityKnown,omitempty"`
+	Key       string   `json:"key"`
+	Name      string   `json:"name"`
+	Pulls     int      `json:"pulls"`
+	Five      int      `json:"five"`
+	Pity      int      `json:"pity"`
+	Limit     int      `json:"limit"`
+	Average   *float64 `json:"average"`
 }
 
 type ActivityPool struct {
@@ -178,14 +181,17 @@ type RecordsQueryParams struct {
 	PageSize  int         `json:"pageSize,omitempty"`
 	Mode      RecordsMode `json:"mode,omitempty"`
 	GID       *int        `json:"gid,omitempty"`
+	FourOnly  bool        `json:"fourOnly,omitempty"`
+	Analyze   bool        `json:"analyze,omitempty"`
 	FiveOnly  bool        `json:"fiveOnly,omitempty"`
 	Ascending bool        `json:"ascending,omitempty"`
 }
 
 // RecordsQueryResult fills Pools in five mode (the default) or Records in all mode.
 type RecordsQueryResult struct {
-	Pools   []Pool
-	Records []Record
+	Analysis *DrawReport
+	Pools    []Pool
+	Records  []Record
 	PageInfo
 }
 
@@ -211,6 +217,7 @@ type Pool struct {
 }
 
 type PoolEntry struct {
+	Partial  bool   `json:"partial,omitempty"`
 	ItemID   int    `json:"itemId"`
 	Name     string `json:"name"`
 	Kind     string `json:"kind"`
@@ -221,6 +228,7 @@ type PoolEntry struct {
 }
 
 type Record struct {
+	Partial bool `json:"partial,omitempty"`
 	RecentFive
 	GID      int    `json:"gid"`
 	Category string `json:"category"`

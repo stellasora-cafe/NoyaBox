@@ -217,9 +217,9 @@ func (e *engine) readView(ctx context.Context, method string, data json.RawMessa
 				return nil, err
 			}
 			if p.Mode == RecordsAll {
-				return recordPage[Record]{page.Records, page.PageInfo}, nil
+				return recordPage[Record]{page.Records, page.Analysis, page.PageInfo}, nil
 			}
-			return recordPage[Pool]{page.Pools, page.PageInfo}, nil
+			return recordPage[Pool]{page.Pools, page.Analysis, page.PageInfo}, nil
 		}
 		busy, tasks := e.jobs.state()
 		servers := make([]Server, 0, len(serverOrder))

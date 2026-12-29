@@ -13,6 +13,7 @@ const (
 	categoryDiscLimited      = "disc_limited"
 	categoryTravelerStandard = "traveler_standard"
 	categoryDiscStandard     = "disc_standard"
+	categoryOther            = "other"
 	categoryAnniversary      = "anniversary_selected"
 )
 
@@ -22,7 +23,7 @@ var displayCategories = [...]Category{
 	{Key: categoryDiscLimited, Name: "秘纹限时招募", Limit: 120},
 	{Key: categoryTravelerStandard, Name: "旅人常驻招募", Limit: 160},
 	{Key: categoryDiscStandard, Name: "秘纹常驻招募", Limit: 120},
-	{Key: categoryAnniversary},
+	{Key: categoryAnniversary}, {Key: categoryOther},
 }
 
 var itemNameReplacer = strings.NewReplacer("（", "(", "）", ")", " ", "")
@@ -102,9 +103,11 @@ func displayCategory(group historyGroup) string {
 func groupGachaByDisplayCategory(groups []historyGroup) map[string][]historyGroup {
 	grouped := make(map[string][]historyGroup)
 	for _, g := range groups {
-		if key := displayCategory(g); key != "" {
-			grouped[key] = append(grouped[key], g)
+		key := displayCategory(g)
+		if g.Gid != 1 && g.Gid != 2 && g.Gid != 1001 && (g.Gid < 10000 || g.Gid >= 30000) {
+			key = categoryOther
 		}
+		grouped[key] = append(grouped[key], g)
 	}
 	for _, category := range grouped {
 		slices.SortStableFunc(category, func(a, b historyGroup) int {
@@ -127,6 +130,8 @@ func computeOverviewStats(in viewInput, cards []Category, cat catalogLookup) Sum
 		for _, id := range g.Ids {
 			if cat.IsFiveStar(id) {
 				s.Five++
+			} else if cat.Rarity(id) == 4 {
+				s.Four++
 			}
 		}
 	}
@@ -143,9 +148,21 @@ func buildBannerStatsWithSharedPity(card Category, groups []historyGroup, cat ca
 	limited := card.Key == categoryTravelerLimited || card.Key == categoryDiscLimited
 	byGID := make(map[int]*Pool)
 	var rows []indexedRecord
-	var lastFive, lastReset, fallbackReset int
+	var lastFive, lastReset int
+	var hasFive, hasReset bool
+	var lastGID int
 	for groupIndex, group := range groups {
 		info, known := cat.PoolInfo(group.Gid)
+		if card.Key == categoryOther && group.Gid != lastGID {
+			lastFive = card.Pulls
+			hasFive = false
+		}
+		lastGID = group.Gid
+		// Do not infer an order between separate batches timestamped to the same second.
+		tied := (groupIndex > 0 && groups[groupIndex-1].Time == group.Time) || (groupIndex+1 < len(groups) && groups[groupIndex+1].Time == group.Time)
+		if tied {
+			hasFive, hasReset = false, false
+		}
 		pool := byGID[group.Gid]
 		if pool == nil {
 			name := info.Name
@@ -162,39 +179,54 @@ func buildBannerStatsWithSharedPity(card Category, groups []historyGroup, cat ca
 		for index, id := range group.Ids {
 			pool.Pulls++
 			card.Pulls++
+			rarity := cat.Rarity(id)
+			if rarity < 4 {
+				if rarity == 0 && cat.IsGachaItem(id) {
+					hasFive, hasReset = false, false
+					lastFive = card.Pulls
+				}
+				continue
+			}
 			row := Record{
 				RecentFive: RecentFive{Key: card.Key + ":" + strconv.Itoa(groupIndex) + ":" + strconv.Itoa(index),
 					Name: cat.ItemName(id), Kind: cat.ItemKind(id), ItemID: id, Time: group.Time, PoolName: pool.Name, Result: "—"},
 				GID: group.Gid, Category: card.Key, Activity: pool.Activity, Five: cat.IsFiveStar(id),
 			}
 			if row.Five {
+				row.Partial = !hasFive
 				row.Interval = new(card.Pulls - lastFive)
+				hasFive = !tied
 				lastFive = card.Pulls
 				card.Five++
 				pool.Five++
-				up := limited && known && sameItemName(row.Name, info.UP)
-				if !limited || !known || up {
-					lastReset = card.Pulls
-				} else if info.SecondaryUP == "" {
-					// Keep the historical last-five estimate for single-UP pools.
-					// Dual-rate pools explicitly carry pity until the primary UP.
-					fallbackReset = card.Pulls
-				}
-				if limited && known && info.UP != "" {
-					row.Result = "歪"
-					if up {
-						row.Result = "UP"
-					} else if info.SecondaryUP != "" && sameItemName(row.Name, info.SecondaryUP) {
-						row.Result = "副UP"
+				if limited {
+					row.Result = "未知"
+					if known && featuredKnown(cat, group, info, row) {
+						row.Result = "歪"
+						if sameItemName(row.Name, info.UP) {
+							row.Result = "UP"
+						} else if info.SecondaryUP != "" && sameItemName(row.Name, info.SecondaryUP) {
+							row.Result = "副UP"
+						}
+					} else {
+						hasReset = false
 					}
 				}
+				if !limited || row.Result == "UP" {
+					lastReset = card.Pulls
+					hasReset = !tied
+				}
 				pool.Entries = append(pool.Entries, PoolEntry{ItemID: id, Name: row.Name, Kind: row.Kind,
-					Time: row.Time, Interval: row.Interval, Result: row.Result})
+					Time: row.Time, Interval: row.Interval, Result: row.Result, Partial: row.Partial})
 			}
 			rows = append(rows, indexedRecord{row, index})
 		}
 	}
-	card.Pity = card.Pulls - cmp.Or(lastReset, fallbackReset)
+	card.Pity = card.Pulls - lastReset
+	card.PityKnown = hasReset && card.Pity < card.Limit
+	if hasFive {
+		card.SinceFive = new(card.Pulls - lastFive)
+	}
 	card.Average = pullsAverage(card.Pulls, card.Five)
 	pools := make([]Pool, 0, len(byGID))
 	for _, pool := range byGID {

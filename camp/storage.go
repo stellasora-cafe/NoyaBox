@@ -124,20 +124,27 @@ func (r *replica) enqueueHistory(groups []tracker.CampGroup) {
 	if len(groups) == 0 {
 		return
 	}
-	cloud, queued, seen := map[string]int{}, map[string]int{}, map[string]int{}
+	// Legacy server groups already occupy slots. A masked group is a
+	// different key on the server, so never send those old occurrences again.
+	legacy, cloud, queued, seen := map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}
 	for _, g := range r.Remote.History {
-		cloud[groupKey(g)]++
+		key := groupKey(g.WithoutThreeStars())
+		if key == groupKey(g) {
+			cloud[key]++
+		} else {
+			legacy[key]++
+		}
 	}
 	for _, g := range r.Pending.History {
-		queued[groupKey(g)]++
+		queued[groupKey(g.WithoutThreeStars())]++
 	}
 	for _, g := range groups {
+		g = g.WithoutThreeStars()
 		key := groupKey(g)
 		seen[key]++
-		// The server merges by maximum multiplicity, so it needs every
-		// occurrence of a changed group, including the ones it already has.
-		if seen[key] > cloud[key] && seen[key] > queued[key] {
-			for queued[key] < seen[key] {
+		count := seen[key] - legacy[key]
+		if count > cloud[key] {
+			for queued[key] < count {
 				r.Pending.History = append(r.Pending.History, g)
 				queued[key]++
 			}

@@ -14,6 +14,7 @@ import (
 )
 
 type statsTestItem struct {
+	Rarity     int
 	ID         int
 	Name, Kind string
 	Five       bool `json:"five_star"`
@@ -91,6 +92,12 @@ func (c *statsTestCatalog) ItemKind(id int) string {
 	return "unknown"
 }
 
+func (c *statsTestCatalog) Rarity(id int) int {
+	if c.IsFiveStar(id) {
+		return 5
+	}
+	return c.items[id].Rarity
+}
 func (c *statsTestCatalog) IsFiveStar(id int) bool  { return c.ItemKind(id) != "unknown" }
 func (c *statsTestCatalog) IsGachaItem(id int) bool { return id != 997 && id != 998 && id != 999 }
 func (c *statsTestCatalog) PoolInfo(gid int) (poolInfo, bool) {
@@ -272,10 +279,10 @@ func TestGachaUnknownPoolAndPity(t *testing.T) {
 	for _, tc := range []struct {
 		groups []historyGroup
 		pity   int
-	}{{[]historyGroup{{Gid: 10901, Ids: []int{103, 114, 103}}}, 1}, // last five when all hits were off-banner
-		{[]historyGroup{{Gid: 10901, Ids: []int{110, 114, 103}}}, 2}, // UP reset before off-banner
-		{[]historyGroup{{Gid: 19999, Ids: []int{110, 114, 103}}}, 1}, // unknown banner resets on each hit
-		{[]historyGroup{{Gid: 10901, Ids: []int{103, 107}}}, 2}} {
+	}{{[]historyGroup{{Gid: 10901, Time: 1767196801, Ids: []int{103, 114, 103}}}, 3}, // no primary UP reset
+		{[]historyGroup{{Gid: 10901, Time: 1767196801, Ids: []int{110, 114, 103}}}, 2}, // UP reset before off-banner
+		{[]historyGroup{{Gid: 19999, Ids: []int{110, 114, 103}}}, 3},                   // unknown banner cannot establish a reset
+		{[]historyGroup{{Gid: 10901, Time: 1767196801, Ids: []int{103, 107}}}, 2}} {
 		view := buildRecordsView(viewInput{Groups: tc.groups}, cat)
 		card := view.Summary.Categories[0]
 		if card.Pity != tc.pity {

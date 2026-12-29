@@ -56,7 +56,7 @@ type trackerController struct {
 func newTracker(p *panel, directory string) *trackerController {
 	s := &trackerController{
 		p: p, output: filepath.Join(directory, "tracker"),
-		query:  tracker.RecordsQueryParams{Mode: tracker.RecordsFive, Page: 1, PageSize: 30, Category: "all"},
+		query:  tracker.RecordsQueryParams{Mode: tracker.RecordsFive, Analyze: true, Page: 1, PageSize: 8, Category: "all"},
 		images: make(map[string]ui.ImageSource),
 	}
 	var cache *portraitCache
@@ -255,7 +255,10 @@ func activeUID(app tracker.AppState) string {
 }
 
 func (s *trackerController) applyApp(a tracker.AppState) {
-	if !s.ready || s.app.ActiveAccount != a.ActiveAccount || activeUID(s.app) != activeUID(a) {
+	if !s.ready || s.app.Server != a.Server || s.app.ActiveAccount != a.ActiveAccount || activeUID(s.app) != activeUID(a) {
+		if s.modal == "分享卡" {
+			s.modal = ""
+		}
 		s.roster = tracker.RosterData{}
 		s.affinity = tracker.AffinityData{}
 		s.home = tracker.HomeSummary{}
