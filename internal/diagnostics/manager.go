@@ -55,7 +55,6 @@ type hit struct {
 }
 type persistent struct {
 	Policy       string
-	Hardware     bool `json:",omitempty"`
 	Items        []entry
 	Recent, Sent []hit
 }
@@ -159,18 +158,10 @@ func Open(ctx context.Context, dir, release string, enabledBuild bool, notify fu
 	go m.loop()
 	return m
 }
-func (m *Manager) scope() string {
-	purpose := "/diagnosis"
-	if m.state.Hardware {
-		purpose = "/diagnosis+statistics"
-	}
-	return m.policyScope() + purpose + "/" + m.release
-}
-func (m *Manager) Statistics() bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.on && m.state.Hardware
-}
+
+// The new scope covers diagnosis and anonymous counts together. A previous
+// diagnosis-only grant can never satisfy it, even for the same endpoint.
+func (m *Manager) scope() string { return m.policyScope() + "/diagnosis+statistics/" + m.release }
 func (m *Manager) policyScope() string {
 	digest := sha256.Sum256([]byte(m.base + "\n" + Disclosure))
 	return Policy + "/" + hex.EncodeToString(digest[:])
@@ -237,7 +228,6 @@ func (m *Manager) persist() error {
 }
 func (m *Manager) drop() {
 	m.state.Policy = ""
-	m.state.Hardware = false
 	m.state.Recent = nil
 	for i, p := range m.state.Items {
 		if p.Body != nil {
@@ -252,10 +242,7 @@ func (m *Manager) drop() {
 		}
 	}
 }
-func (m *Manager) Set(on bool) error { return m.SetConsent(on, false) }
-
-// Changing purposes also invalidates in-flight jobs and clears the old queue.
-func (m *Manager) SetConsent(on, statistics bool) error {
+func (m *Manager) Set(on bool) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.generation++
@@ -268,7 +255,7 @@ func (m *Manager) SetConsent(on, statistics bool) error {
 	m.drop()
 	if on {
 		if wasEnabled {
-			// Changing purpose must invalidate the old marker even if
+			// A fresh grant must invalidate the old marker even if
 			// persisting the new choice subsequently fails.
 			root, err := os.OpenRoot(m.dir)
 			if err != nil {
@@ -287,7 +274,6 @@ func (m *Manager) SetConsent(on, statistics bool) error {
 		if err := m.remember("enabled"); err != nil {
 			return err
 		}
-		m.state.Hardware = statistics
 		m.state.Policy = m.scope()
 		if m.persist() != nil {
 			m.drop()

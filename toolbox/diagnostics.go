@@ -64,7 +64,7 @@ type reportUI struct {
 	current, selected                         d.Snapshot
 	prompt                                    string
 	preview                                   d.Bundle
-	attached, shown, statistics               bool
+	attached, shown                           bool
 	notice                                    string
 }
 
@@ -139,7 +139,7 @@ func (p *panel) initReports() {
 	if availabilityStub != nil && d.Endpoint == "https://test.invalid" {
 		version, configured = "v0.0.2", true
 	}
-	p.reports = d.Open(ctx, p.dataDirectory, version, configured && toolboxAgreement.version == "1.4", func() {
+	p.reports = d.Open(ctx, p.dataDirectory, version, configured && toolboxAgreement.version == "1.5", func() {
 		p.render(ctx, func() {
 			p.reportVersion++
 			_, _, _, items := p.reports.Status()
@@ -298,7 +298,6 @@ func (p *panel) closeReport() {
 	p.previewVersion++
 	p.preview = nil
 	p.attached = false
-	p.statistics = false
 	p.prompt = ""
 	p.reportChange()
 }
@@ -380,12 +379,12 @@ func (p *panel) setReports(on bool) {
 	if p.reports == nil {
 		return
 	}
-	if err := p.reports.SetConsent(on, on && p.statistics); err != nil {
+	if err := p.reports.Set(on); err != nil {
 		p.notice = "本次运行已停止发送。选择未能完整保存，请确认数据目录可写并重试。"
 	} else {
-		p.notice = "已关闭并清理待发包。"
+		p.notice = "已关闭上报和后续统计，已清理待发包。"
 		if on {
-			p.notice = "已开启，仅处理之后符合条件的故障。"
+			p.notice = "已开启。仅对之后符合条件的故障上报并累计匿名硬件统计。"
 		}
 	}
 	p.closeReport()
@@ -464,11 +463,7 @@ func (p *panel) reportDialog() {
 		p.animatedModal(p.closeReport, t, func() {
 			ui.Column().Style(s.Width(func() float32 { return min(580, ctx.Size().Get().Width-96) }), s.Gap(12)).Children(func() {
 				ui.Text(title).Style(s.FontSize(19), s.FontWeight(s.Bold))
-				reserve := float32(260)
-				if mode == "consent" || mode == "disclosure" {
-					reserve = 304
-				}
-				ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(func() float32 { return max(80, ctx.Size().Get().Height-reserve) })).Children(func() { ui.Text(body).Style(s.Width(s.Fill), s.FontSize(14), s.TextColor(t.Text)).Selectable() })
+				ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(func() float32 { return max(80, ctx.Size().Get().Height-260) })).Children(func() { ui.Text(body).Style(s.Width(s.Fill), s.FontSize(14), s.TextColor(t.Text)).Selectable() })
 				if mode == "consent" || mode == "disclosure" {
 					ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(8)).Children(func() {
 						if mode == "consent" {
@@ -478,9 +473,6 @@ func (p *panel) reportDialog() {
 						}
 						p.agreementLinks(toolboxAgreement)
 					})
-					sharing := ui.NewSignal(p.statistics)
-					checkBox(sharing, statisticsLabel).Key("report-statistics")
-					ui.Watch(sharing.Get, func(next, previous bool) { p.statistics = next })
 				}
 				if (mode == "fault" || mode == "reference" || mode == "export") && d.ValidReference(p.selected.Event.IssueID) {
 					ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Align(s.Center), s.Gap(8)).Children(func() { p.issueActions(p.selected.Event, p.selected.Release) })
@@ -532,7 +524,7 @@ func (p *panel) diagnosticsView() {
 				v.reportVersion.Get()
 				ready, on, _, list := p.reports.Status()
 				settingCard(t, iconRecords, "诊断遥测", func() {
-					detail := "默认关闭。仅指定故障发送硬件与驱动等摘要，报告最多可读 30 天。"
+					detail := "仅指定故障发送硬件与驱动等摘要。报告最多可读 30 天，匿名硬件统计长期保留。"
 					if !ready {
 						detail = "当前版本未开放远程服务。导出 ZIP 只保存在本机。"
 					}
@@ -546,22 +538,6 @@ func (p *panel) diagnosticsView() {
 							actionButton("了解并开启").Key("reports-on").Disabled(!ready || p.checkingPrompt).OnClick(func() { p.checkOffer(true) })
 						}
 					})
-					if on {
-						if p.reports.Statistics() {
-							settingLine("匿名硬件统计已开启", "停止后清空待发，保留诊断上报。已计入的匿名总数无法撤回。", func() {
-								actionButton("停止统计并清空待发").Key("statistics-off").OnClick(func() {
-									if err := p.reports.SetConsent(true, false); err != nil {
-										p.notice = "已暂停发送，请检查设置是否保存。"
-									} else {
-										p.notice = "已停止匿名硬件统计，诊断上报仍开启。"
-									}
-									p.reportChange()
-								})
-							})
-						} else {
-							ui.Text("未参加匿名硬件统计。可关闭上报后重新选择。")
-						}
-					}
 					if p.notice != "" {
 						ui.Text(p.notice).Style(s.Width(s.Fill))
 					}

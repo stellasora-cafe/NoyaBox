@@ -4,8 +4,10 @@ package diagnostics
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -81,36 +83,46 @@ func TestProtectedLegacyCannotJoinStatistics(t *testing.T) {
 	old, notice := Endpoint, Disclosure
 	t.Cleanup(func() { Endpoint, Disclosure = old, notice })
 	Endpoint, Disclosure = "https://test.invalid", "synthetic"
-	dir := t.TempDir()
-	now := time.Now().Unix()
-	oldScope := "1.3/diagnostics-3/ref-1/legacy/v0.0.2"
-	original := &Manager{dir: dir, secure: protect, state: persistent{Policy: oldScope, Items: []entry{
-		{State: "pending", Created: now, Body: []byte("synthetic")},
-		{State: "received", Created: now - 100, Receipt: "synthetic", Origin: Endpoint, Expires: now - 100 + 7*day},
-	}}}
-	if original.persist() != nil || save(dir, grantFile, []byte(oldScope)) != nil {
-		t.Fatal("fixture")
-	}
-	for i := 0; i < 3; i++ {
-		ctx, stop := context.WithCancel(t.Context())
-		m := Open(ctx, dir, "v0.0.2", true, func() {})
-		_, on, _, items := m.Status()
-		if on != (i > 0) || m.Statistics() != (i == 1) || len(items) != 2 || items[0].Pending || !items[1].Deletable {
-			stop()
-			<-m.Done()
-			t.Fatal("legacy purpose or deletion continuity", i)
-		}
-		if i == 0 && (!m.ShouldAsk() || m.SetConsent(true, true) != nil) {
-			stop()
-			<-m.Done()
-			t.Fatal("fresh explicit choice")
-		}
-		if i == 1 && m.Set(true) != nil {
-			stop()
-			<-m.Done()
-			t.Fatal("withdrawal")
-		}
-		stop()
-		<-m.Done()
+
+	for _, previous := range []struct {
+		name, version, suffix string
+		days                  int64
+	}{
+		{"old-seven-days", "1.3/diagnostics-3/ref-1", "", 7},
+		{"old-diagnosis-only", "1.4/diagnostics-3/ref-1/30d/hardware-1", "/diagnosis", 30},
+		{"old-separate-consent", "1.4/diagnostics-3/ref-1/30d/hardware-1", "/diagnosis+statistics", 30},
+	} {
+		t.Run(previous.name, func(t *testing.T) {
+			dir := t.TempDir()
+			now := time.Now().Unix()
+			original := &Manager{dir: dir, base: Endpoint, secure: protect}
+			oldPolicy := strings.Replace(original.policyScope(), Policy, previous.version, 1)
+			oldScope := oldPolicy + previous.suffix + "/v0.0.2"
+			original.state = persistent{Policy: oldScope, Items: []entry{
+				{State: "pending", Created: now, Body: []byte("synthetic")},
+				{State: "received", Created: now - 100, Receipt: "synthetic", Origin: Endpoint, RetentionDays: previous.days, Expires: now - 100 + previous.days*day},
+			}}
+			decisionBytes, _ := json.Marshal(decision{oldPolicy, "enabled", "v0.0.2"})
+			if original.persist() != nil || save(dir, grantFile, []byte(oldScope)) != nil || save(dir, decisionFile, decisionBytes) != nil {
+				t.Fatal("fixture")
+			}
+			for i := 0; i < 3; i++ {
+				ctx, stop := context.WithCancel(t.Context())
+				m := Open(ctx, dir, "v0.0.2", true, func() {})
+				_, on, _, items := m.Status()
+				if on != (i == 1) || m.ShouldAsk() != (i == 0) || len(items) != 2 || items[0].Pending || !items[1].Deletable {
+					stop()
+					<-m.Done()
+					t.Fatal("legacy purpose or deletion continuity", i)
+				}
+				if i < 2 && m.Set(i == 0) != nil {
+					stop()
+					<-m.Done()
+					t.Fatal("fresh grant or withdrawal")
+				}
+				stop()
+				<-m.Done()
+			}
+		})
 	}
 }

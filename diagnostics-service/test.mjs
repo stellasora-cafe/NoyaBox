@@ -176,8 +176,8 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
   const issue = async (b, reportFamily = family, extra = {}) =>
     post("grants", {
       family: reportFamily,
-      policy: 4,
-      stats: 0,
+      policy: 5,
+      stats: 1,
       ...extra,
       release,
       schema: 3,
@@ -201,18 +201,22 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
     method: "HEAD",
   });
   assert.equal(ready.status, 204);
-  assert.equal(ready.headers.get("Noyabox-Policy"), "4");
+  assert.equal(ready.headers.get("Noyabox-Policy"), "5");
   assert.equal(ready.headers.get("Noyabox-Retention-Days"), "30");
-  assert.equal(ready.headers.get("Noyabox-Hardware"), "1");
+  assert.equal(ready.headers.get("Noyabox-Hardware"), "2");
   assert.equal(
     (await issue(raw, family, { policy: 3, stats: undefined })).status,
     400,
   );
   assert.equal((await issue(raw, family, { policy: 3, stats: 1 })).status, 422);
-  for (const stats of [null, "1", true, -1, 2])
+  for (const stats of [0, 1])
+    assert.equal((await issue(raw, family, { policy: 4, stats })).status, 422);
+  assert.equal((await issue(raw, family, { stats: undefined })).status, 400);
+  for (const stats of [null, "1", true, -1, 0, 2])
     assert.equal((await issue(raw, family, { stats })).status, 422);
   assert.equal(ready.headers.get("Noyabox-Release"), release);
   assert.equal(ready.headers.get("Noyabox-Reference"), "1");
+  assert.equal(await db.prepare("SELECT 1 FROM hardware").first(), null);
   const grant = await issue(raw);
   assert.equal(grant.status, 201);
   const { id, upload, receipt } = await grant.json();
@@ -383,14 +387,21 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
   assert.equal((await read("owner", k.id)).status, 404);
   await ingress.scheduled();
   assert.equal((await bucket.list()).objects.length, 0);
-  // Protocol 3 grants are never upgraded, while existing short-lived
+  const samples = async () =>
+    (await db.prepare("SELECT n FROM hardware_batch").first()).n;
+  const prior = await samples();
+  // Six successful, eligible synthetic reports, including three extended families.
+  assert.equal(prior, 6);
+  // Protocol 3/4 grants are never upgraded, while existing short-lived
   // reports remain readable and deletable under their original receipt.
   const old = await (await issue(raw)).json();
-  await db
-    .prepare("UPDATE reports SET upload=? WHERE id=?")
-    .bind(await hash(old.upload), old.id)
-    .run();
-  assert.equal((await post("reports", raw, old.upload)).status, 403);
+  for (const prefix of ["", "NoyaBox/grant/4/0/", "NoyaBox/grant/4/1/"]) {
+    await db
+      .prepare("UPDATE reports SET upload=? WHERE id=?")
+      .bind(await hash(prefix + old.upload), old.id)
+      .run();
+    assert.equal((await post("reports", raw, old.upload)).status, 403);
+  }
   const legacyKey = "d".repeat(48),
     legacyExpiry = now() + 7 * 86400;
   const oldSealed = await new CompactEncrypt(raw)
@@ -416,7 +427,7 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
     legacyExpiry,
   );
   assert.equal(await (await read("owner", old.id)).text(), oldSealed);
-  assert.equal(await db.prepare("SELECT 1 FROM hardware").first(), null);
+  assert.equal(await samples(), prior);
   const board = async () => (await read("owner", id, "hardware")).json();
   assert.equal((await read("other", id, "hardware")).status, 403);
   for (const body of [
@@ -437,8 +448,8 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
     rows: [],
   };
   assert.deepEqual(await board(), empty);
-  // Zero eligible samples so far, despite many successful non-statistical reports.
-  const once = await (await issue(raw, family, { stats: 1 })).json();
+  // Six concurrent retries may add only one more sample.
+  const once = await (await issue(raw)).json();
   const concurrent = await Promise.all(
     Array.from({ length: 6 }, () => post("reports", raw, once.upload)),
   );
@@ -458,7 +469,7 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
       "samples",
       "shown",
     ]);
-    assert.equal(item.samples, 1);
+    assert.equal(item.samples, prior + 1);
     assert.equal(item.shown, 0);
   }
   assert.deepEqual(await board(), empty);
@@ -478,7 +489,7 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
   assert.deepEqual(await tally(), one);
   const malformed = Buffer.from(raw);
   malformed[8] = 8;
-  const bad = await (await issue(malformed, family, { stats: 1 })).json();
+  const bad = await (await issue(malformed)).json();
   assert.equal((await post("reports", malformed, bad.upload)).status, 422);
   assert.deepEqual(await tally(), one);
   // A previous cancellation or a failed statement cannot partially count.
@@ -487,7 +498,7 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
     await accept(db, once.id, "unavailable", now() + 100, values),
     false,
   );
-  const interrupted = await (await issue(raw, family, { stats: 1 })).json();
+  const interrupted = await (await issue(raw)).json();
   const record = await db
     .prepare("UPDATE reports SET state='storing' WHERE id=? RETURNING *")
     .bind(interrupted.id)
@@ -518,12 +529,12 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
   alternate["system.json"].gpus[1].model = "NVIDIA GeForce RTX 4090";
   const rare = build(alternate);
   const deliver = async (data) => {
-    const k = await (await issue(data, family, { stats: 1 })).json();
+    const k = await (await issue(data)).json();
     assert.equal((await post("reports", data, k.upload)).status, 201);
     return k;
   };
   const last = await deliver(rare);
-  for (let i = 0; i < 47; i += 5)
+  for (let i = prior; i < 47; i += 5)
     await Promise.all(
       Array.from({ length: Math.min(5, 47 - i) }, () => deliver(raw)),
     );

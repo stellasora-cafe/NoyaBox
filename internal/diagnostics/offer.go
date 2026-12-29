@@ -72,5 +72,5 @@ func (m *Manager) Available(ctx context.Context) bool {
 	defer r.Body.Close()
 	return r.StatusCode == 204 && r.Header.Get("Noyabox-Policy") == Number(grantPolicy) &&
 		r.Header.Get("Noyabox-Retention-Days") == Number(remoteDays) &&
-		r.Header.Get("Noyabox-Hardware") == "1" && r.Header.Get("Noyabox-Reference") == "1" && r.Header.Get("Noyabox-Release") == m.release
+		r.Header.Get("Noyabox-Hardware") == "2" && r.Header.Get("Noyabox-Reference") == "1" && r.Header.Get("Noyabox-Release") == m.release
 }

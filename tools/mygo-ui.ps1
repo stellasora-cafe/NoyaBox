@@ -115,7 +115,7 @@ try {
         $launchOptions.Environment = @{ APPDATA = $fakeAppData }
     }
     if ($TrayOnly) {
-        Set-Content "$run/noyabox-consent.txt" -NoNewline -Value '1.4'
+        Set-Content "$run/noyabox-consent.txt" -NoNewline -Value '1.5'
         $launchOptions.ArgumentList = @('--camp-tray')
     }
     $openWindow = {

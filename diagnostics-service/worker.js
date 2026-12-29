@@ -12,9 +12,9 @@ import { verify } from "./zip.js";
 
 import { accept, dimensions } from "./hardware.js";
 const day = 86400;
-// A v3 ticket cannot be redeemed as v4. Bind the independent checkbox
-// to the one-use ticket, without a new per-report consent column.
-const ticket = (token, stats) => hash("NoyaBox/grant/4/" + stats + "/" + token);
+// Only a new combined opt-in can mint this capability. Never repurpose a
+// legacy diagnosis-only token, even for the same release and ZIP bytes.
+const ticket = (token) => hash("NoyaBox/grant/5/1/" + token);
 const confirmation = (id, receipt) =>
   hash("NoyaBox/removed/" + id + "/" + receipt);
 async function spend(db, kind, limit) {
@@ -35,8 +35,8 @@ async function issue(req, e) {
   if (
     (nonce !== undefined &&
       (typeof nonce !== "string" || !/^[0-9a-f]{64}$/.test(nonce))) ||
-    (stats !== 0 && stats !== 1) ||
-    policy !== 4 ||
+    stats !== 1 ||
+    policy !== 5 ||
     schema !== 3 ||
     release !== e.RELEASE ||
     !/^v\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(release) ||
@@ -76,7 +76,7 @@ async function issue(req, e) {
   )
     .bind(
       id,
-      await ticket(upload, stats),
+      await ticket(upload),
       await hash(receipt),
       family,
       release,
@@ -93,19 +93,17 @@ async function issue(req, e) {
 }
 async function upload(req, e, token) {
   const db = e.DB;
-  const denied = await ticket(token, 0),
-    allowed = await ticket(token, 1);
   const record = await db
     .prepare(
-      "UPDATE reports SET state='checking',purge=? WHERE upload IN (?,?) AND state='issued' AND expires>? AND release=? RETURNING *",
+      "UPDATE reports SET state='checking',upload=NULL,purge=? WHERE upload=? AND state='issued' AND expires>? AND release=? RETURNING *",
     )
-    .bind(now() + 300, denied, allowed, now(), e.RELEASE)
+    .bind(now() + 300, await ticket(token), now(), e.RELEASE)
     .first();
   if (!record) return response(403);
   const { id, size, digest, family, release, object_key: key } = record;
   await db
     .prepare(
-      "UPDATE reports SET upload=NULL,digest=NULL,family=NULL,release=NULL,size=NULL WHERE id=? AND object_key=?",
+      "UPDATE reports SET digest=NULL,family=NULL,release=NULL,size=NULL WHERE id=? AND object_key=?",
     )
     .bind(id, key)
     .run();
@@ -119,7 +117,7 @@ async function upload(req, e, token) {
       if (body.length !== size || (await hash(body)) !== digest)
         return response(422);
       data = verify(body, release, family, (system) => {
-        if (record.upload === allowed) values = dimensions(system);
+        values = dimensions(system);
       });
     } catch {
       return response(422);
@@ -297,9 +295,9 @@ export default {
           status: 204,
           headers: {
             "Cache-Control": "no-store",
-            "Noyabox-Policy": "4",
+            "Noyabox-Policy": "5",
             "Noyabox-Retention-Days": "30",
-            "Noyabox-Hardware": "1",
+            "Noyabox-Hardware": "2",
             "Noyabox-Reference": "1",
             "Noyabox-Release": e.RELEASE,
           },

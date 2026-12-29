@@ -46,7 +46,7 @@ func TestReceiptAndLocalWindows(t *testing.T) {
 }
 
 func TestOnlyMatchingServiceOffersNewPurpose(t *testing.T) {
-	for _, h := range [][3]string{{"3", "", ""}, {"3", "30", "1"}, {"4", "7", "1"}, {"4", "30", ""}, {"4", "30", "2"}, {"4", "30", "1"}} {
+	for _, h := range [][3]string{{"3", "", ""}, {"3", "30", "1"}, {"4", "7", "1"}, {"4", "30", ""}, {"4", "30", "2"}, {"4", "30", "1"}, {"5", "30", "1"}, {"5", "7", "2"}, {"5", "30", "2"}} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Noyabox-Policy", h[0])
 			w.Header().Set("Noyabox-Retention-Days", h[1])
@@ -58,7 +58,7 @@ func TestOnlyMatchingServiceOffersNewPurpose(t *testing.T) {
 		m := &Manager{dir: t.TempDir(), base: server.URL, release: "v0.0.2"}
 		ok := m.Available(t.Context())
 		server.Close()
-		if ok != (h == [3]string{"4", "30", "1"}) {
+		if ok != (h == [3]string{"5", "30", "2"}) {
 			t.Fatal("availability", h)
 		}
 	}
@@ -68,12 +68,12 @@ func TestPurposeChangeDropsQueueAndPreservesNo(t *testing.T) {
 	s := fixture(t)
 	m := referenceManager(t, "https://example.invalid", s)
 	for _, choice := range []string{"declined", "dismissed", "off", "enabled"} {
-		b, _ := json.Marshal(decision{"1.3/diagnostics-3/ref-1/old", choice, s.Release})
+		b, _ := json.Marshal(decision{"1.4/diagnostics-3/ref-1/30d/hardware-1/old", choice, s.Release})
 		if save(m.dir, decisionFile, b) != nil || m.ShouldAsk() != (choice == "enabled") {
 			t.Fatal("old choice", choice)
 		}
 	}
-	if m.SetConsent(true, true) != nil || !m.Statistics() {
+	if m.Set(true) != nil || !m.on {
 		t.Fatal("separate consent")
 	}
 	now := time.Now().Unix()
@@ -82,9 +82,8 @@ func TestPurposeChangeDropsQueueAndPreservesNo(t *testing.T) {
 	if len(m.state.Items) != 1 || m.state.Items[0].Body == nil {
 		t.Fatal("missing pending report")
 	}
-	old := m.scope()
-	if m.Set(true) != nil || m.Statistics() || m.scope() == old || m.state.Items[0].Body != nil || !m.on {
-		t.Fatal("withdraw statistics only")
+	if m.Set(false) != nil || m.state.Items[0].Body != nil || m.on || m.ShouldAsk() {
+		t.Fatal("withdraw both purposes")
 	}
 	m.process(job{s, 1}, now+2)
 	if len(m.state.Recent) > 0 || len(m.state.Sent) != 1 {

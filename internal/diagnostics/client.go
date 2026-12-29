@@ -92,10 +92,6 @@ func (m *Manager) send(now int64) bool {
 	defer cancel()
 	m.cancel = cancel
 	epoch := m.generation
-	stats := 0
-	if m.state.Hardware {
-		stats = 1
-	}
 	m.mu.Unlock()
 	route, key := "reports", p.Upload
 	body := p.Body
@@ -108,7 +104,7 @@ func (m *Manager) send(now int64) bool {
 		body, _ = json.Marshal(object{"id": p.ID})
 	case p.Upload == "":
 		route = "grants"
-		body, _ = json.Marshal(object{"nonce": p.Nonce, "schema": 3, "policy": grantPolicy, "stats": stats, "release": m.release, "family": p.Kind.Rule().Family, "size": len(p.Body), "sha256": fmt.Sprintf("%x", sha256.Sum256(p.Body))})
+		body, _ = json.Marshal(object{"nonce": p.Nonce, "schema": 3, "policy": grantPolicy, "stats": 1, "release": m.release, "family": p.Kind.Rule().Family, "size": len(p.Body), "sha256": fmt.Sprintf("%x", sha256.Sum256(p.Body))})
 	}
 	r, status := m.request(ctx, route, key, body)
 	m.mu.Lock()

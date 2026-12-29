@@ -60,10 +60,7 @@ jobs:
             Invoke-MyGoButton key=diagnostics
             Invoke-MyGoButton key=reports-on
             Save-MyGoScreen light-offer
-            Invoke-MyGoUI click key=report-statistics --settle
             Invoke-MyGoButton key=report-accept
-            Invoke-MyGoButton key=statistics-off
-            Invoke-MyGoUI wait --gone key=statistics-off --settle --timeout 3s
             Invoke-MyGoButton key=reports-off
             Invoke-MyGoButton key=report-fixture
             Invoke-MyGoUI wait key=copy-issue --settle --timeout 8s

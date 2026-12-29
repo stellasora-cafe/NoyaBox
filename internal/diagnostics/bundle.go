@@ -17,8 +17,8 @@ import (
 	"time"
 )
 
-const Policy = "1.4/diagnostics-3/ref-1/30d/hardware-1"
-const grantPolicy = 4
+const Policy = "1.5/diagnostics-3/ref-1/30d/hardware-2"
+const grantPolicy = 5
 const remoteDays = 30
 const Unknown = "unknown"
 

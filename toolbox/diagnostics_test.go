@@ -13,6 +13,12 @@ import (
 	"time"
 )
 
+// Intersection arithmetic on fractional DIP edges can round by a few ULPs.
+func clippedDiagnostic(a ui.AccessInfo) bool {
+	b, full := a.Bounds, a.UnclippedBounds
+	return b.W <= 0 || b.H <= 0 || b.W+0.01 < full.W || b.H+0.01 < full.H
+}
+
 func TestDiagnosticSettingsAndFault(t *testing.T) {
 	p := dashboardPanel(t)
 	v := ui.NewTester(p.view, launcherMinWidth, launcherMinHeight)
@@ -47,7 +53,7 @@ func TestDiagnosticSettingsAndFault(t *testing.T) {
 		v.SetScale(scale)
 		for _, label := range []string{body, "复制问题 ID", "提交 Issue", "导出诊断包"} {
 			a, ok := v.AccessNamed(label)
-			if !ok || a.Disabled || a.Bounds.W <= 0 || a.Bounds.H <= 0 || a.Bounds != a.UnclippedBounds {
+			if !ok || a.Disabled || clippedDiagnostic(a) {
 				t.Fatalf("missing or clipped at scale %g: %q", scale, label)
 			}
 		}

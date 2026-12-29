@@ -27,7 +27,7 @@ func TestDiagnosticConsent(t *testing.T) {
 	clickDashboard(t, view, "设置")
 	clickDashboard(t, view, "本地诊断")
 	clickDashboard(t, view, "了解并开启")
-	if !view.HasText("查看收集内容") || strings.Contains(strings.Join(view.Texts(), ""), d.Disclosure) {
+	if !view.HasText("查看收集内容") || strings.Contains(strings.Join(view.Texts(), ""), d.Disclosure) || !view.HasText(offerSummary) || !strings.Contains(offerSummary, "匿名硬件统计长期保留") || !strings.Contains(offerSummary, "30 天") {
 		t.Fatal("missing summary")
 	}
 	if path := os.Getenv("NOYABOX_CONSENT_SCREEN"); path != "" {
@@ -48,18 +48,15 @@ func TestDiagnosticConsent(t *testing.T) {
 	if p.prompt == "disclosure" {
 		clickDashboard(t, view, "返回摘要")
 	}
-	if p.prompt != "consent" || p.statistics || p.reports.Statistics() {
-		t.Fatal("unexpected keyboard choice", p.prompt, p.statistics, p.reports.Statistics())
+	if _, on, _, _ := p.reports.Status(); p.prompt != "consent" || on {
+		t.Fatal("unexpected keyboard choice", p.prompt)
 	}
-	clickDashboard(t, view, statisticsLabel)
 	clickDashboard(t, view, "查看收集内容")
-	if !strings.Contains(strings.Join(view.Texts(), ""), d.Disclosure) || !view.HasText("返回摘要") {
+	details := strings.Join(view.Texts(), "")
+	if !strings.Contains(details, d.Disclosure) || !strings.Contains(details, "匿名计数永久保留") || !strings.Contains(details, "关闭后不再发送新报告或贡献统计") || !view.HasText("返回摘要") {
 		t.Fatal("missing disclosure")
 	}
 	clickDashboard(t, view, "返回摘要")
-	if !p.statistics {
-		t.Fatal("lost choice on disclosure")
-	}
 	clickDashboard(t, view, "暂不开启")
 	assertOn := func(want bool) {
 		t.Helper()
@@ -71,20 +68,8 @@ func TestDiagnosticConsent(t *testing.T) {
 	clickDashboard(t, view, "了解并开启")
 	clickDashboard(t, view, "开启诊断遥测（推荐）")
 	assertOn(true)
-	if p.reports.Statistics() {
-		t.Fatal("refused statistics carried over")
-	}
-	clickDashboard(t, view, "关闭并清空待发")
-	clickDashboard(t, view, "了解并开启")
-	clickDashboard(t, view, statisticsLabel)
-	clickDashboard(t, view, "开启诊断遥测（推荐）")
-	if !p.reports.Statistics() {
-		t.Fatal("separate choice missing")
-	}
-	clickDashboard(t, view, "停止统计并清空待发")
-	assertOn(true)
-	if p.reports.Statistics() {
-		t.Fatal("stats not revoked")
+	if view.HasText("停止统计并清空待发") || !strings.Contains(strings.Join(view.Texts(), ""), "匿名硬件统计长期保留") {
+		t.Fatal("unexpected separate statistics control or missing notice")
 	}
 	clickDashboard(t, view, "关闭并清空待发")
 	assertOn(false)
@@ -100,7 +85,7 @@ func TestDiagnosticUpgradeDecision(t *testing.T) {
 			availabilityStub = func() bool { return choice != "offline" }
 			defer func() { availabilityStub = nil; d.Endpoint = oldEndpoint; d.Disclosure = oldDisclosure }()
 			p := dashboardPanel(t)
-			if err := os.WriteFile(p.dataDirectory+"/noyabox-consent.txt", []byte("1.1"), 0600); err != nil {
+			if err := os.WriteFile(p.dataDirectory+"/noyabox-consent.txt", []byte("1.4"), 0600); err != nil {
 				t.Fatal(err)
 			}
 			if HasToolboxConsent(p.dataDirectory) {
@@ -181,9 +166,9 @@ func TestDiagnosticConsentThemes(t *testing.T) {
 			if contextUI.Theme().Dark != tt.dark || contextUI.Preferences().HighContrast != tt.hc {
 				t.Fatal("incorrect test theme")
 			}
-			for _, label := range []string{statisticsLabel, "开启诊断遥测（推荐）", "暂不开启", "查看收集内容"} {
+			for _, label := range []string{offerSummary, "开启诊断遥测（推荐）", "暂不开启", "查看收集内容"} {
 				a, ok := v.AccessNamed(label)
-				if !ok || a.Disabled || a.Checked || a.Bounds.W <= 0 || a.Bounds.H <= 0 || a.Bounds != a.UnclippedBounds || label == "开启诊断遥测（推荐）" && a.Focused {
+				if !ok || a.Disabled || a.Checked || clippedDiagnostic(a) || label == "开启诊断遥测（推荐）" && a.Focused {
 					t.Fatalf("%s unavailable or preselected: %+v", label, a)
 				}
 			}
@@ -202,7 +187,7 @@ func TestDiagnosticConsentThemes(t *testing.T) {
 			}
 			v.Key(0, ui.KeyEnter)
 			v.Advance(time.Second)
-			if _, on, _, _ := p.reports.Status(); on || p.prompt != "" || p.reports.Statistics() {
+			if _, on, _, _ := p.reports.Status(); on || p.prompt != "" {
 				t.Fatal("keyboard refusal failed")
 			}
 		})

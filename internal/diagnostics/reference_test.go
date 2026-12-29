@@ -105,7 +105,7 @@ func TestReferenceWorkerBridge(t *testing.T) {
 	a.Identify()
 	b.Identify()
 	m := referenceManager(t, "http://127.0.0.1:"+strconv.Itoa(int(port)), b)
-	if !m.Available(t.Context()) || m.SetConsent(true, true) != nil {
+	if !m.Available(t.Context()) || m.Set(true) != nil {
 		t.Fatal("availability")
 	}
 	now := time.Now().Unix()
