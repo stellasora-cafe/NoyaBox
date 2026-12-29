@@ -529,7 +529,7 @@ func (p *panel) diagnosticsView() {
 				v.reportVersion.Get()
 				ready, on, _, list := p.reports.Status()
 				settingCard(t, iconRecords, "诊断遥测", func() {
-					detail := "仅在特定故障时发送。报告最多可读 30 天，匿名硬件统计长期保留。"
+					detail := "首次开启即发送一次硬件摘要。故障报告最多可读 30 天，匿名硬件统计长期保留。"
 					if !ready {
 						detail = "当前版本仅支持导出到本机。"
 					}

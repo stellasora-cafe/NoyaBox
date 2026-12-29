@@ -40,19 +40,8 @@ func platform(v object, s Snapshot) {
 			v["arch"] = "arm64"
 		}
 	}
+	readCPU(v)
 	cpu := v["cpu"].(object)
-	if key, err := registry.OpenKey(registry.LOCAL_MACHINE, `HARDWARE\DESCRIPTION\System\CentralProcessor\0`, registry.QUERY_VALUE); err == nil {
-		var data [256]byte
-		n, typ, err := key.GetValue("ProcessorNameString", data[:])
-		key.Close()
-		if err == nil && typ == registry.SZ && n >= 2 && n <= 256 && n%2 == 0 {
-			units := unsafe.Slice((*uint16)(unsafe.Pointer(&data[0])), n/2)
-			raw := string(syscall.UTF16ToString(units))
-			if len(syscall.StringToUTF16(raw)) == len(units) {
-				cpu["model"] = model("cpu", raw)
-			}
-		}
-	}
 	// RelationProcessorCore records: group count at 30 followed by GROUP_AFFINITY.
 	var buf [65536]byte
 	n := uint32(len(buf))
@@ -80,10 +69,7 @@ func platform(v object, s Snapshot) {
 			cpu["threads"] = threads
 		}
 	}
-	var kb uint64
-	if ok, _, _ := kernel.NewProc("GetPhysicallyInstalledSystemMemory").Call(uintptr(unsafe.Pointer(&kb))); ok != 0 && kb >= 1024 && kb/1024 <= 16777216 {
-		v["ram_mib"] = kb / 1024
-	}
+	readRAM(v)
 	if vol, ok := v["volume"].(object); ok {
 		dir := s.Directory
 		if vol["role"] == "program" {
@@ -96,7 +82,7 @@ func platform(v object, s Snapshot) {
 		display(d, s.Window)
 	}
 	if unsafe.Sizeof(uintptr(0)) == 8 {
-		graphics(v)
+		graphics(v, true)
 	}
 }
 func volume(v object, dir string) {
@@ -199,7 +185,7 @@ type adapterDesc struct {
 
 var deviceIID = windows.GUID{Data1: 0x54ec77fa, Data2: 0x1377, Data3: 0x44e6, Data4: [8]byte{0x8c, 0x32, 0x88, 0xfd, 0x5f, 0x44, 0xc8, 0x4c}}
 
-func graphics(v object) {
+func graphics(v object, drivers bool) {
 	factoryIID := windows.GUID{Data1: 0x770aae78, Data2: 0xf26f, Data3: 0x4dba, Data4: [8]byte{0xa8, 0x29, 0x25, 0x3c, 0x83, 0xd1, 0xb3, 0x87}}
 	var factory uintptr
 	create := windows.NewLazySystemDLL("dxgi.dll").NewProc("CreateDXGIFactory1")
@@ -259,7 +245,7 @@ func graphics(v object) {
 			card["dedicated_mib"] = desc.Dedicated >> 20
 		}
 		var ver uint64
-		if com(a, 9, uintptr(unsafe.Pointer(&deviceIID)), uintptr(unsafe.Pointer(&ver))) >= 0 && ver != 0 {
+		if drivers && com(a, 9, uintptr(unsafe.Pointer(&deviceIID)), uintptr(unsafe.Pointer(&ver))) >= 0 && ver != 0 {
 			parts := [4]uint16{uint16(ver >> 48), uint16(ver >> 32), uint16(ver >> 16), uint16(ver)}
 			if parts[0] != 65535 && parts[1] != 65535 && parts[2] != 65535 && parts[3] != 65535 {
 				card["driver_umd"] = parts
@@ -280,4 +266,39 @@ func graphics(v object) {
 	}
 	v["gpus"] = cards
 	v["gpu_scan"] = status
+}
+
+func readCPU(v object) {
+	cpu := v["cpu"].(object)
+	if key, err := registry.OpenKey(registry.LOCAL_MACHINE, `HARDWARE\DESCRIPTION\System\CentralProcessor\0`, registry.QUERY_VALUE); err == nil {
+		var data [256]byte
+		n, typ, err := key.GetValue("ProcessorNameString", data[:])
+		key.Close()
+		if err == nil && typ == registry.SZ && n >= 2 && n <= 256 && n%2 == 0 {
+			units := unsafe.Slice((*uint16)(unsafe.Pointer(&data[0])), n/2)
+			raw := string(syscall.UTF16ToString(units))
+			if len(syscall.StringToUTF16(raw)) == len(units) {
+				cpu["model"] = model("cpu", raw)
+			}
+		}
+	}
+}
+func readRAM(v object) {
+	var kb uint64
+	if ok, _, _ := kernel.NewProc("GetPhysicallyInstalledSystemMemory").Call(uintptr(unsafe.Pointer(&kb))); ok != 0 && kb >= 1024 && kb/1024 <= 16777216 {
+		v["ram_mib"] = kb / 1024
+	}
+}
+
+// Opt-in statistics do not probe OS build, topology, drivers, disks or displays.
+func samplePlatform() object {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	v := object{"cpu": object{}}
+	readCPU(v)
+	readRAM(v)
+	if unsafe.Sizeof(uintptr(0)) == 8 {
+		graphics(v, false)
+	}
+	return v
 }

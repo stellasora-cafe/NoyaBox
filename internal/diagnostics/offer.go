@@ -76,5 +76,5 @@ func (m *Manager) Available(ctx context.Context) bool {
 	}
 	return r.StatusCode == http.StatusNoContent && matches("Policy", Number(grantPolicy)) &&
 		matches("Storage-Format", "zip-1") && matches("Retention-Days", Number(remoteDays)) &&
-		matches("Hardware", "2") && matches("Reference", "1") && matches("Release", m.release)
+		matches("Hardware", "3") && matches("Reference", "1") && matches("Release", m.release)
 }

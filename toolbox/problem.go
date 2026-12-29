@@ -13,10 +13,10 @@ import (
 const feedbackRoute = "工具箱问题请向星塔咖啡厅反馈，勿联系游戏官方。"
 const feedbackTip = "请附问题 ID 向星塔咖啡厅反馈（Issue 或 QQ 群），勿联系游戏官方。"
 
-const offerSummary = "开启后，工具箱会在发生特定故障时发送诊断报告，用于问题排查和匿名硬件统计。你可以随时在设置中关闭。"
+const offerSummary = "首次开启即发送一次硬件摘要，用于匿名统计。特定故障时会发送脱敏报告用于排障，可随时在设置中关闭。"
 
-const privacyDetail = `• 系统、处理器、内存、显卡及驱动
-• 版本、区服和相关设置
+const privacyDetail = `• 首次开启　处理器系列、显卡型号、内存和显存分档
+• 故障报告　系统、硬件及驱动、版本、区服和设置
 • 故障、耗时及磁盘、网络或补丁摘要
 
 授权维护者可查看报告，按需借助第三方服务排障。
@@ -24,9 +24,8 @@ const privacyDetail = `• 系统、处理器、内存、显卡及驱动
 
 关闭或申请删除　设置 → 本地诊断`
 
-// Bind consent to the full reviewed release notice. Only this exact notice
-// has a matching short presentation. Never silently hide a changed disclosure.
-const reviewedNotice = "星塔咖啡厅玩家团队（hello@stellasora.cafe）运营。诊断默认关闭，需单独同意，旧授权不沿用。自动上传的脱敏故障报告用于排障和匿名硬件统计。仅授权维护者可查看，并可主动按问题 ID 将对应的一份完整报告交给第三方 AI 排障，不自动转交。全球接入，亚太存储，可能跨境。团队最多可读 30 天，备份清理可能延后，安全日志另存。匿名计数永久保留。可在本地诊断关闭或申请删除。"
+// Bind consent to the reviewed release. Never shorten a custom notice.
+const reviewedNotice = "首次开启即发送一次硬件摘要用于匿名统计，特定故障时发送脱敏报告。授权维护者可借助第三方服务排障。可随时关闭或申请删除报告。" + shortNotice
 const shortNotice = "星塔咖啡厅玩家团队 · hello@stellasora.cafe · 亚太存储，可能跨境"
 
 func reportDetails(notice string) string {

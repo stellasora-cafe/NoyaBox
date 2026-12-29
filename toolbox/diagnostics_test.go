@@ -107,10 +107,10 @@ func TestDiagnosticPlainLanguage(t *testing.T) {
 			t.Errorf("unexpected detail %q", bad)
 		}
 	}
-	if strings.Count(offerSummary, "。") != 2 || len([]rune(offerSummary)) > 55 || strings.Count(privacyDetail, "•") != 3 || strings.Count(privacyDetail, "。") != 2 || len([]rune(privacyDetail)) > 130 {
+	if strings.Count(offerSummary, "。") != 2 || len([]rune(offerSummary)) > 55 || strings.Count(privacyDetail, "•") != 3 || strings.Count(privacyDetail, "。") != 2 || len([]rune(privacyDetail)) > 144 {
 		t.Fatal("keep offer compact")
 	}
-	for _, word := range []string{"授权维护者", "第三方服务排障", "30 天", "匿名硬件统计长期保留", "关闭或申请删除", "本地诊断", "系统", "显卡及驱动", "区服", "补丁摘要"} {
+	for _, word := range []string{"授权维护者", "第三方服务排障", "30 天", "匿名硬件统计长期保留", "关闭或申请删除", "本地诊断", "系统", "硬件及驱动", "处理器系列", "显卡型号", "内存和显存分档", "区服", "补丁摘要"} {
 		if !strings.Contains(privacyDetail, word) {
 			t.Errorf("missing %q", word)
 		}

@@ -172,11 +172,10 @@ function checked(raw) {
 export function verifyStored(raw) {
   return checked(raw).docs;
 }
-export function verify(raw, release, family, onVerified) {
+export function verify(raw, release, family) {
   const { docs, out } = checked(raw);
   const m = docs[names[0]];
   check(m.release === release && m.family === family);
-  onVerified?.(docs[names[2]]);
   return out;
 }
 function checkPatch(p, config, family) {

@@ -11,11 +11,11 @@ import {
 } from "./shared.js";
 import { verify } from "./zip.js";
 
-import { accept, dimensions } from "./hardware.js";
+import { contribute, sampleValues } from "./hardware.js";
 const day = 86400;
 // Only a new combined opt-in can mint this capability. Never repurpose a
 // legacy diagnosis-only token, even for the same release and ZIP bytes.
-const ticket = (token) => hash("NoyaBox/grant/6/1/" + token);
+const ticket = (token) => hash("NoyaBox/grant/6/0/" + token);
 const confirmation = (id, receipt) =>
   hash("NoyaBox/removed/" + id + "/" + receipt);
 async function spend(db, kind, limit) {
@@ -26,6 +26,30 @@ async function spend(db, kind, limit) {
     .bind(Math.floor(now() / day) + kind, limit)
     .first();
 }
+async function hardware(req, e) {
+  if (req.headers.has("Authorization")) return response(403);
+  const payload = await fields(
+    req,
+    "cpu,day,gpu,nonce,policy,ram,release,vram",
+  );
+  const today = Math.floor(now() / day);
+  const { nonce, policy, release } = payload;
+  if (
+    policy !== 6 ||
+    release !== e.RELEASE ||
+    !/^v\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(release) ||
+    typeof nonce !== "string" ||
+    !/^[a-f0-9]{64}$/.test(nonce) ||
+    ![today, today - 1].includes(payload.day)
+  )
+    return response(422);
+  const values = sampleValues(payload);
+  if (!values) return response(422);
+  if (!(await spend(e.DB, "optin", 2000))) return response(429);
+  const proof = await hash("NoyaBox/opt-in/3/" + nonce);
+  await contribute(e.DB, proof, (payload.day + 2) * day, values);
+  return response(200, { state: "accepted" });
+}
 async function issue(req, e) {
   const input = await fields(
     req,
@@ -35,7 +59,7 @@ async function issue(req, e) {
   if (
     typeof nonce !== "string" ||
     !/^[0-9a-f]{64}$/.test(nonce) ||
-    stats !== 1 ||
+    stats !== 0 ||
     policy !== 6 ||
     schema !== 3 ||
     release !== e.RELEASE ||
@@ -107,15 +131,12 @@ async function upload(req, e, token) {
   let stored = false;
   try {
     if (!(await spend(db, "body", 250))) return response(429);
-    let data,
-      values = [];
+    let data;
     try {
       const body = await read(req, size);
       if (body.length !== size || (await hash(body)) !== digest)
         return response(422);
-      data = verify(body, release, family, (system) => {
-        values = dimensions(system);
-      });
+      data = verify(body, release, family);
     } catch {
       return response(422);
     }
@@ -138,7 +159,16 @@ async function upload(req, e, token) {
       }))
     )
       return response(409);
-    stored = await accept(db, id, key, expiry, values);
+    // A fault never contributes a hardware sample, including after retries.
+    stored =
+      (
+        await db
+          .prepare(
+            "UPDATE reports SET state='ready',expires=?,purge=? WHERE id=? AND object_key=? AND state='storing'",
+          )
+          .bind(expiry, expiry, id, key)
+          .run()
+      ).meta.changes === 1;
     return stored
       ? response(201, { id, state: "ready", expires: expiry })
       : response(409);
@@ -266,7 +296,7 @@ export default {
           return new Response(null, { status: 503 });
         // A reachable pre-migration D1 must not advertise the new policy.
         await e.DB.prepare(
-          "SELECT shown FROM hardware,hardware_batch,confirmations LIMIT 0",
+          "SELECT hardware_opt_ins.shown,hardware_opt_in_batch.n,hardware_dedup.claim FROM hardware,hardware_batch,confirmations,hardware_opt_ins,hardware_opt_in_batch,hardware_dedup LIMIT 0",
         ).all();
         return new Response(null, {
           status: 204,
@@ -275,7 +305,7 @@ export default {
             "Noyabox-Policy": "6",
             "Noyabox-Storage-Format": "zip-1",
             "Noyabox-Retention-Days": "30",
-            "Noyabox-Hardware": "2",
+            "Noyabox-Hardware": "3",
             "Noyabox-Reference": "1",
             "Noyabox-Release": e.RELEASE,
           },
@@ -294,13 +324,16 @@ export default {
           await e.LIMIT.limit({
             key: manageRoute
               ? route
-              : route === "/v2/grants"
-                ? "grants"
-                : "reports",
+              : route === "/v2/hardware"
+                ? "optin"
+                : route === "/v2/grants"
+                  ? "grants"
+                  : "reports",
           })
         ).success
       )
         return response(429);
+      if (route === "/v2/hardware") return await hardware(req, e);
       if (route === "/v2/grants") return await issue(req, e);
       const auth = /^Bearer ([0-9a-f]{64})$/.exec(
         req.headers.get("Authorization") || "",
@@ -344,6 +377,17 @@ export default {
         failed = true;
       }
     }
+    if (
+      await db
+        .prepare(
+          "SELECT 1 FROM sqlite_master WHERE type='table' AND name='hardware_dedup'",
+        )
+        .first()
+    )
+      await db
+        .prepare("DELETE FROM hardware_dedup WHERE expires<=?")
+        .bind(t)
+        .run();
     if (failed) throw Error("cleanup incomplete");
   },
 };

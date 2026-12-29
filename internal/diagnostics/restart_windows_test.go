@@ -5,9 +5,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -88,6 +91,7 @@ func TestProtectedLegacyCannotJoinStatistics(t *testing.T) {
 		name, version, suffix string
 		days                  int64
 	}{
+		{"prior-fault-only", "1.6/diagnostics-3/ref-1/30d/hardware-2/zip-1", "/diagnosis+statistics", 30},
 		{"old-encrypted", "1.5/diagnostics-3/ref-1/30d/hardware-2", "/diagnosis+statistics", 30},
 		{"old-seven-days", "1.3/diagnostics-3/ref-1", "", 7},
 		{"old-diagnosis-only", "1.4/diagnostics-3/ref-1/30d/hardware-1", "/diagnosis", 30},
@@ -125,5 +129,56 @@ func TestProtectedLegacyCannotJoinStatistics(t *testing.T) {
 				<-m.Done()
 			}
 		})
+	}
+}
+
+// Use the real Open/Set/Done paths, DPAPI and loopback TLS. Replace the
+// hardware reader before granting, never use the runner's actual hardware.
+func TestOptInProtectedWindows(t *testing.T) {
+	s := fixture(t)
+	var calls atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v2/hardware" || r.Method != "POST" {
+			t.Error("not a sample")
+		}
+		calls.Add(1)
+		w.WriteHeader(503)
+	}))
+	defer server.Close()
+	origin, notice, client := Endpoint, Disclosure, httpClient
+	defer func() { Endpoint, Disclosure, httpClient = origin, notice, client }()
+	Endpoint, Disclosure, httpClient = server.URL, "synthetic", server.Client()
+	dir := t.TempDir()
+	for run := 0; run < 3; run++ {
+		func() {
+			ctx, stop := context.WithCancel(t.Context())
+			m := Open(ctx, dir, s.Release, true, func() {})
+			defer func() { stop(); <-m.Done() }()
+			m.collect = func() object { return probe(s) }
+			if _, on, _, items := m.Status(); on != (run == 1) || len(items) > 0 {
+				t.Fatal("choice on restart", run)
+			}
+			switch run {
+			case 0:
+				if !m.BeginOffer() || calls.Load() != 0 || m.Set(true) != nil {
+					t.Fatal("separate opt-in")
+				}
+				deadline := time.Now().Add(4 * time.Second)
+				for calls.Load() == 0 && time.Now().Before(deadline) {
+					time.Sleep(5 * time.Millisecond)
+				}
+			case 1:
+				if m.sampleDone != nil || m.Set(false) != nil {
+					t.Fatal("unexpected replay on restart")
+				}
+			case 2:
+				if m.Set(true) != nil || m.sampleDone != nil {
+					t.Fatal("second submission after re-enable")
+				}
+			}
+		}()
+		if calls.Load() != 1 {
+			t.Fatal("wrong count", calls.Load())
+		}
 	}
 }

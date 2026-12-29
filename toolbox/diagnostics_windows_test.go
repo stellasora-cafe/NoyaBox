@@ -28,7 +28,7 @@ func TestDiagnosticConsent(t *testing.T) {
 	clickDashboard(t, view, "设置")
 	clickDashboard(t, view, "本地诊断")
 	clickDashboard(t, view, "了解并开启")
-	if !view.HasText("了解详情") || !view.HasText("隐私政策") || view.HasText("第三方服务") || strings.Contains(strings.Join(view.Texts(), ""), d.Disclosure) || !view.HasText(offerSummary) || !strings.Contains(offerSummary, "特定故障") || !strings.Contains(offerSummary, "匿名硬件统计") || !strings.Contains(offerSummary, "随时在设置中关闭") {
+	if !view.HasText("了解详情") || !view.HasText("隐私政策") || view.HasText("第三方服务") || strings.Contains(strings.Join(view.Texts(), ""), d.Disclosure) || !view.HasText(offerSummary) || !strings.Contains(offerSummary, "特定故障") || !strings.Contains(offerSummary, "首次开启即发送一次硬件摘要，用于匿名统计") || !strings.Contains(offerSummary, "随时在设置中关闭") {
 		t.Fatal("missing summary")
 	}
 	checkReportLanguage(t, view)
@@ -76,7 +76,7 @@ func TestDiagnosticConsent(t *testing.T) {
 	assertOn(true)
 	checkReportLanguage(t, view)
 	captureDiagnostic(t, view, "-on")
-	if view.HasText("停止统计并清空待发") || !strings.Contains(strings.Join(view.Texts(), ""), "匿名硬件统计长期保留") {
+	if view.HasText("删除已上传数据") || view.HasText("停止统计并清空待发") || !strings.Contains(strings.Join(view.Texts(), ""), "匿名硬件统计长期保留") {
 		t.Fatal("unexpected separate statistics control or missing notice")
 	}
 	clickDashboard(t, view, "关闭并清空待发")

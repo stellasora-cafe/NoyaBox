@@ -10,7 +10,7 @@ import { promisify } from "node:util";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPair, exportJWK, SignJWT, CompactEncrypt } from "jose";
-import { dimensions, accept } from "./hardware.js";
+import { sampleValues, contribute } from "./hardware.js";
 import { hash, now, random } from "./shared.js";
 import { verify, build, verifyStored } from "./zip.js";
 
@@ -170,7 +170,7 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
       family: reportFamily,
       policy: 6,
       nonce: random(32),
-      stats: 1,
+      stats: 0,
       ...extra,
       release,
       schema: 3,
@@ -199,7 +199,7 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
   assert.equal((await issue(raw, family, { policy: 5 })).status, 422);
   assert.equal((await issue(raw, family, { nonce: undefined })).status, 400);
   assert.equal(ready.headers.get("Noyabox-Retention-Days"), "30");
-  assert.equal(ready.headers.get("Noyabox-Hardware"), "2");
+  assert.equal(ready.headers.get("Noyabox-Hardware"), "3");
   assert.equal(
     (await issue(raw, family, { policy: 3, stats: undefined })).status,
     400,
@@ -208,7 +208,7 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
   for (const stats of [0, 1])
     assert.equal((await issue(raw, family, { policy: 4, stats })).status, 422);
   assert.equal((await issue(raw, family, { stats: undefined })).status, 400);
-  for (const stats of [null, "1", true, -1, 0, 2])
+  for (const stats of [null, "0", true, -1, 1, 2])
     assert.equal((await issue(raw, family, { stats })).status, 422);
   assert.equal(ready.headers.get("Noyabox-Release"), release);
   assert.equal(ready.headers.get("Noyabox-Reference"), "1");
@@ -251,7 +251,11 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
       },
       body: JSON.stringify(
         body ??
-          (route === "list" || route === "hardware" ? {} : { id: target }),
+          (route === "list" ||
+          route === "hardware" ||
+          route === "hardware-opt-ins"
+            ? {}
+            : { id: target }),
       ),
     });
   };
@@ -384,6 +388,7 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
     body: JSON.stringify({ id }),
   };
   assert.equal((await paused("grants", json)).status, 503);
+  assert.equal((await paused("hardware", json)).status, 503);
   assert.equal(
     (
       await paused("reports", {
@@ -526,11 +531,12 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
   assert.equal((await read("owner", k.id)).status, 404);
   await ingress.scheduled();
   assert.equal((await bucket.list()).objects.length, 0);
+  // Six fault reports, including extended families, produced no votes.
   const samples = async () =>
-    (await db.prepare("SELECT n FROM hardware_batch").first()).n;
+    (await db.prepare("SELECT n FROM hardware_opt_in_batch").first())?.n ?? 0;
   const prior = await samples();
-  // Six successful, eligible synthetic reports, including three extended families.
-  assert.equal(prior, 6);
+  assert.equal(prior, 0);
+  assert.equal(await db.prepare("SELECT 1 FROM hardware").first(), null);
   // Seed both generations of historical JWE without rewriting their payload.
   const history = async (prefix, days) => {
     const old = await (await issue(raw)).json();
@@ -541,6 +547,7 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
       "NoyaBox/grant/4/0/",
       "NoyaBox/grant/4/1/",
       "NoyaBox/grant/5/1/",
+      "NoyaBox/grant/6/1/",
     ]) {
       await db
         .prepare("UPDATE reports SET upload=? WHERE id=?")
@@ -591,7 +598,10 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
   };
   const old = await history("", 7),
     encrypted = await history("v4/", 30);
-  const board = async () => (await read("owner", id, "hardware")).json();
+  const oldBoard = async () => (await read("owner", id, "hardware")).json();
+  const board = async () =>
+    (await read("owner", id, "hardware-opt-ins")).json();
+  assert.equal((await read("other", id, "hardware-opt-ins")).status, 403);
   assert.equal((await read("other", id, "hardware")).status, 403);
   for (const body of [
     { id },
@@ -600,18 +610,85 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
     [],
     { limit: 3 },
   ])
-    assert.notEqual((await read("owner", id, "hardware", body)).status, 200);
-  assert.equal((await post("hardware", {}, receipt)).status, 404);
+    for (const route of ["hardware", "hardware-opt-ins"])
+      assert.notEqual((await read("owner", id, route, body)).status, 200);
+  assert.equal((await post("hardware", {}, receipt)).status, 403);
   const empty = {
-    version: 1,
-    unit: "fault_reports",
+    version: 2,
+    unit: "opt_ins",
     minimum: 10,
     step: 10,
     batch: 50,
     rows: [],
   };
   assert.deepEqual(await board(), empty);
-  // Six concurrent retries may add only one more sample.
+  const legacyBoard = { ...empty, rows: [], version: 1, unit: "fault_reports" };
+  assert.deepEqual(await oldBoard(), legacyBoard);
+  await db.exec("INSERT INTO hardware VALUES('cpu','Intel Core i7',20,20)");
+  legacyBoard.rows.push({
+    dimension: "cpu",
+    label: "Intel Core i7",
+    count: 20,
+  });
+  assert.deepEqual(await oldBoard(), legacyBoard);
+  const hw = {
+    policy: 6,
+    release,
+    day: Math.floor(now() / 86400),
+    nonce: random(32),
+    gpu: "NVIDIA GeForce RTX 4060 Laptop GPU",
+    cpu: "Intel Core i7",
+    ram: 3,
+    vram: 3,
+  };
+  for (const patch of [
+    { uid: "123456" },
+    { id },
+    { driver: "CANARY" },
+    { family: "game.transfer" },
+    { gpu: "CANARY" },
+    { cpu: "Intel Core i7-12700H" },
+    { ram: 6 },
+    { vram: 7 },
+    { vram: "3" },
+    { cpu: [] },
+    { gpu: null },
+    { policy: 5 },
+    { release: "v0.1.0" },
+    { day: hw.day - 2 },
+    { day: hw.day + 1 },
+    { nonce: id },
+    { nonce: undefined },
+    { cpu: "", gpu: "", ram: 0, vram: 0 },
+  ]) {
+    const status = (await post("hardware", { ...hw, ...patch })).status;
+    assert.ok(status === 400 || status === 422, JSON.stringify(patch));
+  }
+  assert.equal(await db.prepare("SELECT 1 FROM hardware_dedup").first(), null);
+  // Six simultaneous POSTs, a lost acknowledgement and a mutated replay.
+  for (const r of await Promise.all(
+    Array.from({ length: 6 }, () => post("hardware", hw)),
+  )) {
+    assert.equal(r.status, 200);
+    assert.deepEqual(await r.json(), { state: "accepted" });
+  }
+  assert.equal(
+    (await post("hardware", { ...hw, gpu: "", ram: 1 })).status,
+    200,
+  );
+  assert.equal(await samples(), 1);
+  const proofs = (await db.prepare("SELECT * FROM hardware_dedup").all())
+    .results;
+  assert.deepEqual(proofs, [
+    {
+      proof: await hash("NoyaBox/opt-in/3/" + hw.nonce),
+      expires: (hw.day + 2) * 86400,
+      claim: null,
+    },
+  ]);
+  assert.deepEqual(await board(), empty);
+  // A report must never affect either population.
+
   const once = await (await issue(raw)).json();
   const concurrent = await Promise.all(
     Array.from({ length: 6 }, () => post("reports", raw, once.upload)),
@@ -621,8 +698,11 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
     [201, 403, 403, 403, 403, 403],
   );
   const tally = async () =>
-    (await db.prepare("SELECT * FROM hardware ORDER BY dimension").all())
-      .results;
+    (
+      await db
+        .prepare("SELECT * FROM hardware_opt_ins ORDER BY dimension")
+        .all()
+    ).results;
   const one = await tally();
   assert.equal(one.length, 4);
   for (const item of one) {
@@ -655,53 +735,38 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
   const bad = await (await issue(malformed)).json();
   assert.equal((await post("reports", malformed, bad.upload)).status, 422);
   assert.deepEqual(await tally(), one);
-  // A previous cancellation or a failed statement cannot partially count.
-  const values = dimensions(unpack()["system.json"]);
-  assert.equal(
-    await accept(db, once.id, "unavailable", now() + 100, values),
-    false,
-  );
-  const interrupted = await (await issue(raw)).json();
-  const record = await db
-    .prepare("UPDATE reports SET state='storing' WHERE id=? RETURNING *")
-    .bind(interrupted.id)
-    .first();
+  // The whole sample rolls back on a failed increment.
   await assert.rejects(
-    accept(db, record.id, record.object_key, now() + 100, [
-      ...values,
+    contribute(db, "rollback", now() + 10, [
+      ...sampleValues(hw),
       ["bad", "bad"],
     ]),
   );
   assert.equal(
-    (
-      await db
-        .prepare("SELECT state FROM reports WHERE id=?")
-        .bind(interrupted.id)
-        .first()
-    ).state,
-    "storing",
+    await db
+      .prepare("SELECT 1 FROM hardware_dedup WHERE proof='rollback'")
+      .first(),
+    null,
   );
   assert.deepEqual(await tally(), one);
-  await db
-    .prepare("UPDATE reports SET purge=0 WHERE id=?")
-    .bind(record.id)
-    .run();
-  await ingress.scheduled();
-  // Include one rare model. No count or label is exposed before the batch.
-  const alternate = unpack();
-  alternate["system.json"].gpus[1].model = "NVIDIA GeForce RTX 4090";
-  const rare = build(alternate);
+  const vote = async (extra = {}) =>
+    assert.equal(
+      (await post("hardware", { ...hw, nonce: random(32), ...extra })).status,
+      200,
+    );
+  await vote({ gpu: "NVIDIA GeForce RTX 4090" });
+  for (let i = 2; i < 49; i += 5)
+    await Promise.all(
+      Array.from({ length: Math.min(5, 49 - i) }, () => vote()),
+    );
+  assert.deepEqual(await board(), empty);
+  await vote();
   const deliver = async (data) => {
     const k = await (await issue(data)).json();
     assert.equal((await post("reports", data, k.upload)).status, 201);
     return k;
   };
-  const last = await deliver(rare);
-  for (let i = prior; i < 47; i += 5)
-    await Promise.all(
-      Array.from({ length: Math.min(5, 47 - i) }, () => deliver(raw)),
-    );
-  assert.deepEqual(await board(), empty);
+  const last = await deliver(raw);
   const sample = await deliver(raw);
   const expected = {
     ...empty,
@@ -774,6 +839,11 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
     403,
   );
 
+  assert.deepEqual(await oldBoard(), legacyBoard);
+  await db.prepare("UPDATE hardware_dedup SET expires=0").run();
+  await ingress.scheduled();
+  assert.equal(await db.prepare("SELECT 1 FROM hardware_dedup").first(), null);
+  assert.deepEqual(await board(), expected);
   // Use the real Go queue and HTTP client against the isolated Worker.
   // Match the manual ZIP ID to the owner-only validated archive.
   const dir = mkdtempSync(join(tmpdir(), "reference-"));
@@ -843,6 +913,7 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
     assert.equal(readFileSync(join(dir, "public-id"), "ascii"), delivered);
     assert.deepEqual(routes, [
       "/v2/availability",
+      "/v2/hardware",
       "/v2/grants",
       "/v2/reports",
       "/v2/delete",
@@ -853,11 +924,9 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
     bridge.close();
     rmSync(dir, { recursive: true });
   }
-  assert.equal(
-    (await db.prepare("SELECT n FROM hardware_batch").first())?.n,
-    1,
-  );
-  await db.prepare("UPDATE budget SET used=1000").run();
+  assert.equal(await samples(), 1);
+  await db.prepare("UPDATE budget SET used=2000").run();
+  assert.equal((await post("hardware", hw)).status, 429);
   assert.equal((await issue(raw)).status, 429);
 });
 test("every enabled Go operation, with and without hardware", () => {
@@ -893,26 +962,23 @@ test("Reject identity, arbitrary data and non-actionable v3 reports", () => {
   }
 });
 
-test("single-axis statistics omit unknown, ambiguous and free-form fields", () => {
-  const s = unpack()["system.json"];
-  assert.deepEqual(dimensions(s), [
-    ["gpu", "NVIDIA GeForce RTX 4060 Laptop GPU"],
-    ["cpu", "Intel Core i7"],
-    ["ram", "16-32 GiB"],
-    ["vram", "4-8 GiB"],
+test("band labels are closed and empty dimensions never count", () => {
+  assert.deepEqual(sampleValues({ cpu: "", gpu: "", ram: 5, vram: 6 }), [
+    ["ram", ">64 GiB"],
+    ["vram", ">16 GiB"],
   ]);
-  s.render_slot = "unknown";
   assert.deepEqual(
-    dimensions(s).map((x) => x[0]),
-    ["cpu", "ram"],
+    sampleValues({
+      cpu: "Intel Core i7",
+      gpu: "Intel Iris Xe Graphics",
+      ram: 0,
+      vram: 0,
+    }),
+    [
+      ["gpu", "Intel Iris Xe Graphics"],
+      ["cpu", "Intel Core i7"],
+    ],
   );
-  s.gpus = [s.gpus[0]];
-  assert.equal(dimensions(s)[0][1], "Intel Iris Xe Graphics");
-  s.gpus[0].model = "NVIDIA GeForce RTX 4060 Laptop GPU CANARY";
-  s.gpus[0].dedicated_mib = "unknown";
-  s.cpu.model = "Intel Core i7-12700H CANARY";
-  s.ram_mib = "unknown";
-  assert.deepEqual(dimensions(s), []);
 });
 test("R2 expiry rules cover the three disjoint key formats and additive D1 upgrade", () => {
   const { rules } = JSON.parse(readFileSync("r2-lifecycle.json", "utf8"));
@@ -928,7 +994,9 @@ test("R2 expiry rules cover the three disjoint key formats and additive D1 upgra
     });
   }
   const migration = readFileSync("upgrade-v4.sql", "utf8");
-  assert(readFileSync("schema.sql", "utf8").endsWith(migration));
+  const optIns = readFileSync("upgrade-opt-ins.sql", "utf8");
+  assert(readFileSync("schema.sql", "utf8").endsWith(migration + optIns));
+  assert.doesNotMatch(optIns, /UPDATE|DELETE|DROP|ALTER/i);
   assert.doesNotMatch(migration, /UPDATE|DELETE|DROP|ALTER/i);
 });
 
@@ -943,6 +1011,7 @@ test("pre-v4 -> v4 -> v5 preserves reports, expiry and hardware totals", async (
   const apply = (s) => db.exec(s.replaceAll("\n", " ").replaceAll(";", ";\n"));
   const schema = readFileSync("schema.sql", "utf8"),
     v4 = readFileSync("upgrade-v4.sql", "utf8"),
+    optIns = readFileSync("upgrade-opt-ins.sql", "utf8"),
     index = readFileSync("upgrade-purge-index.sql", "utf8");
   const insert = (id, prefix, days) =>
     db
@@ -953,7 +1022,7 @@ test("pre-v4 -> v4 -> v5 preserves reports, expiry and hardware totals", async (
       .run();
   const rows = async () =>
     (await db.prepare("SELECT * FROM reports ORDER BY id").all()).results;
-  await apply(schema.replace(v4, "").replace(index, ""));
+  await apply(schema.replace(v4, "").replace(index, "").replace(optIns, ""));
   await insert("a", "", 7);
   const legacy = await rows();
   await apply(v4);
@@ -966,7 +1035,27 @@ test("pre-v4 -> v4 -> v5 preserves reports, expiry and hardware totals", async (
   await apply(index);
   await apply(index);
   assert.deepEqual(await rows(), prev);
-  // v5 uses existing indexes, no UPDATE or schema migration of old data.
+  const available = () =>
+    worker.fetch(
+      new Request("https://input.invalid/v2/availability", { method: "HEAD" }),
+      {
+        ENABLED: "yes",
+        INGRESS: "input.invalid",
+        RELEASE: release,
+        DB: db,
+        REPORTS: {},
+        LIMIT: { limit: async () => ({ success: true }) },
+      },
+    );
+  assert.notEqual((await available()).status, 204);
+  await apply(optIns);
+  await apply(optIns);
+  assert.equal((await available()).status, 204);
+  assert.equal(
+    await db.prepare("SELECT 1 FROM hardware_opt_ins").first(),
+    null,
+  );
+
   await insert("c", "v5/", 30);
   assert.deepEqual((await rows()).slice(0, 2), prev);
   assert.equal(

@@ -49,7 +49,7 @@ func TestOnlyMatchingServiceOffersNewPurpose(t *testing.T) {
 	for _, h := range [][4]string{
 		{"3", "", "", ""}, {"4", "30", "1", ""}, {"5", "30", "2", ""}, {"5", "30", "2", "zip-1"},
 		{"6", "30", "2", ""}, {"6", "30", "2", "other"}, {"6", "7", "2", "zip-1"}, {"6", "30", "1", "zip-1"},
-		{"6", "30", "2", "duplicate"}, {"6", "30", "2", "zip-1"},
+		{"6", "30", "3", "duplicate"}, {"6", "30", "2", "zip-1"}, {"6", "30", "3", "zip-1"}, {"6", "30", "3", ""}, {"6", "7", "3", "zip-1"},
 	} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Noyabox-Policy", h[0])
@@ -68,7 +68,7 @@ func TestOnlyMatchingServiceOffersNewPurpose(t *testing.T) {
 		m := &Manager{dir: t.TempDir(), base: server.URL, release: "v0.0.2"}
 		ok := m.Available(t.Context())
 		server.Close()
-		if ok != (h == [4]string{"6", "30", "2", "zip-1"}) {
+		if ok != (h == [4]string{"6", "30", "3", "zip-1"}) {
 			t.Fatal("availability", h)
 		}
 	}

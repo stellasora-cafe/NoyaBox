@@ -18,7 +18,7 @@ import (
 )
 
 const AgreementVersion = "1.6"
-const Policy = AgreementVersion + "/diagnostics-3/ref-1/30d/hardware-2/zip-1"
+const Policy = AgreementVersion + "/diagnostics-3/ref-1/30d/hardware-3/zip-1"
 const grantPolicy = 6
 const remoteDays = 30
 const Unknown = "unknown"

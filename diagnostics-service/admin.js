@@ -50,7 +50,8 @@ export default {
         maxTokenAge: "15m",
       });
       const list = url.pathname === "/list",
-        hardware = url.pathname === "/hardware",
+        optIns = url.pathname === "/hardware-opt-ins",
+        hardware = optIns || url.pathname === "/hardware",
         plain = url.pathname === "/read-plain";
       if (!list && !hardware && !plain && url.pathname !== "/read")
         return response(404);
@@ -65,13 +66,21 @@ export default {
       )
         .bind(
           now(),
-          list ? "list" : hardware ? "hardware" : plain ? "read-plain" : "read",
+          list
+            ? "list"
+            : optIns
+              ? "hardware-opt-ins"
+              : hardware
+                ? "hardware"
+                : plain
+                  ? "read-plain"
+                  : "read",
           id ?? null,
           list || hardware ? "-" : await hash(id),
           now() + 2592000,
         )
         .run();
-      if (hardware) return response(200, await leaderboard(e.DB));
+      if (hardware) return response(200, await leaderboard(e.DB, optIns));
       const t = now();
       if (list)
         return response(
