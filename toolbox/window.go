@@ -82,6 +82,7 @@ func OpenResidentLauncher(parent context.Context, dataDirectory string, theme fu
 			p.loadPreferences()
 			ready = true
 		}
+		p.initReports()
 		tray = p.installTray()
 		if tray == nil && hidden {
 			p.window.Show()
@@ -174,7 +175,6 @@ func (p *panel) loadPreferences() {
 	p.locSettings = loadPatchSettings(dataDirectory, regionJP)
 	p.cnLocSettings = loadPatchSettings(dataDirectory, regionCN)
 	p.tracker = newTracker(p, dataDirectory)
-	p.initReports()
 	p.rateFile = filepath.Join(dataDirectory, "stella-download-limit")
 	if saved, err := os.ReadFile(p.rateFile); err == nil {
 		rate, _ := strconv.Atoi(string(saved))

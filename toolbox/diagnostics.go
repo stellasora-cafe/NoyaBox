@@ -159,7 +159,9 @@ func (p *panel) beginReport(action string) operation {
 	return operation{d.Snapshot{Event: d.Event{Op: op, Region: string(p.region), Elapsed: d.Unknown}, Release: currentToolboxVersion(), Installed: installedToolbox(), Directory: p.directory}, epoch, time.Now(), p.rateLimit}
 }
 func (o operation) finish(p *panel, err error, rate *downloadRate) {
-	if p.reports == nil || errors.Is(err, context.Canceled) {
+	var decision *launchDecision
+	var modified modifiedAssetsError
+	if p.reports == nil || errors.Is(err, context.Canceled) || errors.As(err, &decision) || errors.As(err, &modified) {
 		return
 	}
 	e := &o.snap.Event
@@ -318,7 +320,7 @@ func (p *panel) setReports(on bool) {
 		return
 	}
 	if err := p.reports.Set(on); err != nil {
-		p.notice = "未能保存选择，请检查本机数据目录权限。"
+		p.notice = "本次运行已停止发送。选择未能完整保存，请确认数据目录可写并重试。"
 	} else {
 		p.notice = "已关闭并清理待发包。"
 		if on {
@@ -407,7 +409,7 @@ func (p *panel) reportDialog() {
 	})
 }
 
-const hardwareNotice = "预览将读取 Windows 版本、构建号、架构、CPU 型号及核心和线程数、总内存、各显卡型号、显存、驱动和工具箱渲染信息，按需附目标卷空间区间与文件系统。这些信息组合后可能辨认出你的电脑。"
+const hardwareNotice = "生成报告时读取 Windows 版本、构建号、架构、CPU 型号及核心和线程数、总内存、各显卡型号、显存、驱动和工具箱渲染信息，按需附目标卷空间区间与文件系统，手动排查显示问题也会附当前屏分辨率与窗口 DPI。这些信息组合后可能辨认出你的电脑。"
 
 func (p *panel) diagnosticsView() {
 	t, v := p.skin(), p.signals

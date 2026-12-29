@@ -1,12 +1,13 @@
 // Independent Access application. Never expose this service on the intake host.
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { now, response, fields, validID, hash } from "./shared.js";
-let certs;
+const keys = new Map();
 export default {
   async fetch(req, e) {
     try {
       const url = new URL(req.url);
       if (
+        url.protocol !== "https:" ||
         url.host !== e.ADMIN ||
         url.search ||
         req.method !== "POST" ||
@@ -17,7 +18,12 @@ export default {
         !/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(e.ISSUER)
       )
         return response(403);
-      certs ??= createRemoteJWKSet(new URL(e.ISSUER + "/cdn-cgi/access/certs"));
+      if (!keys.has(e.ISSUER))
+        keys.set(
+          e.ISSUER,
+          createRemoteJWKSet(new URL(e.ISSUER + "/cdn-cgi/access/certs")),
+        );
+      const certs = keys.get(e.ISSUER);
       await jwtVerify(req.headers.get("Cf-Access-Jwt-Assertion") || "", certs, {
         algorithms: ["RS256"],
         issuer: e.ISSUER,

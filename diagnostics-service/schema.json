@@ -1297,7 +1297,10 @@
               "launcher.json": {
                 "properties": {
                   "op": {
-                    "const": "check"
+                    "enum": [
+                      "check",
+                      "apply"
+                    ]
                   }
                 }
               }

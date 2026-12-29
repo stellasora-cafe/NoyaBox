@@ -107,7 +107,17 @@ func (e Event) Valid() bool {
 		return false
 	}
 	if e.Kind.Rule().Family == "app.update" {
-		return e.Op == map[bool]string{true: "check", false: "apply"}[e.Kind <= UpdateHash] && e.Region+e.Limit+e.Resume+e.Source+e.Retries == ""
+		if e.Region+e.Limit+e.Resume+e.Source+e.Retries != "" {
+			return false
+		}
+		switch e.Kind {
+		case Signature:
+			return e.Op == "check"
+		case UpdateHash:
+			return one(e.Op, "check apply")
+		default:
+			return e.Op == "apply"
+		}
 	}
 	if !one(e.Region, "cn bili tw jp intl kr") {
 		return false

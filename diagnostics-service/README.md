@@ -14,7 +14,7 @@ npm run build
 npm test
 ```
 
-`generate.mjs` 用 AJV 在构建时生成独立校验代码，运行时无需动态编译。`schema.json` 描述解开的五个 JSON 对象。最终契约还包括 `zip.js` 的规范编码、字段间约束、实际启用的故障和 `../internal/diagnostics/models.json` 的封闭型号目录。只传静态目录内的完整名称。新增型号时要改客户端和服务端并测试，禁止将未命中原文发回“学习”。只允许两类故障。当前不支持旧草案中的 自动启动或卡顿上报。普通导出和带 UID 的账号诊断不能提交到此接口。
+`generate.mjs` 用 AJV 在构建时生成独立校验代码，运行时无需动态编译。`schema.json` 描述解开的五个 JSON 对象。最终契约还包括 `zip.js` 的规范编码、字段间约束、实际启用的故障和 `../internal/diagnostics/models.json` 的封闭型号目录。只传静态目录内的完整名称。新增型号时要改客户端和服务端并测试，禁止将未命中原文发回“学习”。只允许两类故障。启动与卡顿不进入自动上报。普通导出和带 UID 的账号诊断不能提交到此接口。
 
 测试在本地 workerd/Miniflare 中运行，包含实际 Go 编码、D1、R2、假 Access 签名密钥、短时票、并发重放、错主人、解密、撤销、清理与限额。测试密钥在内存中生成并丢弃。替换 Node 或 Go 版本、依赖或模型目录后重新跑上述步骤。
 
@@ -46,7 +46,7 @@ openssl pkey -in owner-encrypted.pem -pubout -out owner-public.pem
 
 - `POST /v2/grants` 只收紧凑 UTF-8 JSON，含 family、policy=2、release、schema=2、sha256、size，最多 256 B。返回随机 id、upload、receipt 和 120 秒有效期。两项凭据为不同的 256 位随机值。短票限制内容和一次写入，不证明“官方客户”或用户身份。没有硬编码共享秘密，攻击者也可以申请票据。
 - `POST /v2/reports` 以 upload 作 Bearer，仅接收 application/zip 的精确正文。D1 原子消费，严格拒绝非 Store、路径、隐藏/重复条目、压缩炸弹、异常 JSON 和目录外字段。按固定格式重建比对，原包不落盘。通过后用 jose 的 RSA-OAEP-256 和 A256GCM，随机内容密钥逐包加密，写入随机 R2 键。**Worker 校验阶段能看到明文**。这不防恶意修改接收代码的高权限人员。禁止在平台或 SDK 记录异常载荷。
-- `POST /v2/status` 与 `/v2/delete` 只收 `{"id":"…"}`，用 receipt 作 Bearer。报告号、UID、上传票都不赋予读取权。删除先撤销读取，运行中的写保留对账窗口。若响应丢失先查状态，不凭客户端超时推断成功。保留删除确认 24 小时。Cron 每 5 分钟取最多 20 条，小时级巡检积压，若超过 1 小时暂停新签发，恢复前核对 R2 孤儿。清理失败重试。生命周期兜底。
+- `POST /v2/status` 与 `/v2/delete` 只收 `{"id":"…"}`，用 receipt 作 Bearer。报告号、UID、上传票都不赋予读取权。删除先撤销读取，运行中的写保留对账窗口。若响应丢失先查状态，不凭客户端超时推断成功。保留删除确认 24 小时。Cron 每 5 分钟取最多 12 条，小时级巡检积压，若超过 1 小时暂停新签发，恢复前核对 R2 孤儿。清理失败重试。生命周期兜底。
 - `POST /list` 与 `/read` 仅在管理域名，分别使用 `{}` 和单个 id。审计先写 D1，保留 30 天。列表只给随机号和到期。请在独占终端操作，禁录屏、重定向和日志。先用 cloudflared access login 登录实际管理域名，再从构建过的本目录运行以下命令。shell 变量只存管理地址、随机编号、公开版本和轮换代号。私钥从管道输入，不落明文文件。
 
 ```sh
@@ -60,4 +60,4 @@ openssl pkey -in /安全目录/owner-encrypted.pem | node owner.mjs "$ORIGIN" "$
 
 每 UTC 日最多 1,000 张票、250 次正文准入。16 KiB 上限对应每月约 117 MiB 入站，密文上限 32 KiB 对应滚动 8 个日额度约 63 MiB 在线存储。R2 免费档 Standard 每月 10 GB-month、100 万 A、1000 万 B；Workers Free 每日 10 万请求、每次 10 ms CPU，D1 Free 每日 500 万读行及 10 万写行。无效流量仍消耗调用与查询，额度不是账单硬上限。上线前实测 AJV、RSA、公钥验签和 D1 行数，超出免费 CPU 就维持关闭或另做付费审批。预算 50% 告警，80% 停止新签发，不能停删除与 Cron。参考 [Workers](https://developers.cloudflare.com/workers/platform/limits/)、[D1](https://developers.cloudflare.com/d1/platform/pricing/)、[R2](https://developers.cloudflare.com/r2/pricing/) 和 [Access JWT](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/)。
 
-先核实并公布处理主体、地点、跨境和未成年人适用条件、网络日志与恢复期限，发布官网两文档和第三方清单，确认工具箱 1.1 与独立诊断告知的准确对应。远程开放前必须再次审阅。仅批准的发行流水线可在 `tools/build-windows.ps1` 的 MYGO_LDFLAGS 追加两项公开链接值 `-X github.com/stellasora-cafe/noyabox/internal/diagnostics.Endpoint=https://<仅接收域名>` 和 `-X 'github.com/stellasora-cafe/noyabox/internal/diagnostics.Disclosure=<已审核的完整处理地点和补充告知>'`。严格使用 v 开头正式标签，对应后台 RELEASE。两项缺失时客户端无法开启。修改字段、用途或告知必须同步更新代码内 Policy、协议、服务版本与后台。版本变动不继承旧授权。保留旧接收域名的状态和删除接口，不能将凭证发到其他接收方。
+先核实并公布处理主体、地点、跨境和未成年人适用条件、网络日志与恢复期限，发布官网两文档和第三方清单，确认工具箱 1.1 与独立诊断告知的准确对应。远程开放前必须再次审阅。批准后可在发行流水线用 PowerShell 7 执行 `./tools/build-windows.ps1 -Version $ApprovedTag -DiagnosticsOrigin $ReviewedHttpsOrigin -DiagnosticsDisclosure $ReviewedPublicNotice`。接收地址必须是无端口、无路径的 HTTPS 子域名。告知使用不含单双引号的单行公开文字，需包含经审核的服务主体、处理地点、日志和补充告知，最多 1500 个 UTF-16 代码单元。两项都是可见的发行参数，禁止填入秘密。严格使用 v 开头正式标签，对应后台 RELEASE。两项缺失时客户端无法开启。修改字段、用途或告知必须同步更新代码内 Policy、协议、服务版本与后台。版本变动不继承旧授权。保留旧接收域名的状态和删除接口，不能将凭证发到其他接收方。

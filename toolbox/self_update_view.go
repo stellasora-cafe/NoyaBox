@@ -136,9 +136,11 @@ func (p *panel) installSelfUpdate() {
 			if err != nil {
 				p.installingUpdate = false
 				p.pendingUpdate = updatefeed.Release{}
-				p.alertTitle, p.alertMessage = "更新未完成", "请检查程序目录是否可写，或在「关于」中重新检查更新。"
 				p.toolboxUpdate = "工具箱：更新失败，可重新检查更新。"
 				report.finish(p, err, nil)
+				if p.prompt != "fault" {
+					p.alertTitle, p.alertMessage = "更新未完成", "请检查程序目录是否可写，或在「关于」中重新检查更新。"
+				}
 				return
 			}
 			p.restarting = true

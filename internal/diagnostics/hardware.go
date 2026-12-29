@@ -4,6 +4,7 @@ package diagnostics
 import (
 	_ "embed"
 	"encoding/json"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -24,6 +25,9 @@ func init() {
 		}
 	}
 }
+
+var intelClock = regexp.MustCompile(` (CPU )?@ [0-9][.][0-9]{2}GHz$`)
+
 func model(vendor, v string) string {
 	if len(v) > 128 {
 		return Unknown
@@ -36,10 +40,11 @@ func model(vendor, v string) string {
 	}
 	v = strings.Join(strings.Fields(v), " ")
 	if vendor == "cpu" {
+		v = intelClock.ReplaceAllString(v, "")
 		for _, prefix := range []string{"11th Gen ", "12th Gen ", "13th Gen ", "14th Gen "} {
 			v = strings.TrimPrefix(v, prefix)
 		}
-		for _, suffix := range []string{" 6-Core Processor", " 8-Core Processor", " 12-Core Processor", " 16-Core Processor", " with Radeon Graphics", " w/ Radeon 780M Graphics", " w/ Radeon 680M Graphics"} {
+		for _, suffix := range []string{" 4-Core Processor", " 6-Core Processor", " 8-Core Processor", " 12-Core Processor", " 16-Core Processor", " with Radeon Graphics", " w/ Radeon 780M Graphics", " w/ Radeon 890M", " w/ Radeon 880M", " w/ Radeon 760M Graphics", " with Radeon Vega Mobile Gfx", " w/ Radeon 680M Graphics"} {
 			v = strings.TrimSuffix(v, suffix)
 		}
 	}

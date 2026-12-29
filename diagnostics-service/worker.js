@@ -84,6 +84,11 @@ async function upload(req, e, token) {
       return response(422);
     }
     const pub = await importSPKI(e.OWNER_SPKI, "RSA-OAEP-256");
+    if (
+      pub.algorithm.modulusLength < 3072 ||
+      !/^[a-zA-Z0-9_-]{1,40}$/.test(e.KID ?? "")
+    )
+      throw Error();
     const expiry = now() + 7 * day;
     const sealed = await new CompactEncrypt(data)
       .setProtectedHeader({
@@ -189,6 +194,7 @@ export default {
       const url = new URL(req.url);
       if (
         req.method !== "POST" ||
+        url.protocol !== "https:" ||
         url.host !== e.INGRESS ||
         url.search ||
         req.headers.has("Origin") ||
@@ -247,7 +253,7 @@ export default {
     ]);
     const rows = await db
       .prepare(
-        "UPDATE reports SET state='deleting',upload=NULL WHERE id IN (SELECT id FROM reports WHERE purge<=? AND state IN ('checking','storing','ready','deleting') ORDER BY purge LIMIT 20) RETURNING *",
+        "UPDATE reports SET state='deleting',upload=NULL WHERE id IN (SELECT id FROM reports WHERE purge<=? AND state IN ('checking','storing','ready','deleting') ORDER BY purge LIMIT 12) RETURNING *",
       )
       .bind(t)
       .all();

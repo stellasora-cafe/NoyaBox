@@ -1,6 +1,6 @@
 import { openReport } from "./owner.mjs";
 import { Miniflare } from "miniflare";
-import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, mkdtempSync, rmSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -20,10 +20,26 @@ const temp = mkdtempSync(join(tmpdir(), "noyabox-"));
 const target = join(temp, "fixture.zip");
 execFileSync(
   "go",
-  ["test", "-count=1", "-run", "^TestSyntheticZIP$", "./internal/diagnostics"],
-  { cwd: "..", env: { ...process.env, NOYABOX_TEST_ZIP: target } },
+  [
+    "test",
+    "-count=1",
+    "-run",
+    "^TestSynthetic(ZIP|Contract)$",
+    "./internal/diagnostics",
+  ],
+  {
+    cwd: "..",
+    env: {
+      ...process.env,
+      NOYABOX_CONTRACT_DIR: temp,
+      NOYABOX_TEST_ZIP: target,
+    },
+  },
 );
 const raw = readFileSync(target);
+const cases = readdirSync(temp)
+  .filter((name) => name !== "fixture.zip")
+  .map((name) => [name, readFileSync(join(temp, name))]);
 rmSync(temp, { recursive: true });
 const release = "v0.0.2",
   family = "game.transfer";
@@ -161,6 +177,19 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
       sha256: await hash(b),
       size: b.length,
     });
+  for (const [worker, url] of [
+    [ingress, "http://input.invalid/v2/grants"],
+    [admin, "http://admin.invalid/list"],
+    [ingress, "https://input.invalid/v2/grants?bad=1"],
+    [ingress, "https://other.invalid/v2/grants"],
+  ]) {
+    const res = await worker.fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(res.status, 403);
+  }
   const grant = await issue(raw);
   assert.equal(grant.status, 201);
   const { id, upload, receipt } = await grant.json();
@@ -245,4 +274,13 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
   assert.equal((await bucket.list()).objects.length, 0);
   await db.prepare("UPDATE budget SET used=1000").run();
   assert.equal((await issue(raw)).status, 429);
+});
+test("every enabled Go operation, with and without hardware", () => {
+  assert.equal(cases.length, 38);
+  for (const [name, bytes] of cases) {
+    const family = JSON.parse(
+      bytes.toString("ascii", 43, 43 + bytes.readUInt32LE(18)),
+    ).family;
+    assert.doesNotThrow(() => verify(bytes, release, family), name);
+  }
 });

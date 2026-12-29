@@ -62,6 +62,9 @@ func TestSyntheticZIP(t *testing.T) {
 			t.Fatal("model accepted")
 		}
 	}
+	if model("cpu", "Intel(R) Core(TM) i7-10700K CPU @ 3.80GHz") != "Intel Core i7-10700K" || model("cpu", "Intel(R) Core(TM) i7-10700K CPU @ CANARY") != Unknown {
+		t.Fatal("unsafe CPU normalization")
+	}
 	if model("intel", "Intel(R) Iris(R) Xe Graphics") != "Intel Iris Xe Graphics" {
 		t.Fatal("alias")
 	}
@@ -69,6 +72,7 @@ func TestSyntheticZIP(t *testing.T) {
 func TestGateQueueReceipt(t *testing.T) {
 	s := fixture(t)
 	upload, receipt, id := strings.Repeat("1", 64), strings.Repeat("2", 64), strings.Repeat("a", 32)
+	dir := t.TempDir()
 	var seen []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen = append(seen, r.URL.Path)
@@ -78,6 +82,10 @@ func TestGateQueueReceipt(t *testing.T) {
 			out.Upload = upload
 			out.Receipt = receipt
 		case "/v2/reports":
+			var queued persistent
+			if json.Unmarshal(read(dir, stateFile, 128<<10), &queued) != nil || len(queued.Items) != 1 || !queued.Items[0].Checking || queued.Items[0].Receipt != receipt {
+				t.Error("POST before durable status-only recovery")
+			}
 			if r.Header.Get("Authorization") != "Bearer "+upload {
 				t.Error("upload token")
 			}
@@ -96,7 +104,7 @@ func TestGateQueueReceipt(t *testing.T) {
 		json.NewEncoder(w).Encode(out)
 	}))
 	defer server.Close()
-	m := &Manager{dir: t.TempDir(), base: server.URL, ctx: context.Background(), release: s.Release, secure: func(b []byte, _ bool) ([]byte, error) { return b, nil }}
+	m := &Manager{dir: dir, base: server.URL, ctx: context.Background(), release: s.Release, secure: func(b []byte, _ bool) ([]byte, error) { return b, nil }}
 	now := time.Now().Unix()
 	m.process(job{s, 0}, now)
 	if len(m.state.Items) > 0 {
@@ -139,5 +147,63 @@ func TestGateQueueReceipt(t *testing.T) {
 	m.trim(now + 8*day)
 	if len(m.logs) > 0 {
 		t.Error("expired")
+	}
+}
+
+// Emit one synthetic example per allowed terminal condition, including
+// unavailable hardware. The Worker contract test consumes these Go bytes.
+func TestSyntheticContract(t *testing.T) {
+	s := fixture(t)
+	dir := os.Getenv("NOYABOX_CONTRACT_DIR")
+	total := 0
+	base := s.Event
+	for k := Other; k <= Stall; k++ {
+		if !k.Remote() {
+			continue
+		}
+		for _, op := range []string{"check", "apply", "install", "update", "repair"} {
+			e := base
+			e.Kind = k
+			e.Op = op
+			if k.Rule().Family == "app.update" {
+				e = Event{Kind: k, Op: op, Elapsed: Unknown}
+			}
+			if k == BadRange {
+				e.Resume = "bad_range"
+			}
+			if !e.Valid() {
+				continue
+			}
+			for _, missing := range []bool{true, false} {
+				original := probe
+				if missing {
+					probe = func(s Snapshot) object { return blank(s.Event.Kind) }
+				}
+				s.Event = e
+				count := 2
+				if k == Signature || k == Restore {
+					count = 1
+				}
+				b, err := s.make(true, "", true, count)
+				probe = original
+				if err != nil {
+					t.Fatal(k, op, err)
+				}
+				raw, err := b.ZIP()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if dir != "" {
+					name := Number(int(k)) + "-" + op + "-" + Number(total) + ".zip"
+					if err := os.WriteFile(filepath.Join(dir, name), raw, 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				total++
+			}
+		}
+	}
+	if total != 38 {
+		t.Fatalf("review contract cases: %d", total)
 	}
 }

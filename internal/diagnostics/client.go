@@ -57,21 +57,33 @@ func (m *Manager) send(now int64) bool {
 		return false
 	}
 	var p entry
-	for _, q := range m.state.Items {
+	selected := -1
+	for i, q := range m.state.Items {
 		if q.Origin != m.base || q.Next > now {
 			continue
 		}
 		if q.State == "deleting" {
-			p = q
+			p, selected = q, i
 			break
 		}
 		if m.on && q.Body != nil && now-q.Created < day && now >= q.Created {
-			p = q
+			p, selected = q, i
 		}
 	}
 	if p.Created == 0 {
 		m.mu.Unlock()
 		return false
+	}
+	// Persist the uncertain transition before POST. A restart or a concurrent
+	// cancellation may otherwise present an accepted report as unsent.
+	if p.State == "pending" && p.Upload != "" && !p.Checking {
+		m.state.Items[selected].Checking = true
+		if m.persist() != nil {
+			m.state.Items[selected].Checking = false
+			m.state.Items[selected].Next = now + 300
+			m.mu.Unlock()
+			return false
+		}
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
 	defer cancel()
@@ -102,7 +114,7 @@ func (m *Manager) send(now int64) bool {
 		p.Next = now + 1
 		switch {
 		case route == "delete":
-			if ok && r.State == "deleted" {
+			if ok && r.ID == p.ID && r.State == "deleted" {
 				p.State = "deleted"
 				p.Receipt = ""
 			} else {
@@ -114,10 +126,14 @@ func (m *Manager) send(now int64) bool {
 			p.State = "received"
 			p.Body = nil
 			p.Upload = ""
-		case route == "status" && ok && r.State == "issued":
+		case route == "status" && ok && r.ID == p.ID && r.State == "issued":
 			p.Checking = false
-		case route == "status" && ok && r.State == "checking":
+		case route == "status" && ok && r.ID == p.ID && r.State == "checking":
 			p.Next = now + 30
+		case route == "status" && status == 403:
+			p.State = "uncertain"
+			p.Body = nil
+			p.Upload = ""
 		case status == 0 || status >= 500 || status == 429:
 			if route == "reports" {
 				p.Checking = true

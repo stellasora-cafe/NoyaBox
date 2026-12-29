@@ -68,6 +68,7 @@ type Manager struct {
 	logs   []Event
 	dirty  bool
 	prefs  Preferences
+	done   chan struct{}
 	events chan job
 	notify func()
 	secure func([]byte, bool) ([]byte, error)
@@ -112,7 +113,7 @@ func save(dir, name string, data []byte) error {
 	return r.Rename(tmp, name)
 }
 func Open(ctx context.Context, dir, release string, enabledBuild bool, notify func()) *Manager {
-	m := &Manager{dir: dir, release: release, secure: protect, ctx: ctx, notify: notify, events: make(chan job, 128), generation: 1}
+	m := &Manager{dir: dir, release: release, secure: protect, ctx: ctx, notify: notify, done: make(chan struct{}), events: make(chan job, 128), generation: 1}
 	u, err := url.Parse(Endpoint)
 	if enabledBuild && releaseRE.MatchString(release) && err == nil && u.Hostname() != "" && u.User == nil && u.Scheme == "https" && Endpoint == "https://"+u.Host && strings.TrimSpace(Disclosure) != "" {
 		m.base = Endpoint
@@ -139,9 +140,12 @@ func Open(ctx context.Context, dir, release string, enabledBuild bool, notify fu
 			_ = root.Remove(grantFile)
 			_ = root.Close()
 		}
+		wasEnabled := m.state.Policy != ""
 		m.drop()
+		if wasEnabled {
+			_ = m.persist()
+		}
 	}
-	m.state.Policy = m.scope()
 	m.dirty = true
 	m.trim(time.Now().Unix())
 	go m.loop()
@@ -205,12 +209,16 @@ func (m *Manager) persist() error {
 	return save(m.dir, stateFile, data)
 }
 func (m *Manager) drop() {
+	m.state.Policy = ""
 	m.state.Recent = nil
 	for i, p := range m.state.Items {
 		if p.Body != nil {
 			p.Body = nil
 			p.Upload = ""
 			p.State = "cancelled"
+			if p.Checking {
+				p.State = "uncertain"
+			}
 			m.state.Items[i] = p
 		}
 	}
@@ -223,12 +231,20 @@ func (m *Manager) Set(on bool) error {
 	if m.cancel != nil {
 		m.cancel()
 	}
+	wasEnabled := m.state.Policy != ""
 	m.drop()
 	if on {
-		if m.base == "" || m.persist() != nil {
+		if m.base == "" {
+			return ErrInvalid
+		}
+		m.state.Policy = m.scope()
+		if m.persist() != nil {
+			m.drop()
 			return ErrInvalid
 		}
 		if err := save(m.dir, grantFile, []byte(m.scope())); err != nil {
+			m.drop()
+			_ = m.persist()
 			return err
 		}
 		m.on = true
@@ -236,14 +252,21 @@ func (m *Manager) Set(on bool) error {
 	}
 	// Invalidate the independent marker first, even if DPAPI is unavailable.
 	r, err := os.OpenRoot(m.dir)
-	if err != nil {
-		return err
+	if err == nil {
+		err = r.Remove(grantFile)
+		_ = r.Close()
+		if os.IsNotExist(err) {
+			err = nil
+		}
 	}
-	defer r.Close()
-	if err = r.Remove(grantFile); err != nil && !os.IsNotExist(err) {
-		return err
+	// Clear the independently protected decision even if a locked file
+	// prevented marker removal. Never carry approval through a downgrade.
+	if wasEnabled || len(m.state.Items) != 0 {
+		if e := m.persist(); e != nil {
+			return e
+		}
 	}
-	return m.persist()
+	return err
 }
 func (m *Manager) Act(created int64, remove bool) error {
 	m.mu.Lock()
@@ -259,6 +282,9 @@ func (m *Manager) Act(created int64, remove bool) error {
 		p.Body = nil
 		p.Upload = ""
 		p.State = "cancelled"
+		if p.Checking {
+			p.State = "uncertain"
+		}
 		if remove && p.Receipt != "" {
 			p.State = "deleting"
 			p.Next = 0
@@ -384,6 +410,7 @@ func (m *Manager) flush(now int64, force bool) {
 	m.dirty = false
 }
 func (m *Manager) loop() {
+	defer close(m.done)
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	for {
@@ -402,3 +429,6 @@ func (m *Manager) loop() {
 		}
 	}
 }
+
+// Done is closed after cancellation and the final local flush.
+func (m *Manager) Done() <-chan struct{} { return m.done }
