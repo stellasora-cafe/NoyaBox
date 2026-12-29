@@ -55,9 +55,11 @@ jobs:
         shell: pwsh
         run: |
           ./tools/mygo-ui.ps1 -Compact -DiagnosticOffer -Scenario {
+            Invoke-MyGoButton key=theme
             Invoke-MyGoButton key=settings
             Invoke-MyGoButton key=diagnostics
             Invoke-MyGoButton key=reports-on
+            Save-MyGoScreen light-offer
             Invoke-MyGoUI click key=report-statistics --settle
             Invoke-MyGoButton key=report-accept
             Invoke-MyGoButton key=statistics-off
@@ -83,6 +85,7 @@ jobs:
             build/consent-*.png
             build/noyabox-*/report-preview.png
             build/noyabox-*/startup-offer.png
+            build/noyabox-*/light-offer.png
             build/noyabox-*/offer-details.png
             build/noyabox-*/fault-reference.png
           retention-days: 2

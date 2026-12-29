@@ -167,14 +167,20 @@ func TestDiagnosticConsentThemes(t *testing.T) {
 	}{{"light", false, false}, {"dark", true, false}, {"contrast", false, true}, {"contrast-dark", true, true}} {
 		t.Run(tt.name, func(t *testing.T) {
 			p := dashboardPanel(t)
+			// The launcher overrides the desktop with its own saved appearance.
+			p.appearance.Dark = tt.dark
 			ctx, cancel := context.WithCancel(t.Context())
 			p.reports = d.Open(ctx, p.dataDirectory, "v0.0.2", true, func() {})
 			defer func() { cancel(); <-p.reports.Done() }()
-			v := ui.NewTesterWith(p.view, launcherMinWidth, launcherMinHeight, ui.TesterOptions{Dark: tt.dark, Preferences: ui.Preferences{HighContrast: tt.hc}})
+			var contextUI *ui.Context
+			v := ui.NewTesterWith(func() { contextUI = ui.Current(); p.view() }, launcherMinWidth, launcherMinHeight, ui.TesterOptions{Dark: tt.dark, Preferences: ui.Preferences{HighContrast: tt.hc}})
 			defer v.Close()
 			p.prompt = "consent"
 			p.reportChange()
 			v.Advance(time.Second)
+			if contextUI.Theme().Dark != tt.dark || contextUI.Preferences().HighContrast != tt.hc {
+				t.Fatal("incorrect test theme")
+			}
 			for _, label := range []string{statisticsLabel, "开启诊断遥测（推荐）", "暂不开启", "查看收集内容"} {
 				a, ok := v.AccessNamed(label)
 				if !ok || a.Disabled || a.Checked || a.Bounds.W <= 0 || a.Bounds.H <= 0 || a.Bounds != a.UnclippedBounds || label == "开启诊断遥测（推荐）" && a.Focused {
