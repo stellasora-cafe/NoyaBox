@@ -36,6 +36,14 @@ jobs:
         run: |
           "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
           "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+      - name: Exercise the isolated installer upgrade and uninstall
+        shell: pwsh
+        run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}/NSIS/makensis.exe")) {
+            choco install nsis.install --version=3.12.0 --yes --no-progress
+            if ($LASTEXITCODE) { throw 'NSIS installation failed' }
+          }
+          ./tools/installer/smoke.ps1
       - run: go tool mygo vet .
       - run: go test ./...
       - run: go test -tags devbuild ./...
@@ -46,10 +54,6 @@ jobs:
           TEST_ORIGIN: https://input.invalid
           TEST_NOTICE: 合成测试 synthetic fixture
         run: |
-          if (!(Test-Path "${env:ProgramFiles(x86)}/NSIS/makensis.exe")) {
-            choco install nsis.install --version=3.12.0 --yes --no-progress
-            if ($LASTEXITCODE) { throw 'NSIS installation failed' }
-          }
           ./tools/installer/build.ps1 -Version v0.0.2 -DiagnosticsOrigin $env:TEST_ORIGIN -DiagnosticsDisclosure $env:TEST_NOTICE
           $app = 'build/NoyaBox-v0.0.2.exe'
           $bytes = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes((Resolve-Path $app)))
@@ -62,7 +66,6 @@ jobs:
           if ((Get-FileHash $app -Algorithm SHA256).Hash -notin $hashes.Hash) {
             throw 'Installer payload differs from portable app'
           }
-      - run: ./tools/installer/smoke.ps1
       - run: go build -tags devbuild -trimpath -ldflags="-s -w -H=windowsgui -linkmode=internal" -o build/dev.exe ./cmd/noyabox
       - name: Synthetic window layout
         shell: pwsh
