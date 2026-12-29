@@ -218,13 +218,19 @@ type launchDecision struct {
 	kind               launchDecisionKind
 	title              string
 	detail             string
+	diagnostic         string
 	restored           bool
 	canRestore         bool
 	cloudMatchedRemote bool
 	remoteResVer       string
 }
 
-func (d *launchDecision) Error() string { return d.detail }
+func (d *launchDecision) Error() string {
+	if d.diagnostic != "" {
+		return d.detail + "\n\n详情：" + d.diagnostic
+	}
+	return d.detail
+}
 
 func protectLocLaunch(ctx context.Context, m locGuard, region launcherRegion, enabled bool, dir string) (string, error) {
 	if err := ctx.Err(); err != nil {
@@ -318,14 +324,11 @@ func protectLocLaunch(ctx context.Context, m locGuard, region launcherRegion, en
 			detail: detail,
 		}
 	}
-	detail := fmt.Sprintf("当前无法连接%s服务器核对热更新状态，为避免%s文件与官方热更冲突，本次启动已暂停。\n\n请检查网络后重试，或确认无需更新后继续启动。", meta.regionName, meta.noun)
-	if d.Message != "" {
-		detail += "\n\n详情：" + d.Message
-	}
 	return "", &launchDecision{
-		kind:   decisionProbeUnknown,
-		title:  "暂无法核对" + meta.regionName + "版本",
-		detail: detail,
+		kind:       decisionProbeUnknown,
+		title:      "暂无法核对" + meta.regionName + "版本",
+		detail:     "请检查网络后重试，或确认无需更新后继续启动游戏。",
+		diagnostic: d.Message,
 	}
 }
 
@@ -511,7 +514,7 @@ func staticPatchMatches(local jploc.LocalInfo, latest jploc.Latest, probe jploc.
 func reportVerification(region launcherRegion, files, damaged []gameFile, s jploc.InstallStatus) (string, error) {
 	if !region.supportsPatch() {
 		if len(damaged) != 0 {
-			return "", fmt.Errorf("有 %d 个游戏文件与官方清单不符", len(damaged))
+			return "", actionHint(fmt.Sprintf("有 %d 个游戏文件与官方清单不符，请修复游戏。", len(damaged)))
 		}
 		return "所有游戏文件已通过 CRC64 校验。", nil
 	}
@@ -536,19 +539,19 @@ func reportVerification(region launcherRegion, files, damaged []gameFile, s jplo
 	bad := count["missing"] + count["modified_unknown"]
 	if region.isCN() && !s.HasKnownManifests && count["patched"] == 0 {
 		if bad > 0 {
-			return "", fmt.Errorf("有 %d 个游戏文件与官方清单不符", bad)
+			return "", actionHint(fmt.Sprintf("有 %d 个游戏文件与官方清单不符，请修复游戏。", bad))
 		}
 		if region == regionBili {
 			return "所有游戏文件已通过 MD5 校验。", nil
 		}
 		return "所有游戏文件已通过 CRC64 校验。", nil
 	}
-	msg := fmt.Sprintf("校验完成：官方原件 %d 个，已%s %d 个，缺失或异常 %d 个。", count["original"], meta.noun, count["patched"], bad)
+	msg := fmt.Sprintf("官方原件 %d 个，已%s %d 个，缺失或异常 %d 个。", count["original"], meta.noun, count["patched"], bad)
 	if !s.HasKnownManifests {
-		msg += fmt.Sprintf("（暂缺云端%s清单，未核对外部%s文件）", meta.noun, meta.noun)
+		msg += "外部" + meta.noun + "文件未校验。"
 	}
 	if bad > 0 {
-		return "", errors.New(msg)
+		return "", actionHint(msg + "请修复游戏。")
 	}
-	return msg, nil
+	return "校验完成：" + msg, nil
 }

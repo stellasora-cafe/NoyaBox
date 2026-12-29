@@ -131,6 +131,9 @@ func TestLocProtectedLaunchCanceledProbe(t *testing.T) {
 		if _, err := protectLocLaunch(t.Context(), &g.guardResult, region, true, "game"); !errors.As(err, &decision) || decision.kind != decisionProbeUnknown {
 			t.Fatalf("%s missing real probe failure: %v", region, err)
 		}
+		if strings.Contains(decision.detail, g.decision.Message) || !strings.Contains(decision.Error(), g.decision.Message) {
+			t.Fatal("probe details should stay in the local operation record")
+		}
 	}
 }
 

@@ -67,8 +67,8 @@ func (p *panel) finishTransfer(t *gameTransfer, message string, err error) bool 
 		message = "操作已取消。"
 	case err != nil:
 		message = err.Error()
-		entry.local.status = message
-		entry.transferNotice = actionNotice{packageName(t.region) + " · " + t.action + "中断", message}
+		entry.local.status = actionFailureDetail(t.action, err)
+		entry.transferNotice = actionNotice{packageName(t.region) + " · " + t.action + "中断", entry.local.status}
 	default:
 		entry.local.status = message
 	}
