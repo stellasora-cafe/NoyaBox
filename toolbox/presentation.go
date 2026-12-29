@@ -239,7 +239,7 @@ func (profile regionProfile) loadNews(ctx context.Context, dataDir string, showN
 			continue
 		}
 		slot := "stella-banner-" + string(profile.id) + "-" + strconv.Itoa(len(result.banners))
-		image, err := loadBanner(ctx, dataDir, filepath.Join(dataDir, slot), row.Image, profile.fetchArtwork)
+		image, err := loadBanner(ctx, dataDir, filepath.Join(dataDir, slot), row.Image, profile)
 		if err != nil {
 			result.bannersOK = false
 			continue
