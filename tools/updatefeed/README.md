@@ -14,13 +14,22 @@ go run ./tools/updatefeed -init
 
 ## 准备发布文件
 
-以下以首版为例。后续使用本次实际标签。先完成构建和验收，再对最终的文件生成清单。
+将 `$tag` 设为本次实际标签。以下是首版的构建示例。
 
 ```powershell
 $tag = 'v1.0.0'
 ./tools/installer/build.ps1 -Version $tag
-go run ./tools/updatefeed -version $tag
 ```
+
+带诊断服务的版本改用下方构建命令，将两个经审核的公开参数一起传给安装器。安装器会重建单文件版，再把同一文件打包。CI 可将公开值映射到环境变量，避免把文本直接拼进脚本。签名仍在原发布者的 Windows 账户下执行。
+
+```powershell
+if ([string]::IsNullOrWhiteSpace($env:DIAGNOSTICS_ORIGIN) -or
+    [string]::IsNullOrWhiteSpace($env:DIAGNOSTICS_DISCLOSURE)) { throw '缺少诊断服务地址或公开告知' }
+./tools/installer/build.ps1 -Version $tag -DiagnosticsOrigin $env:DIAGNOSTICS_ORIGIN -DiagnosticsDisclosure $env:DIAGNOSTICS_DISCLOSURE
+```
+
+验收最终的两个文件后，运行 `go run ./tools/updatefeed -version $tag` 生成清单。
 
 输入为 `build/NoyaBox-<tag>.exe` 和 `build/NoyaBox-Setup-<tag>.exe`。工具检查本机密钥与客户端公钥是否一致，在暂存目录计算摘要、签名并验证。成功后一次性生成 `build/updatefeed-<tag>/`。若输出目录已存在，请先核对并移走旧目录，工具不会覆盖。
 

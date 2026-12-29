@@ -36,14 +36,36 @@ jobs:
         run: |
           "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
           "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+      - name: Exercise the isolated installer upgrade and uninstall
+        shell: pwsh
+        run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}/NSIS/makensis.exe")) {
+            choco install nsis.install --version=3.12.0 --yes --no-progress
+            if ($LASTEXITCODE) { throw 'NSIS installation failed' }
+          }
+          ./tools/installer/smoke.ps1
       - run: go tool mygo vet .
       - run: go test ./...
       - run: go test -tags devbuild ./...
       - run: ./tools/build-windows.ps1
-      - name: Build opt-in variant using only a reserved invalid domain
+      - name: Verify the installer and portable app carry the same synthetic configuration
         shell: pwsh
+        env:
+          TEST_ORIGIN: https://input.invalid
+          TEST_NOTICE: 合成测试 synthetic fixture
         run: |
-          ./tools/build-windows.ps1 -Version v0.0.2 -DiagnosticsOrigin https://input.invalid -DiagnosticsDisclosure '合成测试 synthetic fixture'
+          ./tools/installer/build.ps1 -Version v0.0.2 -DiagnosticsOrigin $env:TEST_ORIGIN -DiagnosticsDisclosure $env:TEST_NOTICE
+          $app = 'build/NoyaBox-v0.0.2.exe'
+          $bytes = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes((Resolve-Path $app)))
+          if (!$bytes.Contains($env:TEST_ORIGIN) -or !$bytes.Contains($env:TEST_NOTICE)) {
+            throw 'Missing diagnostic build inputs'
+          }
+          7z x build/NoyaBox-Setup-v0.0.2.exe -obuild/unpacked -y | Out-Null
+          if ($LASTEXITCODE) { throw 'NSIS extraction failed' }
+          $hashes = Get-ChildItem build/unpacked -File -Recurse | Get-FileHash -Algorithm SHA256
+          if ((Get-FileHash $app -Algorithm SHA256).Hash -notin $hashes.Hash) {
+            throw 'Installer payload differs from portable app'
+          }
       - run: go build -tags devbuild -trimpath -ldflags="-s -w -H=windowsgui -linkmode=internal" -o build/dev.exe ./cmd/noyabox
       - name: Synthetic window layout
         shell: pwsh

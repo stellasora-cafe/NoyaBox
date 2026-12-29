@@ -49,11 +49,15 @@ function Assert-Installation([string]$Tag) {
         Assert-SetupState ($registration.GetValue('UninstallString') -eq ('"' + $uninstall + '"')) '卸载命令不符。'
         Assert-SetupState ($registration.GetValue('QuietUninstallString') -eq ('"' + $uninstall + '" /S')) '静默卸载命令不符。'
     } finally { $registration.Dispose() }
-    $shell = New-Object -ComObject WScript.Shell
+    # The legacy WScript accessor can return an ANSI or short path for Unicode folders.
+    $shell = New-Object -ComObject Shell.Application
     foreach ($link in @($desktop, $menu)) {
         Assert-SetupState ([IO.File]::Exists($link)) "缺少快捷方式 $link。"
-        $shortcut = $shell.CreateShortcut($link)
-        Assert-SetupState ($shortcut.TargetPath -eq $file -and !$shortcut.Arguments) "快捷方式目标不符 $link。"
+        $folder = $shell.NameSpace([IO.Path]::GetDirectoryName($link))
+        $shortcut = $folder.ParseName([IO.Path]::GetFileName($link)).GetLink
+        $legacy = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+        Write-Host "测试快捷方式 $link → $($shortcut.Path)（WScript 读取值 $($legacy.TargetPath)）"
+        Assert-SetupState ($shortcut.Path -eq $file -and !$shortcut.Arguments) "快捷方式目标不符，预期 $file，实际 $($shortcut.Path)，参数 $($shortcut.Arguments)。"
     }
 }
 
