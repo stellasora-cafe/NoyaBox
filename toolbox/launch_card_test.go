@@ -18,6 +18,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	d "github.com/stellasora-cafe/noyabox/internal/diagnostics"
+	"github.com/stellasora-cafe/noyabox/jploc"
 )
 
 func TestCardSequenceAndTargets(t *testing.T) {
@@ -158,6 +159,15 @@ func TestActionFailureDetail(t *testing.T) {
 		if !strings.Contains(got, tc.want) || strings.Contains(got, "LEAK_CANARY") {
 			t.Errorf("%s: %q", tc.action, got)
 		}
+	}
+}
+
+func TestVerificationFailureKeepsCounts(t *testing.T) {
+	_, err := reportVerification(regionJP, nil, []gameFile{{Path: "LEAK_CANARY"}}, jploc.InstallStatus{})
+	p := &panel{}
+	p.actionOutcome(verifyGame, err)
+	if p.outcome.title != "游戏文件校验异常" || p.outcome.detail != "官方原件 0 个，已汉化 0 个，缺失或异常 1 个。外部汉化文件未校验。请修复游戏。" {
+		t.Fatal(p.outcome)
 	}
 }
 

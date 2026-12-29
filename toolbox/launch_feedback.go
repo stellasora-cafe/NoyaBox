@@ -94,6 +94,14 @@ func (p *panel) actionOutcome(action string, err error) {
 			title = "下载中断了"
 		case action == repairGame:
 			title = "修复未完成"
+		case action == verifyGame:
+			title = "游戏文件校验异常"
+		case action == steamRegister:
+			title = "Steam 快捷方式更新失败"
+		case action == shortcutGame:
+			title = "桌面快捷方式创建失败"
+		case action == uninstallGame:
+			title = "游戏卸载未完成"
 		case action == discardDownload:
 			title = "未能清除下载"
 		case isLocAction(action):

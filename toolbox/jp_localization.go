@@ -546,12 +546,12 @@ func reportVerification(region launcherRegion, files, damaged []gameFile, s jplo
 		}
 		return "所有游戏文件已通过 CRC64 校验。", nil
 	}
-	msg := fmt.Sprintf("校验完成：官方原件 %d 个，已%s %d 个，缺失或异常 %d 个。", count["original"], meta.noun, count["patched"], bad)
+	msg := fmt.Sprintf("官方原件 %d 个，已%s %d 个，缺失或异常 %d 个。", count["original"], meta.noun, count["patched"], bad)
 	if !s.HasKnownManifests {
-		msg += fmt.Sprintf("（暂缺云端%s清单，未核对外部%s文件）", meta.noun, meta.noun)
+		msg += "外部" + meta.noun + "文件未校验。"
 	}
 	if bad > 0 {
 		return "", actionHint(msg + "请修复游戏。")
 	}
-	return msg, nil
+	return "校验完成：" + msg, nil
 }
