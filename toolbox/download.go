@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"io"
 	"io/fs"
 	"net/http"
@@ -89,7 +90,7 @@ func getFrom(ctx context.Context, raw, auth string, offset int64) (*http.Respons
 		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", offset))
 		req.Header.Set("Accept-Encoding", "identity")
 	}
-	response, err := httpClient.Do(req)
+	response, err := evidence.Do(httpClient, req, evidence.Startup)
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +242,7 @@ type downloadWorker struct {
 func (w *downloadWorker) download(ctx context.Context, r release, f gameFile, rate *downloadRate) (bool, error) {
 	var transferred int64
 	var err error
-	for _, cdn := range r.cdns {
+	for i, cdn := range r.cdns {
 		if cdn == "" {
 			continue
 		}
@@ -252,6 +253,14 @@ func (w *downloadWorker) download(ctx context.Context, r release, f gameFile, ra
 		}
 		u.Path = "/" + r.source + "/" + f.name()
 		var n int64
+		if rate != nil {
+			if i == 0 {
+				rate.sources.Or(1)
+			} else {
+				rate.sources.Or(2)
+				rate.retries.Add(1)
+			}
+		}
 		n, err = w.downloadFile(ctx, u.String(), f, rate)
 		transferred += n
 		if err == nil || ctx.Err() != nil {
@@ -305,7 +314,7 @@ func (w *downloadWorker) downloadFile(ctx context.Context, raw string, f gameFil
 	}
 	if !ok {
 		_ = root.Remove(name)
-		return transferred, fmt.Errorf("下载文件大小或 %s 不匹配", f.checksumName())
+		return transferred, diagnosed{kindReadback, fmt.Errorf("下载文件大小或 %s 不匹配", f.checksumName())}
 	}
 	if err := ctx.Err(); err != nil {
 		return transferred, err
@@ -314,7 +323,8 @@ func (w *downloadWorker) downloadFile(ctx context.Context, raw string, f gameFil
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		return root.Rename(name, target)
+		err := root.Rename(name, target)
+		return replaceFailure(err, false)
 	})
 }
 
@@ -322,17 +332,23 @@ func extendDownload(ctx context.Context, file *os.File, raw string, size, offset
 	if offset > size {
 		offset = 0
 	}
-	response, err := getFrom(ctx, raw, "", offset)
+	response, err := getFrom(evidence.WithClass(ctx, evidence.Download), raw, "", offset)
 	if err != nil {
 		return 0, err
 	}
 	defer response.Body.Close()
 	if response.StatusCode == http.StatusPartialContent {
+		if rate != nil {
+			rate.resume.Or(1)
+		}
 		want := fmt.Sprintf("bytes %d-%d/%d", offset, size-1, size)
 		if response.Header.Get("Content-Range") != want {
-			return 0, errors.New("续传范围与游戏清单不匹配")
+			return 0, diagnosed{kindRange, errors.New("续传范围与游戏清单不匹配")}
 		}
 	} else {
+		if offset > 0 && rate != nil {
+			rate.resume.Or(2)
+		}
 		offset = 0
 		if err := file.Truncate(0); err != nil {
 			return 0, err

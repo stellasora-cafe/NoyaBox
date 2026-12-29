@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"io"
 	"net/http"
 	"os"
@@ -253,13 +254,27 @@ func (m *Manager) fetchAdaptivePart(ctx context.Context, x adaptiveInput, i int,
 		if err != nil {
 			return err
 		}
-		resp, err := client.Do(req)
+		resp, err := evidence.Do(client, req, evidence.Patches)
+		code := 0
+		if resp != nil {
+			code = resp.StatusCode
+		}
+		evidence.Change(ctx, func(p *evidence.Patch) { p.Parts = evidence.HTTP(code, err) })
 		if err != nil {
 			e = err
 			continue
 		}
 		if resp.StatusCode != 200 || resp.ContentLength != size {
 			resp.Body.Close()
+			evidence.Change(ctx, func(p *evidence.Patch) {
+				p.Stage = "download"
+				p.Reason = "unavailable"
+				if code == 404 {
+					p.Reason = "missing_package"
+				} else if code == 200 {
+					p.Reason = "bad_length"
+				}
+			})
 			e = fmt.Errorf("分片 %d 不可用（HTTP %d）", i, resp.StatusCode)
 			continue
 		}
@@ -280,9 +295,12 @@ func (m *Manager) fetchAdaptivePart(ctx context.Context, x adaptiveInput, i int,
 // An obsolete or damaged adjacent ZIP must not block a valid mirror. Explicit
 // imports still report the original error without ever starting a download.
 func (m *Manager) PreloadAdaptive(ctx context.Context, progress func(string, int, int)) error {
-	if !m.AdaptiveCached() {
+	if m.AdaptiveCached() {
+		evidence.Change(ctx, func(p *evidence.Patch) { p.Source = "cache" })
+	} else {
 		if file := m.AdaptiveBesideTool(); file != "" {
 			if _, ok, e := m.ImportAdaptivePackage(ctx, file, progress); ok && e == nil {
+				evidence.Change(ctx, func(p *evidence.Patch) { p.Source = "adjacent" })
 				return nil
 			}
 			if ctx.Err() != nil {
@@ -481,7 +499,12 @@ func (m *Manager) AdaptiveOnline(ctx context.Context) bool {
 		if e != nil {
 			return false
 		}
-		r, e := c.client(4 * time.Second).Do(req)
+		r, e := evidence.Do(c.client(4*time.Second), req, evidence.Patches)
+		code := 0
+		if r != nil {
+			code = r.StatusCode
+		}
+		evidence.Change(ctx, func(p *evidence.Patch) { p.Parts = evidence.HTTP(code, e) })
 		if e != nil {
 			return false
 		}

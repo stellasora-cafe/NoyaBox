@@ -1,0 +1,773 @@
+import { openReport } from "./owner.mjs";
+import { Miniflare } from "miniflare";
+import { readFileSync, mkdtempSync, rmSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { execFileSync, execFile } from "node:child_process";
+import { createServer } from "node:http";
+import { promisify } from "node:util";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  generateKeyPair,
+  exportSPKI,
+  exportJWK,
+  SignJWT,
+  compactDecrypt,
+  CompactEncrypt,
+} from "jose";
+import { dimensions, accept } from "./hardware.js";
+import { hash, now } from "./shared.js";
+import { verify, build } from "./zip.js";
+
+const temp = mkdtempSync(join(tmpdir(), "noyabox-"));
+const target = join(temp, "fixture.zip");
+execFileSync(
+  "go",
+  [
+    "test",
+    "-count=1",
+    "-run",
+    "^TestSynthetic(ZIP|Contract|Extended)$",
+    "./internal/diagnostics",
+  ],
+  {
+    cwd: "..",
+    env: {
+      ...process.env,
+      NOYABOX_CONTRACT_DIR: temp,
+      NOYABOX_TEST_ZIP: target,
+    },
+  },
+);
+const raw = readFileSync(target);
+const cases = readdirSync(temp)
+  .filter((name) => name !== "fixture.zip")
+  .map((name) => [name, readFileSync(join(temp, name))]);
+rmSync(temp, { recursive: true });
+const release = "v0.0.2",
+  family = "game.transfer";
+function unpack(rawData = raw) {
+  const data = rawData;
+  let p = 0;
+  const docs = {};
+  for (let i = 0; i < 5; i++) {
+    const size = data.readUInt32LE(p + 18),
+      len = data.readUInt16LE(p + 26);
+    p += 30;
+    const name = data.toString("ascii", p, p + len);
+    p += len;
+    docs[name] = JSON.parse(data.toString("ascii", p, p + size));
+    p += size;
+  }
+  return docs;
+}
+test("real Go ZIP and closed vocabulary", () => {
+  assert.deepEqual(Buffer.from(verify(raw, release, family)), raw);
+  for (const mutate of [
+    (s) => (s.gpus[0].model += " CANARY"),
+    (s) => (s.gpus[0].luid = "FAKE"),
+    (s) => (s.gpus[1].vendor = "intel"),
+    (s) => (s.gpus[1].driver_umd = [1, 2, 3, 65535]),
+    (s) => (s.gpus[1].driver_umd = "CANARY"),
+    (s) => (s.gpus[0].model = "C:\\Users\\FAKE"),
+    (s) => s.gpus.push(...s.gpus, ...s.gpus),
+    (s) => (s.render_slot = 2),
+    (s) => (s.uid = "100001"),
+    (s) => (s.cpu.cores = 42),
+    (s) => (s.cpu.model += "@CANARY"),
+    (s) => (s.volume.path = "CANARY"),
+    (s) => (s.display = {}),
+    (_, d) => (d["manifest.json"].policy = 1),
+    (_, d) => (d["launcher.json"].token = "CANARY"),
+    (_, d) => (d["fault.json"].win32 = 5),
+    (_, d) => (d["timeline.json"][1].phase = "range"),
+  ]) {
+    const d = unpack();
+    mutate(d["system.json"], d);
+    assert.throws(() => verify(build(d), release, family));
+  }
+  for (const index of [
+    0,
+    4,
+    6,
+    8,
+    10,
+    14,
+    18,
+    22,
+    26,
+    28,
+    30,
+    raw.length - 1,
+  ]) {
+    const bad = Buffer.from(raw);
+    bad[index] ^= 1;
+    assert.throws(() => verify(bad, release, family));
+  }
+  assert.throws(() => verify(Buffer.concat([raw, raw]), release, family));
+});
+test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", async (t) => {
+  const owner = await generateKeyPair("RSA-OAEP-256", { modulusLength: 3072 }),
+    access = await generateKeyPair("RS256");
+  const jwk = await exportJWK(access.publicKey);
+  const issuer = "https://fixture.cloudflareaccess.com";
+  const common = {
+    compatibilityDate: "2026-06-01",
+    modules: true,
+    d1Databases: { DB: "test" },
+    r2Buckets: { REPORTS: "test" },
+  };
+  const mf = new Miniflare({
+    workers: [
+      {
+        ...common,
+        name: "ingest",
+        scriptPath: "dist/worker.js",
+        ratelimits: {
+          LIMIT: { namespace_id: "11", simple: { limit: 100, period: 10 } },
+        },
+        bindings: {
+          INGRESS: "input.invalid",
+          RELEASE: release,
+          KID: "test",
+          OWNER_SPKI: await exportSPKI(owner.publicKey),
+          ENABLED: "yes",
+        },
+      },
+      {
+        ...common,
+        name: "admin",
+        scriptPath: "dist/admin.js",
+        bindings: {
+          ADMIN: "admin.invalid",
+          ISSUER: issuer,
+          AUD: "test",
+          OWNER_SUB: "owner",
+        },
+        outboundService: async (req) => {
+          assert.equal(req.url, issuer + "/cdn-cgi/access/certs");
+          return Response.json({ keys: [{ ...jwk, kid: "key" }] });
+        },
+      },
+    ],
+  });
+  t.after(() => mf.dispose());
+  const db = await mf.getD1Database("DB", "ingest"),
+    bucket = await mf.getR2Bucket("REPORTS", "ingest");
+  await db.exec(
+    readFileSync("schema.sql", "utf8")
+      .replaceAll("\n", " ")
+      .replaceAll(";", ";\n"),
+  );
+  const ingress = await mf.getWorker("ingest"),
+    admin = await mf.getWorker("admin");
+  async function post(route, b, key = "") {
+    const zip = route === "reports";
+    return ingress.fetch("https://input.invalid/v2/" + route, {
+      method: "POST",
+      headers: {
+        "Content-Type": zip ? "application/zip" : "application/json",
+        ...(key ? { Authorization: "Bearer " + key } : {}),
+      },
+      body: zip ? b : JSON.stringify(b),
+    });
+  }
+  const issue = async (b, reportFamily = family, extra = {}) =>
+    post("grants", {
+      family: reportFamily,
+      policy: 5,
+      stats: 1,
+      ...extra,
+      release,
+      schema: 3,
+      sha256: await hash(b),
+      size: b.length,
+    });
+  for (const [worker, url] of [
+    [ingress, "http://input.invalid/v2/grants"],
+    [admin, "http://admin.invalid/list"],
+    [ingress, "https://input.invalid/v2/grants?bad=1"],
+    [ingress, "https://other.invalid/v2/grants"],
+  ]) {
+    const res = await worker.fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(res.status, 403);
+  }
+  const ready = await ingress.fetch("https://input.invalid/v2/availability", {
+    method: "HEAD",
+  });
+  assert.equal(ready.status, 204);
+  assert.equal(ready.headers.get("Noyabox-Policy"), "5");
+  assert.equal(ready.headers.get("Noyabox-Retention-Days"), "30");
+  assert.equal(ready.headers.get("Noyabox-Hardware"), "2");
+  assert.equal(
+    (await issue(raw, family, { policy: 3, stats: undefined })).status,
+    400,
+  );
+  assert.equal((await issue(raw, family, { policy: 3, stats: 1 })).status, 422);
+  for (const stats of [0, 1])
+    assert.equal((await issue(raw, family, { policy: 4, stats })).status, 422);
+  assert.equal((await issue(raw, family, { stats: undefined })).status, 400);
+  for (const stats of [null, "1", true, -1, 0, 2])
+    assert.equal((await issue(raw, family, { stats })).status, 422);
+  assert.equal(ready.headers.get("Noyabox-Release"), release);
+  assert.equal(ready.headers.get("Noyabox-Reference"), "1");
+  assert.equal(await db.prepare("SELECT 1 FROM hardware").first(), null);
+  const grant = await issue(raw);
+  assert.equal(grant.status, 201);
+  const { id, upload, receipt } = await grant.json();
+  const acceptedAt = now();
+  const result = await Promise.all([
+    post("reports", raw, upload),
+    post("reports", raw, upload),
+  ]);
+  assert.deepEqual(result.map((x) => x.status).sort(), [201, 403]);
+  assert.equal((await post("delete", { id }, upload)).status, 403);
+  assert.equal((await post("status", { id }, id)).status, 403);
+  assert.equal(
+    (await (await post("status", { id }, receipt)).json()).state,
+    "ready",
+  );
+  const read = async (sub, target = id, route = "read", body) => {
+    const jwt = await new SignJWT({})
+      .setProtectedHeader({ alg: "RS256", kid: "key" })
+      .setIssuedAt()
+      .setExpirationTime("5m")
+      .setSubject(sub)
+      .setIssuer(issuer)
+      .setAudience("test")
+      .sign(access.privateKey);
+    return admin.fetch("https://admin.invalid/" + route, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Cf-Access-Jwt-Assertion": jwt,
+      },
+      body: JSON.stringify(
+        body ??
+          (route === "list" || route === "hardware" ? {} : { id: target }),
+      ),
+    });
+  };
+  assert.equal((await read("other")).status, 403);
+  const r = await read("owner");
+  assert.equal(r.status, 200);
+  const text = await r.text();
+  assert.equal(
+    (await openReport(text, owner.privateKey, id, release, "test"))[
+      "fault.json"
+    ].win32,
+    32,
+  );
+  await assert.rejects(
+    openReport(text, owner.privateKey, "0".repeat(32), release, "test"),
+  );
+  assert(!text.includes("Intel"));
+  const { plaintext, protectedHeader } = await compactDecrypt(
+    text,
+    owner.privateKey,
+  );
+  assert.equal(protectedHeader.id, id);
+  assert.equal(protectedHeader.schema, 2);
+  assert(
+    protectedHeader.expires >= acceptedAt + 30 * 86400 &&
+      protectedHeader.expires <= now() + 30 * 86400,
+  );
+  assert.equal(
+    (await (await post("status", { id }, receipt)).json()).expires,
+    protectedHeader.expires,
+  );
+  assert.equal((await read("other", id, "list")).status, 403);
+  const list = await (await read("owner", id, "list")).json();
+  assert.equal(list.length, 1);
+  assert.equal(list[0].expires, protectedHeader.expires);
+  assert.deepEqual(Object.keys(list[0]).sort(), ["expires", "id"]);
+  assert.equal((await read("owner", id, "delete")).status, 404);
+  for (const name of ["patch.blocked", "patch.failure", "network.pressure"]) {
+    const data = cases.find((c) => c[0] === name + ".zip")[1];
+    const grant = await (await issue(data, name)).json();
+    assert.equal((await post("reports", data, grant.upload)).status, 201);
+    const sealed = await (await read("owner", grant.id)).text();
+    const docs = await openReport(
+      sealed,
+      owner.privateKey,
+      grant.id,
+      release,
+      "test",
+    );
+    assert.equal(docs["manifest.json"].schema, 3);
+    assert.equal(docs["manifest.json"].family, name);
+    assert.equal(
+      (await post("delete", { id: grant.id }, grant.receipt)).status,
+      200,
+    );
+    assert.equal((await read("owner", grant.id)).status, 404);
+  }
+  assert.deepEqual(Buffer.from(plaintext), raw);
+  const wrong = await generateKeyPair("RSA-OAEP-256");
+  await assert.rejects(compactDecrypt(text, wrong.privateKey));
+  assert.equal((await bucket.list()).objects.length, 1);
+  for (const b of [
+    Buffer.concat([raw, Buffer.from("x")]),
+    Buffer.from(raw).fill(8, 8, 9),
+    Buffer.from(raw).fill(47, 30, 31),
+  ]) {
+    const k = await (await issue(b)).json();
+    assert.equal((await post("reports", b, k.upload)).status, 422);
+  }
+  assert.equal((await issue(Buffer.alloc(16385))).status, 422);
+  const dead = await (await issue(raw)).json();
+  await db
+    .prepare("UPDATE reports SET expires=? WHERE id=?")
+    .bind(now() - 1, dead.id)
+    .run();
+  assert.equal((await post("reports", raw, dead.upload)).status, 403);
+  assert.equal((await post("delete", { id }, receipt)).status, 200);
+  assert.equal((await read("owner")).status, 404);
+  assert.equal((await bucket.list()).objects.length, 0);
+  assert.equal((await post("delete", { id }, receipt)).status, 200);
+  // An ID is public. It cannot authorize a write, lookup, status, or delete.
+  const nonce = "b".repeat(64);
+  const ref = (await hash("NoyaBox/issue/v1/" + nonce)).slice(0, 32);
+  assert.equal((await issue(raw, family, { id: ref })).status, 400);
+  for (const bad of [ref, "x".repeat(64), [], null])
+    assert.equal((await issue(raw, family, { nonce: bad })).status, 422);
+  const first = await (await issue(raw, family, { nonce })).json();
+  assert.equal(first.id, ref);
+  assert.equal((await issue(raw, family, { nonce })).status, 409);
+  assert.equal((await read("owner", ref)).status, 404);
+  await db
+    .prepare("UPDATE reports SET expires=? WHERE id=?")
+    .bind(now() - 1, ref)
+    .run();
+  const fresh = await (await issue(raw, family, { nonce })).json();
+  assert.equal(fresh.id, ref);
+  assert.notEqual(fresh.upload, first.upload);
+  assert.equal((await post("reports", raw, first.upload)).status, 403);
+  assert.equal((await post("reports", raw, fresh.upload)).status, 201);
+  assert.equal((await issue(raw, family, { nonce })).status, 409);
+  assert.equal((await read("other", ref)).status, 403);
+  for (const key of [ref, nonce, fresh.upload]) {
+    assert.equal((await post("delete", { id: ref }, key)).status, 403);
+    assert.equal((await post("status", { id: ref }, key)).status, 403);
+  }
+  assert.notEqual(
+    (
+      await db
+        .prepare("SELECT object_key FROM reports WHERE id=?")
+        .bind(ref)
+        .first()
+    ).object_key,
+    ref,
+  );
+  const sealed = await (await read("owner", ref)).text();
+  assert.equal(
+    (await openReport(sealed, owner.privateKey, ref, release, "test"))[
+      "fault.json"
+    ].win32,
+    32,
+  );
+  assert.equal((await post("delete", { id: ref }, fresh.receipt)).status, 200);
+  assert.equal((await read("owner", ref)).status, 404);
+  assert.equal((await post("reports", raw, fresh.upload)).status, 403);
+  assert.equal(
+    await db.prepare("SELECT 1 FROM reports WHERE id=?").bind(ref).first(),
+    null,
+  );
+  const k = await (await issue(raw)).json();
+  assert.equal((await post("reports", raw, k.upload)).status, 201);
+  await db
+    .prepare("UPDATE reports SET expires=0,purge=0 WHERE id=?")
+    .bind(k.id)
+    .run();
+  assert.equal((await read("owner", k.id)).status, 404);
+  await ingress.scheduled();
+  assert.equal((await bucket.list()).objects.length, 0);
+  const samples = async () =>
+    (await db.prepare("SELECT n FROM hardware_batch").first()).n;
+  const prior = await samples();
+  // Six successful, eligible synthetic reports, including three extended families.
+  assert.equal(prior, 6);
+  // Protocol 3/4 grants are never upgraded, while existing short-lived
+  // reports remain readable and deletable under their original receipt.
+  const old = await (await issue(raw)).json();
+  for (const prefix of ["", "NoyaBox/grant/4/0/", "NoyaBox/grant/4/1/"]) {
+    await db
+      .prepare("UPDATE reports SET upload=? WHERE id=?")
+      .bind(await hash(prefix + old.upload), old.id)
+      .run();
+    assert.equal((await post("reports", raw, old.upload)).status, 403);
+  }
+  const legacyKey = "d".repeat(48),
+    legacyExpiry = now() + 7 * 86400;
+  const oldSealed = await new CompactEncrypt(raw)
+    .setProtectedHeader({
+      alg: "RSA-OAEP-256",
+      enc: "A256GCM",
+      kid: "test",
+      schema: 2,
+      id: old.id,
+      expires: legacyExpiry,
+    })
+    .encrypt(owner.publicKey);
+  await bucket.put(legacyKey, oldSealed);
+  await db
+    .prepare(
+      "UPDATE reports SET state='ready',object_key=?,expires=?,purge=?,upload=NULL WHERE id=?",
+    )
+    .bind(legacyKey, legacyExpiry, legacyExpiry, old.id)
+    .run();
+  await ingress.scheduled();
+  assert.equal(
+    (await (await post("status", { id: old.id }, old.receipt)).json()).expires,
+    legacyExpiry,
+  );
+  assert.equal(await (await read("owner", old.id)).text(), oldSealed);
+  assert.equal(await samples(), prior);
+  const board = async () => (await read("owner", id, "hardware")).json();
+  assert.equal((await read("other", id, "hardware")).status, 403);
+  for (const body of [
+    { id },
+    { dimension: "gpu" },
+    { from: 0 },
+    [],
+    { limit: 3 },
+  ])
+    assert.notEqual((await read("owner", id, "hardware", body)).status, 200);
+  assert.equal((await post("hardware", {}, receipt)).status, 404);
+  const empty = {
+    version: 1,
+    unit: "fault_reports",
+    minimum: 10,
+    step: 10,
+    batch: 50,
+    rows: [],
+  };
+  assert.deepEqual(await board(), empty);
+  // Six concurrent retries may add only one more sample.
+  const once = await (await issue(raw)).json();
+  const concurrent = await Promise.all(
+    Array.from({ length: 6 }, () => post("reports", raw, once.upload)),
+  );
+  assert.deepEqual(
+    concurrent.map((r) => r.status).sort(),
+    [201, 403, 403, 403, 403, 403],
+  );
+  const tally = async () =>
+    (await db.prepare("SELECT * FROM hardware ORDER BY dimension").all())
+      .results;
+  const one = await tally();
+  assert.equal(one.length, 4);
+  for (const item of one) {
+    assert.deepEqual(Object.keys(item).sort(), [
+      "dimension",
+      "label",
+      "samples",
+      "shown",
+    ]);
+    assert.equal(item.samples, prior + 1);
+    assert.equal(item.shown, 0);
+  }
+  assert.deepEqual(await board(), empty);
+  assert.equal(
+    (await post("delete", { id: once.id }, once.receipt)).status,
+    200,
+  );
+  assert.equal(
+    await db.prepare("SELECT 1 FROM reports WHERE id=?").bind(once.id).first(),
+    null,
+  );
+  assert.equal(
+    (await post("delete", { id: once.id }, once.receipt)).status,
+    200,
+  );
+  assert.equal((await post("delete", { id: once.id }, once.id)).status, 403);
+  assert.deepEqual(await tally(), one);
+  const malformed = Buffer.from(raw);
+  malformed[8] = 8;
+  const bad = await (await issue(malformed)).json();
+  assert.equal((await post("reports", malformed, bad.upload)).status, 422);
+  assert.deepEqual(await tally(), one);
+  // A previous cancellation or a failed statement cannot partially count.
+  const values = dimensions(unpack()["system.json"]);
+  assert.equal(
+    await accept(db, once.id, "unavailable", now() + 100, values),
+    false,
+  );
+  const interrupted = await (await issue(raw)).json();
+  const record = await db
+    .prepare("UPDATE reports SET state='storing' WHERE id=? RETURNING *")
+    .bind(interrupted.id)
+    .first();
+  await assert.rejects(
+    accept(db, record.id, record.object_key, now() + 100, [
+      ...values,
+      ["bad", "bad"],
+    ]),
+  );
+  assert.equal(
+    (
+      await db
+        .prepare("SELECT state FROM reports WHERE id=?")
+        .bind(interrupted.id)
+        .first()
+    ).state,
+    "storing",
+  );
+  assert.deepEqual(await tally(), one);
+  await db
+    .prepare("UPDATE reports SET purge=0 WHERE id=?")
+    .bind(record.id)
+    .run();
+  await ingress.scheduled();
+  // Include one rare model. No count or label is exposed before the batch.
+  const alternate = unpack();
+  alternate["system.json"].gpus[1].model = "NVIDIA GeForce RTX 4090";
+  const rare = build(alternate);
+  const deliver = async (data) => {
+    const k = await (await issue(data)).json();
+    assert.equal((await post("reports", data, k.upload)).status, 201);
+    return k;
+  };
+  const last = await deliver(rare);
+  for (let i = prior; i < 47; i += 5)
+    await Promise.all(
+      Array.from({ length: Math.min(5, 47 - i) }, () => deliver(raw)),
+    );
+  assert.deepEqual(await board(), empty);
+  const sample = await deliver(raw);
+  const expected = {
+    ...empty,
+    rows: [
+      {
+        dimension: "gpu",
+        label: "NVIDIA GeForce RTX 4060 Laptop GPU",
+        count: 40,
+      },
+      { dimension: "cpu", label: "Intel Core i7", count: 50 },
+      { dimension: "ram", label: "16-32 GiB", count: 50 },
+      { dimension: "vram", label: "4-8 GiB", count: 50 },
+    ],
+  };
+  assert.deepEqual(await board(), expected);
+  // Simulate the clock at the cutoff by shifting only the stored deadlines.
+  // Both new and legacy must fail closed even when the scheduled job is late.
+  for (const entry of [sample, old]) {
+    const { id, receipt } = entry;
+    const obj = await db
+      .prepare("SELECT object_key FROM reports WHERE id=?")
+      .bind(id)
+      .first();
+    assert(await bucket.head(obj.object_key));
+    const set = async (until, purge = until) =>
+      db
+        .prepare("UPDATE reports SET expires=?,purge=? WHERE id=?")
+        .bind(until, purge, id)
+        .run();
+    await set(now() + (entry === old ? 8 : 31) * 86400);
+    assert.equal((await read("owner", id)).status, 404);
+    await set(now() + 10);
+    assert.equal((await read("owner", id)).status, 200);
+    await set(now());
+    assert.equal((await read("owner", id)).status, 404);
+    assert.equal(
+      (await (await post("status", { id }, receipt)).json()).state,
+      "expired",
+    );
+    assert(
+      !(await (await read("owner", id, "list")).json()).some(
+        (x) => x.id === id,
+      ),
+    );
+    await ingress.scheduled();
+    assert.equal(await bucket.head(obj.object_key), null);
+    assert.equal(
+      await db.prepare("SELECT 1 FROM reports WHERE id=?").bind(id).first(),
+      null,
+    );
+  }
+  assert.equal(
+    (await post("delete", { id: last.id }, last.receipt)).status,
+    200,
+  );
+  await db.prepare("UPDATE reports SET expires=0,purge=0").run();
+  for (let i = 0; i < 6; i++) await ingress.scheduled();
+  assert.equal((await bucket.list()).objects.length, 0);
+  assert.deepEqual(await board(), expected);
+  assert.equal(await db.prepare("SELECT 1 FROM reports").first(), null);
+  assert.equal(
+    await db.prepare("SELECT 1 FROM audit WHERE ref<>'-'").first(),
+    null,
+  );
+  await db.prepare("UPDATE confirmations SET expires=0").run();
+  await ingress.scheduled();
+  assert.equal(
+    (await post("status", { id: once.id }, once.receipt)).status,
+    403,
+  );
+
+  // Use the real Go queue and HTTP client against the isolated Worker.
+  // Match the manual ZIP ID to the owner-only read and decrypted object.
+  const dir = mkdtempSync(join(tmpdir(), "reference-"));
+  const routes = [];
+  let delivered = "";
+  const bridge = createServer(async (req, res) => {
+    try {
+      const route = req.url;
+      routes.push(route);
+      if (route === "/v2/availability") {
+        const r = await ingress.fetch("https://input.invalid" + route, {
+          method: "HEAD",
+        });
+        res.writeHead(r.status, Object.fromEntries(r.headers));
+        res.end();
+        return;
+      }
+      const parts = [];
+      for await (const piece of req) parts.push(piece);
+      const body = Buffer.concat(parts);
+      const response = await post(
+        route.slice(4),
+        route === "/v2/reports" ? body : JSON.parse(body),
+        req.headers.authorization?.slice(7),
+      );
+      const ack = await response.json();
+      if (route === "/v2/reports") {
+        assert.equal(response.status, 201);
+        const ownerResponse = await read("owner", ack.id);
+        assert.equal(ownerResponse.status, 200);
+        const result = await openReport(
+          await ownerResponse.text(),
+          owner.privateKey,
+          ack.id,
+          release,
+          "test",
+        );
+        assert.equal(result["fault.json"].win32, 32);
+        delivered = ack.id;
+      }
+      res.writeHead(response.status, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(ack));
+    } catch {
+      res.writeHead(500);
+      res.end();
+    }
+  });
+  await new Promise((ok, reject) =>
+    bridge.once("error", reject).listen(0, "127.0.0.1", ok),
+  );
+  try {
+    await promisify(execFile)(
+      "go",
+      [
+        "test",
+        "-count=1",
+        "-run",
+        "^TestReferenceWorkerBridge$",
+        "./internal/diagnostics",
+      ],
+      {
+        cwd: "..",
+        env: {
+          ...process.env,
+          NOYABOX_TEST_WORKER_PORT: String(bridge.address().port),
+          NOYABOX_TEST_REFERENCE_DIR: dir,
+        },
+      },
+    );
+    assert.match(delivered, /^[a-f0-9]{32}$/);
+    assert.equal(readFileSync(join(dir, "public-id"), "ascii"), delivered);
+    assert.deepEqual(routes, [
+      "/v2/availability",
+      "/v2/grants",
+      "/v2/reports",
+      "/v2/delete",
+    ]);
+    assert.equal((await read("owner", delivered)).status, 404);
+    assert.equal((await bucket.list()).objects.length, 0);
+  } finally {
+    bridge.close();
+    rmSync(dir, { recursive: true });
+  }
+  assert.equal(
+    (await db.prepare("SELECT n FROM hardware_batch").first())?.n,
+    1,
+  );
+  await db.prepare("UPDATE budget SET used=1000").run();
+  assert.equal((await issue(raw)).status, 429);
+});
+test("every enabled Go operation, with and without hardware", () => {
+  assert.equal(cases.length, 41);
+  for (const [name, bytes] of cases) {
+    const family = JSON.parse(
+      bytes.toString("ascii", 43, 43 + bytes.readUInt32LE(18)),
+    ).family;
+    assert.doesNotThrow(() => verify(bytes, release, family), name);
+  }
+});
+test("Reject identity, arbitrary data and non-actionable v3 reports", () => {
+  for (const [name, modify] of [
+    ["patch.blocked", (p) => (p.lookup = "next_missing_canary")],
+    ["patch.blocked", (p) => (p.parts_http = "2xx")],
+    ["patch.blocked", (p) => (p.local.game = "C:\\Users\\FAKE")],
+    ["patch.blocked", (p) => (p.local.resource = "100001")],
+    ["patch.blocked", (p) => (p.source = "cache")],
+    ["patch.blocked", (p) => (p.probe = "maintenance")],
+    ["patch.blocked", (p) => (p.selected = 16)],
+    ["patch.failure", (p) => (p.uid = "100001")],
+    ["patch.failure", (p) => (p.modules[0][1] = -1)],
+    ["patch.failure", (p) => (p.reason = "unchanged")],
+    ["network.pressure", (p) => (p.bytes = 1)],
+    ["network.pressure", (p) => (p.category = "download")],
+    ["network.pressure", (p) => (p.url = "CANARY")],
+    ["network.pressure", (p) => p.failures.push(1)],
+  ]) {
+    const docs = unpack(cases.find((c) => c[0] === name + ".zip")[1]);
+    const f = docs["fault.json"];
+    modify(f.patch ?? f.network[0]);
+    assert.throws(() => verify(build(docs), release, name));
+  }
+});
+
+test("single-axis statistics omit unknown, ambiguous and free-form fields", () => {
+  const s = unpack()["system.json"];
+  assert.deepEqual(dimensions(s), [
+    ["gpu", "NVIDIA GeForce RTX 4060 Laptop GPU"],
+    ["cpu", "Intel Core i7"],
+    ["ram", "16-32 GiB"],
+    ["vram", "4-8 GiB"],
+  ]);
+  s.render_slot = "unknown";
+  assert.deepEqual(
+    dimensions(s).map((x) => x[0]),
+    ["cpu", "ram"],
+  );
+  s.gpus = [s.gpus[0]];
+  assert.equal(dimensions(s)[0][1], "Intel Iris Xe Graphics");
+  s.gpus[0].model = "NVIDIA GeForce RTX 4060 Laptop GPU CANARY";
+  s.gpus[0].dedicated_mib = "unknown";
+  s.cpu.model = "Intel Core i7-12700H CANARY";
+  s.ram_mib = "unknown";
+  assert.deepEqual(dimensions(s), []);
+});
+test("R2 expiry rules cover the two disjoint key formats and additive D1 upgrade", () => {
+  const { rules } = JSON.parse(readFileSync("r2-lifecycle.json", "utf8"));
+  for (const prefix of ["v4/", ..."0123456789abcdef"]) {
+    const key = prefix + "0".repeat(48);
+    const matches = rules.filter(
+      (r) => r.enabled && key.startsWith(r.conditions.prefix),
+    );
+    assert.equal(matches.length, 1);
+    assert.deepEqual(matches[0].deleteObjectsTransition.condition, {
+      type: "Age",
+      maxAge: 86400 * (prefix === "v4/" ? 30 : 7),
+    });
+  }
+  const migration = readFileSync("upgrade-v4.sql", "utf8");
+  assert(readFileSync("schema.sql", "utf8").endsWith(migration));
+  assert.doesNotMatch(migration, /UPDATE|DELETE|DROP|ALTER/i);
+});

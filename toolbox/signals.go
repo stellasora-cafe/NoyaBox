@@ -57,6 +57,7 @@ type filters struct {
 	character        int
 }
 type viewSignals struct {
+	reportVersion *ui.Signal[int]
 	campSignals
 	updateReady                                        *ui.Signal[updateOffer]
 	updateNotes                                        *ui.Signal[string]
@@ -139,6 +140,7 @@ func (p *panel) publish() {
 	if v == nil {
 		return
 	}
+	bind(&v.reportVersion, p.reportVersion)
 	bind(&v.region, p.region)
 	bind(&v.updateReady, p.updateOffer())
 	bind(&v.installingUpdate, p.installingUpdate)

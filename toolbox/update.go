@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"io"
 	"net/http"
 	"net/url"
@@ -97,7 +98,14 @@ func allowedToolboxUpdateURL(u *url.URL) bool {
 	return true
 }
 
-func toolboxUpdateHTTPClient(base *http.Client) *http.Client {
+// Keep request attribution on the vetted release client. Both release
+// metadata and callers sharing this client use the same fixed category.
+type releaseHTTP struct{ client *http.Client }
+
+func (c releaseHTTP) Do(req *http.Request) (*http.Response, error) {
+	return evidence.Do(c.client, req, evidence.Update)
+}
+func toolboxUpdateHTTPClient(base *http.Client) releaseHTTP {
 	if base == nil {
 		base = httpClient
 	}
@@ -112,7 +120,7 @@ func toolboxUpdateHTTPClient(base *http.Client) *http.Client {
 		}
 		return nil
 	}
-	return &copied
+	return releaseHTTP{&copied}
 }
 
 type toolboxRelease struct {

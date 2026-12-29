@@ -105,6 +105,9 @@ func (p *panel) startCamp(connect bool) {
 				}
 				old := p.campState
 				p.campState = st
+				if st.MismatchUID != "" && st.MismatchUID != old.MismatchUID {
+					p.accountFailure(st.MismatchRegion)
+				}
 				if old.OwnerID != st.OwnerID || (p.campPrompt.Action == "bind" && !slices.Contains(st.Discoveries, p.campPrompt.Candidate)) {
 					p.campPrompt = camp.Command{}
 				}

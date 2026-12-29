@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: MIT
+package toolbox
+
+import (
+	"context"
+	d "github.com/stellasora-cafe/noyabox/internal/diagnostics"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
+)
+
+func (p *panel) reportLimit() string {
+	if p.rateLimit == 0 {
+		return "off"
+	}
+	return d.Number(p.rateLimit)
+}
+
+// One local check per completed minute, piggybacking on the existing UI
+// heartbeat. Only qualifying windows reach Record. Never issue a test request.
+func (p *panel) observeNetwork() {
+	if p.reports == nil {
+		return
+	}
+	_, on, epoch, _ := p.reports.Status()
+	if !on {
+		return
+	}
+	minute, rows := evidence.Traffic.Summary(p.reportLimit(), true)
+	if minute <= p.lastMinute {
+		return
+	}
+	p.lastMinute = minute
+	for _, s := range rows {
+		p.reports.Record(d.Snapshot{Event: d.Event{Kind: d.Pressure, Op: "network", Elapsed: "ge60s"}, Network: []evidence.Stats{s}, Release: currentToolboxVersion(), Installed: installedToolbox()}, epoch)
+	}
+}
+func historyCaption(e d.Event) string {
+	if e.Patch != nil {
+		return e.Patch.Stage + " / " + e.Patch.Reason
+	}
+	return e.Kind.Rule().Stage + " / " + e.Kind.Rule().Code
+}
+func (p *panel) offerBusy() bool {
+	return p.installingUpdate || p.toolboxChecking || p.scanning || p.updateBlocked() || p.alertTitle != "" || p.regionsOpen || p.locLoading || p.restarting || p.overlayBusy != nil && p.overlayBusy()
+}
+func (p *panel) tryOffer() {
+	if p.reports == nil || p.checkingPrompt || p.checkedPrompt && !p.offerReady || p.offerBusy() || p.tools || p.diagnostics || p.settingsOpen {
+		return
+	}
+	if p.offerReady {
+		p.offerReady = false
+		if p.reports.BeginOffer() {
+			p.prompt = "consent"
+			p.reportChange()
+		}
+		return
+	}
+	p.checkedPrompt = true
+	if p.reports.ShouldAsk() {
+		p.checkOffer(false)
+	}
+}
+func (p *panel) checkOffer(manual bool) {
+	if p.reports == nil || p.checkingPrompt {
+		return
+	}
+	p.checkingPrompt = true
+	p.checkedPrompt = true
+	p.offerReady = false
+	p.notice = ""
+	p.reportChange()
+	end := func(ready bool) {
+		p.checkingPrompt = false
+		if ready {
+			if manual {
+				if p.diagnostics && p.prompt == "" && !p.installingUpdate {
+					p.reports.BeginOffer()
+					p.prompt = "consent"
+				}
+			} else {
+				p.offerReady = true
+				p.tryOffer()
+			}
+		} else if manual {
+			p.notice = "诊断服务当前不可用，仍可导出本地 ZIP。"
+		}
+		p.reportChange()
+	}
+	if availabilityStub != nil {
+		end(availabilityStub())
+		return
+	}
+	ctx := p.parent
+	go func(ctx context.Context) {
+		ok := p.reports.Available(ctx)
+		p.render(ctx, func() { end(ok) })
+	}(ctx)
+}
+
+// Non-nil only in synthetic UI tests.
+var availabilityStub func() bool

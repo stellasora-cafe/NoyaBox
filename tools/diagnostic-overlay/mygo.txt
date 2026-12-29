@@ -1,0 +1,7 @@
+//go:build windows && diagnostic_renderer
+
+package mygo
+
+import "github.com/egoist/mygo/internal/gpu/d3d11"
+
+func InspectCurrentDevice(visit func(uintptr, bool)) { d3d11.InspectCurrentDevice(visit) }

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"io"
 	"net/http"
 	"net/url"
@@ -111,7 +112,7 @@ func (p ProbeClient) repairResource(ctx context.Context, profile Profile, dir, d
 		client = *p.HTTPClient
 	}
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	resp, e := client.Do(req)
+	resp, e := evidence.Do(&client, req, evidence.Download)
 	if e != nil {
 		return 0, e
 	}

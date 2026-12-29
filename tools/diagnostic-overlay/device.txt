@@ -1,0 +1,18 @@
+//go:build windows && diagnostic_renderer
+
+package d3d11
+
+// Hold a reference, not the renderer lock, across a read-only DXGI query.
+func InspectCurrentDevice(visit func(uintptr, bool)) {
+	devices.Lock()
+	d := devices.current
+	if d != nil {
+		d.refs++
+	}
+	devices.Unlock()
+	if d == nil {
+		return
+	}
+	defer releaseDevice(d)
+	visit(d.device, d.warp)
+}

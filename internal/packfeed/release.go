@@ -96,12 +96,14 @@ func (r Release) Sign(key ed25519.PrivateKey) ([]byte, error) {
 	return json.Marshal(envelope{payload, ed25519.Sign(key, append([]byte(domain), payload...))})
 }
 
+var ErrSignature = errors.New("基础包清单签名无效")
+
 func Verify(data []byte, key ed25519.PublicKey) (Release, error) {
 	var env envelope
 	var r Release
 	if len(data) > MaxManifest || len(key) != ed25519.PublicKeySize || json.Unmarshal(data, &env) != nil ||
 		!ed25519.Verify(key, append([]byte(domain), env.Payload...), env.Signature) {
-		return r, errors.New("基础包清单签名无效")
+		return r, ErrSignature
 	}
 	// Require the canonical v1 representation, including an explicit zero diff.
 	if json.Unmarshal(env.Payload, &r) != nil {

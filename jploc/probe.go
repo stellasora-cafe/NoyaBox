@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"io"
 	"net/http"
 	"os"
@@ -249,7 +250,7 @@ func fetchMetadata(ctx context.Context, client *http.Client, url string) ([]byte
 		return nil, e
 	}
 	req.Header.Set("Cache-Control", "no-cache")
-	r, e := client.Do(req)
+	r, e := evidence.Do(client, req, evidence.Patches)
 	if e != nil {
 		return nil, e
 	}

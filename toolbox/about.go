@@ -128,9 +128,14 @@ func (p *panel) aboutPage() {
 		})
 	})
 	ui.Show(withdraw, func() {
-		p.messageModal("撤回工具箱协议同意", "工具箱将退出，下次启动时会再次询问。已保存的档案不会删除。旅人营地授权独立保留，如需停止连接，请先在旅人营地设置中断开。", "撤回并退出", func(ok bool) {
+		p.messageModal("撤回工具箱协议同意", "工具箱将退出，自动上报停止并清空待发包。已发送的报告需在本地诊断中另行请求删除。下次启动时会再次询问。已保存的档案不会删除。旅人营地授权独立保留，如需停止连接，请先在旅人营地设置中断开。", "撤回并退出", func(ok bool) {
 			withdraw.Set(false)
 			if ok {
+				if p.reports != nil && p.reports.Set(false) != nil {
+					p.alertTitle, p.alertMessage = "诊断授权撤回未能保存", "已暂停本次发送。请确认数据目录可写后重试撤回。不能确认下次启动时的状态。"
+					p.publish()
+					return
+				}
 				if err := toolboxAgreement.withdraw(p.dataDirectory); err != nil {
 					p.alertTitle, p.alertMessage = "撤回失败", "请检查工具箱数据目录的写入权限后重试。"
 					return

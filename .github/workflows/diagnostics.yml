@@ -1,0 +1,89 @@
+name: Diagnostic boundary
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: go test -race ./internal/diagnostics ./internal/evidence
+      - run: npm ci && npm run build && npm test
+        working-directory: diagnostics-service
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Use the canonical runner temp path (avoid 8.3 aliases)
+        shell: pwsh
+        run: |
+          "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+      - run: go tool mygo vet .
+      - run: go test ./...
+      - run: go test -tags devbuild ./...
+      - run: ./tools/build-windows.ps1
+      - name: Build opt-in variant using only a reserved invalid domain
+        shell: pwsh
+        run: |
+          ./tools/build-windows.ps1 -Version v0.0.2 -DiagnosticsOrigin https://input.invalid -DiagnosticsDisclosure '合成测试 synthetic fixture'
+      - run: go build -tags devbuild -trimpath -ldflags="-s -w -H=windowsgui -linkmode=internal" -o build/dev.exe ./cmd/noyabox
+      - name: Synthetic window layout
+        shell: pwsh
+        run: |
+          $env:NOYABOX_TEST_SCREEN = Join-Path $pwd "build/diagnostics.png"
+          $env:NOYABOX_CONSENT_SCREEN = Join-Path $pwd "build/consent.png"
+          go test -count=1 -run TestDiagnostic ./toolbox
+      - name: Open the native launcher and preview synthetic data
+        shell: pwsh
+        run: |
+          ./tools/mygo-ui.ps1 -Compact -DiagnosticOffer -Scenario {
+            Invoke-MyGoButton key=theme
+            Invoke-MyGoButton key=settings
+            Invoke-MyGoButton key=diagnostics
+            Invoke-MyGoButton key=reports-on
+            Save-MyGoScreen light-offer
+            Invoke-MyGoButton key=report-accept
+            Invoke-MyGoButton key=reports-off
+            Invoke-MyGoButton key=report-fixture
+            Invoke-MyGoUI wait key=copy-issue --settle --timeout 8s
+            Save-MyGoScreen fault-reference
+            Invoke-MyGoButton key=copy-issue
+            Invoke-MyGoUI wait --text '已复制' --timeout 8s --settle
+            Invoke-MyGoButton key=report-confirm
+            Invoke-MyGoButton key=report-confirm
+            Invoke-MyGoUI wait --text '只保存到本机' --timeout 8s --settle
+            Save-MyGoScreen report-preview
+            Invoke-MyGoButton key=report-cancel
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-dialog
+          path: |
+            build/diagnostics.png
+            build/consent.png
+            build/consent-*.png
+            build/noyabox-*/report-preview.png
+            build/noyabox-*/startup-offer.png
+            build/noyabox-*/light-offer.png
+            build/noyabox-*/offer-details.png
+            build/noyabox-*/fault-reference.png
+          retention-days: 2
+          if-no-files-found: error

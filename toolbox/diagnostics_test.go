@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: MIT
+package toolbox
+
+import (
+	"errors"
+	"github.com/egoist/mygo/ui"
+	d "github.com/stellasora-cafe/noyabox/internal/diagnostics"
+	"image/png"
+	"os"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+)
+
+// Intersection arithmetic on fractional DIP edges can round by a few ULPs.
+func clippedDiagnostic(a ui.AccessInfo) bool {
+	b, full := a.Bounds, a.UnclippedBounds
+	return b.W <= 0 || b.H <= 0 || b.W+0.01 < full.W || b.H+0.01 < full.H
+}
+
+func TestDiagnosticSettingsAndFault(t *testing.T) {
+	p := dashboardPanel(t)
+	v := ui.NewTester(p.view, launcherMinWidth, launcherMinHeight)
+	clickDashboard(t, v, "设置")
+	clickDashboard(t, v, "本地诊断")
+	if item, ok := v.AccessNamed("了解并开启"); !ok || !item.Disabled {
+		t.Fatal("unconfigured service must stay disabled", v.Texts())
+	}
+	clickDashboard(t, v, "预览并导出 ZIP")
+	if !v.HasText("预览诊断包") {
+		t.Fatal(v.Texts())
+	}
+	clickDashboard(t, v, "关闭")
+	p.selected = p.beginReport(repairGame).snap
+	p.selected.Event.Kind = d.ReplaceBusy
+	p.selected.Identify()
+	p.prompt = "fault"
+	p.reportChange()
+	v.Advance(time.Second)
+	var body string
+	for _, text := range v.Texts() {
+		if strings.Contains(text, "Windows 32") {
+			body = text
+		}
+	}
+	for _, want := range []string{p.selected.Event.IssueID, "仅本机", "请勿附上诊断包或凭据。", "也可以将问题 ID 发到星塔咖啡厅 QQ 群反馈。"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %q in fault dialog", want)
+		}
+	}
+	for _, scale := range []float32{1, 1.5, 2} {
+		v.SetScale(scale)
+		for _, label := range []string{body, "复制问题 ID", "提交 Issue", "导出诊断包"} {
+			a, ok := v.AccessNamed(label)
+			if !ok || a.Disabled || clippedDiagnostic(a) {
+				t.Fatalf("missing or clipped at scale %g: %q", scale, label)
+			}
+		}
+	}
+	if path := os.Getenv("NOYABOX_TEST_SCREEN"); path != "" {
+		f, e := os.Create(path)
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer f.Close()
+		if err := png.Encode(f, v.Image()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clickDashboard(t, v, "复制问题 ID")
+	if v.Clipboard() != p.selected.Event.IssueID || !d.ValidReference(v.Clipboard()) {
+		t.Fatal("clipboard mismatch")
+	}
+	orig := openIssuePage
+	defer func() { openIssuePage = orig }()
+	var link string
+	openIssuePage = func(url string) error { link = url; return nil }
+	clickDashboard(t, v, "提交 Issue")
+	if !strings.Contains(link, v.Clipboard()) || !strings.Contains(link, "sharing_violation") {
+		t.Fatal("wrong Issue")
+	}
+	clickDashboard(t, v, "导出诊断包")
+	if !v.HasText("预览诊断包") || strings.Contains(strings.Join(v.Texts(), ""), "QQ 群") {
+		t.Fatal("unexpected export prompt")
+	}
+	clickDashboard(t, v, "关闭")
+	if p.prompt != "" {
+		t.Fatal("did not close")
+	}
+	checkBindings(t, v)
+}
+func TestDiagnosticTypedError(t *testing.T) {
+	for _, update := range []bool{false, true} {
+		err := replaceFailure(&os.PathError{Op: "rename", Path: "LEAK_CANARY", Err: syscall.Errno(32)}, update)
+		var f diagnosed
+		if !errors.As(err, &f) || f.kind.Rule().Win32 != 32 || strings.Contains(f.kind.Rule().Tip, "CANARY") {
+			t.Fatal("unsafe mapping")
+		}
+	}
+}

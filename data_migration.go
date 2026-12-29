@@ -202,7 +202,7 @@ func verifyMigration(ctx context.Context, root *os.Root, entries []migrationEntr
 func skipMigrationEntry(name string) bool {
 	name = strings.ToLower(name)
 	switch name {
-	case ".stella-instance-state", "noyabox-consent.txt", "camp-consent.txt", "camp/authorization.dat":
+	case ".stella-instance-state", "noyabox-consent.txt", "noyabox-diagnostic-consent", "noyabox-diagnostic-choice.json", "noyabox-diagnostic-settings.json", "noyabox-events.json", "noyabox-reports.bin", "camp-consent.txt", "camp/authorization.dat":
 		return true
 	}
 	return strings.HasPrefix(name, "camp/.new-")

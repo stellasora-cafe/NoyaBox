@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"os"
 	"path/filepath"
 	"slices"
@@ -360,26 +361,31 @@ func isLocAction(action string) bool {
 	return action == locAdaptive || action == locPreload || action == locInstall || action == locImport || action == locReapply || action == locRestore || action == locRestoreForUpdate || action == locExternal
 }
 
-func runLocAction(ctx context.Context, m *jploc.Manager, region launcherRegion, s locSettings, dir, action, path string, rate *downloadRate, progress func(string, int, int)) (string, error) {
+func runLocAction(ctx context.Context, m *jploc.Manager, region launcherRegion, s locSettings, dir, action, path string, rate *downloadRate, progress func(string, int, int)) (message string, resultErr error) {
+	defer func() { resultErr = evidence.WrapFailure(ctx, resultErr) }()
 	if !region.supportsPatch() {
 		return "", errors.New("此区服不支持补丁")
 	}
 	meta := patchMetaFor(region)
 	if action == locExternal {
 		progress("正在校验外部备份文件", 0, 1)
+		evidence.Mark(ctx, "restore", "no_backup")
 		r, e := m.RestoreFromExternalBackup(ctx, dir, path)
 		if e != nil {
 			return "", e
 		}
+		evidence.Change(ctx, func(p *evidence.Patch) { p.Count(-1, 4, r.Changed); p.Reason = "none" })
 		progress("外部备份还原完成", 1, 1)
 		return fmt.Sprintf("已从外部备份无损还原 %d 个%s文件。", r.Changed, meta.originalName), nil
 	}
 	if action == locRestore || action == locRestoreForUpdate {
 		progress("正在校验备份并还原"+meta.originalName, 0, 1)
+		evidence.Mark(ctx, "restore", "no_backup")
 		r, e := m.Restore(ctx, dir)
 		if e != nil {
 			return "", e
 		}
+		evidence.Change(ctx, func(p *evidence.Patch) { p.Reason = "none" })
 		progress(meta.originalName+"已还原", 1, 1)
 		if action == locRestoreForUpdate {
 			return fmt.Sprintf("已无损还原 %d 个%s文件。请直接启动游戏完成最新热更新，更新完毕退出游戏后，再回到「%s」一键%s。", r.Changed, meta.originalName, meta.pageTitle, meta.restoreVerb), nil
@@ -387,24 +393,33 @@ func runLocAction(ctx context.Context, m *jploc.Manager, region launcherRegion, 
 		return fmt.Sprintf("已还原 %d 个%s文件。", r.Changed, meta.originalName), nil
 	}
 	if action != locPreload && len(s.JPLocEnabledModules) == 0 {
+		evidence.Mark(ctx, "select", "no_modules")
 		return "", fmt.Errorf("请先至少勾选一项%s内容", meta.noun)
 	}
 	var selected *jploc.Manager
 	if action == locImport {
 		progress("正在识别离线包", 0, 1)
 		var err error
+		evidence.Change(ctx, func(p *evidence.Patch) { p.Source = "offline"; p.Stage = "import"; p.Reason = "bad_import" })
 		selected, _, err = m.ImportAdaptivePackage(ctx, path, progress)
 		if err != nil {
 			return "", err
 		}
 	} else {
 		progress("正在核对基础包版本", 0, 1)
+		evidence.Mark(ctx, "inspect", "read_failed")
 		status, err := m.Inspect(dir)
 		if err != nil {
 			return "", err
 		}
 		probe := m.ProbeClient.ProbePatch(ctx, dir)
+		evidence.Change(ctx, func(p *evidence.Patch) {
+			observeBuilds(p, status.Local, probe)
+			p.Stage = "select"
+			p.Reason = "lookup"
+		})
 		if action != locPreload && probe.Status == jploc.ProbeUpdate {
+			evidence.Mark(ctx, "version", "waiting_update")
 			return "", errors.New("请先完成游戏内更新并退出，再安装补丁")
 		}
 		selected, err = m.SelectAdaptive(ctx, status.Local, probe)
@@ -419,20 +434,36 @@ func runLocAction(ctx context.Context, m *jploc.Manager, region launcherRegion, 
 			if err != nil {
 				return "", err
 			}
+			evidence.Change(ctx, func(p *evidence.Patch) {
+				p.Source = "static"
+				p.Package = evidence.Public(latest.GameVersion, "", latest.ResVer)
+			})
 			if !staticPatchMatches(status.Local, latest, probe) {
+				evidence.Mark(ctx, "version", "mismatch")
 				return "", errors.New("当前游戏版本尚未适配，请稍后刷新状态")
 			}
 		} else {
+			evidence.Change(ctx, func(p *evidence.Patch) { observeBase(p, selected.AdaptiveInfo()); p.Source = "online" })
 			selected.RemoteClient.RateLimit = rate.wait
 			if action != locPreload && status.HasPatchedFiles && !selected.AdaptiveInstalled(status) {
+				evidence.Mark(ctx, "residual", "stale_patch")
+				if !status.BackupComplete {
+					evidence.Mark(ctx, "residual", "no_backup")
+				}
 				return "", errors.New("请先还原原版，再安装新补丁")
 			}
+			evidence.Mark(ctx, "download", "unavailable")
 			if err := selected.PreloadAdaptive(ctx, progress); err != nil {
 				return "", err
 			}
 		}
 	}
 	if selected != nil {
+		evidence.Change(ctx, func(p *evidence.Patch) {
+			observeBase(p, selected.AdaptiveInfo())
+			p.Stage = "select"
+			p.Reason = "preload"
+		})
 		game := selected.AdaptiveInfo().Game
 		if action == locPreload {
 			return "已预载 " + game + " 自适应包。游戏内更新并校验完成后退出游戏，再点击安装。", nil

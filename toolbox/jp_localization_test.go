@@ -17,6 +17,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"github.com/stellasora-cafe/noyabox/jploc"
 )
 
@@ -390,8 +391,13 @@ func TestBiliPatchImportAndRestore(t *testing.T) {
 	manager.BackupDir = t.TempDir()
 	run := func(action string, want []byte) {
 		t.Helper()
-		if _, err := runLocAction(t.Context(), manager, regionBili, settings, dir, action, pkg, &downloadRate{}, func(string, int, int) {}); err != nil {
+		ctx, trace := evidence.Track(t.Context(), evidence.NewPatch("bili", settings.JPLocEnabledModules))
+		if _, err := runLocAction(ctx, manager, regionBili, settings, dir, action, pkg, &downloadRate{}, func(string, int, int) {}); err != nil {
 			t.Fatal(err)
+		}
+		p := trace.Snapshot()
+		if !p.Valid("bili") || action == locImport && (p.Modules[0][3] != 1 || p.Counts.Written != 1) || action == locRestore && (p.Modules[0][4] != 1 || p.Counts.Restored != 1) {
+			t.Fatal(action, p)
 		}
 		got, err := os.ReadFile(filepath.Join(dir, path))
 		if err != nil || !slices.Equal(got, want) {
@@ -400,6 +406,16 @@ func TestBiliPatchImportAndRestore(t *testing.T) {
 	}
 	run(locImport, patched)
 	run(locRestore, original)
+	ctx, _ := evidence.Track(t.Context(), evidence.NewPatch("bili", settings.JPLocEnabledModules))
+	_, err = runLocAction(ctx, manager, regionBili, settings, dir, locImport, filepath.Join(t.TempDir(), "LEAK_CANARY.zip"), &downloadRate{}, func(string, int, int) {})
+	var failure *evidence.PatchError
+	if !errors.As(err, &failure) || failure.Evidence.Stage != "import" || failure.Evidence.Reason != "bad_import" || failure.Evidence.Failed() {
+		t.Fatal("wrong import failure")
+	}
+	raw, err := json.Marshal(failure)
+	if err != nil || strings.Contains(string(raw), "CANARY") {
+		t.Fatal("path leaked")
+	}
 }
 
 func TestVerifyLeavesCNUncensorResourceInPlace(t *testing.T) {

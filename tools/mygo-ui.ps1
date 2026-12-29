@@ -1,6 +1,6 @@
 #Requires -Version 7.0
 [CmdletBinding()]
-param([scriptblock]$Scenario, [switch]$Light, [switch]$Compact, [switch]$TrayOnly,
+param([scriptblock]$Scenario, [switch]$Light, [switch]$Compact, [switch]$TrayOnly, [switch]$DiagnosticOffer,
     [ValidateSet('Copy','Fresh')][string]$Migration,
     [ValidateSet('Empty','Single','Pair','All','PausedJP')][string]$Installed = 'Pair')
 $ErrorActionPreference = 'Stop'
@@ -63,6 +63,7 @@ try {
     $env:CGO_ENABLED = '0'
     $exe = "$run/noyabox-dev-build.exe"
     $tags = 'devbuild,mygo_automation'
+    if ($DiagnosticOffer) { $tags += ',synthetic_offer' }
     if ($Migration) {
         if ($TrayOnly -or $PSVersionTable.PSVersion -lt [version]'7.4') { throw 'Migration tests require PowerShell 7.4+ and a visible launcher' }
         $tags = 'profile_test,mygo_automation'
@@ -114,7 +115,7 @@ try {
         $launchOptions.Environment = @{ APPDATA = $fakeAppData }
     }
     if ($TrayOnly) {
-        Set-Content "$run/noyabox-consent.txt" -NoNewline -Value '1.0'
+        Set-Content "$run/noyabox-consent.txt" -NoNewline -Value '1.5'
         $launchOptions.ArgumentList = @('--camp-tray')
     }
     $openWindow = {
@@ -158,6 +159,16 @@ try {
         Invoke-MyGoUI wait key=noyabox-terms --settle --timeout 5s | Out-Null
         Save-MyGoScreen welcome
         Invoke-MyGoButton key=agreement-accept
+    }
+    if ($DiagnosticOffer) {
+        Invoke-MyGoUI wait key=report-decline --settle --timeout 40s | Out-Null
+        Save-MyGoScreen startup-offer
+        Invoke-MyGoButton key=report-details
+        Save-MyGoScreen offer-details
+        Invoke-MyGoButton key=report-back
+        Invoke-MyGoButton key=report-decline
+        if (Test-Path "$profileDir/noyabox-diagnostic-consent") { throw 'Refusal created approval' }
+        Invoke-MyGoUI wait --gone key=report-accept --settle --timeout 3s | Out-Null
     }
     Invoke-MyGoUI wait key=settings --settle --timeout 2s | Out-Null
     Save-MyGoScreen launcher

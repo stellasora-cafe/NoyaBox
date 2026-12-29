@@ -33,6 +33,7 @@ type Candidate struct {
 func (c Candidate) Key() string { return c.Region + "/" + c.UID }
 
 type State struct {
+	MismatchRegion, MismatchUID        string
 	OwnerID, Username, Status, Problem string
 	Authorizing, Busy                  bool
 	Cards                              []Card
@@ -137,6 +138,9 @@ func (s *Service) run(ctx context.Context, w *worker) {
 			w.state.Authorizing = cmd.Action == "login" && w.api.token == ""
 			w.state.Problem = ""
 			w.emit()
+		}
+		if cmd.Action != "" {
+			w.state.MismatchRegion, w.state.MismatchUID = "", ""
 		}
 		err := w.perform(task, cmd)
 		if err != nil && !errors.Is(err, context.Canceled) {
@@ -426,6 +430,7 @@ func (w *worker) replica(p Summary) (*replica, error) {
 		return nil, errors.New("本地营地档案无法读取，已暂停该档案")
 	}
 	if !p.matches(r.Remote.Summary) {
+		w.state.MismatchRegion, w.state.MismatchUID = p.Region, p.UID
 		return nil, errors.New("本机档案归属不匹配")
 	}
 	if !r.AcceptedLegacy {
@@ -514,6 +519,9 @@ func (w *worker) exchange(ctx context.Context, p Summary, r *replica) error {
 		return err
 	}
 	if !p.matches(result.Summary) || result.History == nil {
+		if !p.matches(result.Summary) {
+			w.state.MismatchRegion, w.state.MismatchUID = p.Region, p.UID
+		}
 		return errors.New("营地返回了不匹配的档案，已停止合并")
 	}
 	if ctx.Err() != nil {

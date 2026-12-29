@@ -149,6 +149,7 @@ func (p *panel) view() {
 			p.protectedDecisionModal()
 		}
 	})
+	p.reportDialog()
 	ui.Show(v.confirm, func() { p.messageModal(p.writeTitle, p.writeDetail, p.writeLabel, p.answerWrite) })
 	ui.Dynamic(func() {
 		if a := v.alert.Get(); a[0] != "" {

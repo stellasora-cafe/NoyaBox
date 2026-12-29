@@ -6,11 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"os"
 	"reflect"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
@@ -100,6 +102,9 @@ func (p *panel) refreshLoc() {
 	settings := p.patchSettingsFor(region)
 	m := newPatchManager(p.dataDirectory, region, settings)
 	client := m.RemoteClient
+	_, _, grant, _ := p.reports.Status()
+	started := time.Now()
+	ctx, trace := evidence.Track(ctx, evidence.NewPatch(string(region), settings.JPLocEnabledModules))
 	p.locLoading = true
 	go func() {
 		snapshot := locSnapshot{region: region, dir: dir}
@@ -148,6 +153,7 @@ func (p *panel) refreshLoc() {
 			p.stopLocRefresh()
 			if regionCtx == p.regionCtx && dir == p.directory {
 				p.locStatus = snapshot
+				p.recordAvailability(snapshot, trace.Snapshot(), grant, started)
 			}
 
 			p.publish()

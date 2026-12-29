@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"io"
 	"net/http"
 	"os"
@@ -97,7 +98,7 @@ func (m *Manager) nextUpdate(ctx context.Context, n int) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	r, err := c.client(6 * time.Second).Do(req)
+	r, err := evidence.Do(c.client(6*time.Second), req, evidence.Patches)
 	if err != nil {
 		return nil, err
 	}

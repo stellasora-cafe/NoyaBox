@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"io"
 	"net/http"
 	"os"
@@ -22,6 +23,7 @@ import (
 )
 
 type updateClient struct {
+	failure    func(error)
 	client     *http.Client
 	key        ed25519.PublicKey
 	local, dir string
@@ -52,6 +54,9 @@ func (c updateClient) check(ctx context.Context, interactive bool, downloading f
 	}
 	r := *feed.NoyaBox
 	if err := r.Verify(c.key); err != nil {
+		if c.failure != nil {
+			c.failure(diagnosed{kindSignature, err})
+		}
 		return none, "工具箱：更新信息未通过验证。", ""
 	}
 	status, page := toolboxReleaseStatus(c.local, r.Tag)
@@ -60,6 +65,9 @@ func (c updateClient) check(ctx context.Context, interactive bool, downloading f
 	}
 	downloading(r.Tag)
 	if err := c.download(ctx, &client, r); err != nil {
+		if c.failure != nil && ctx.Err() == nil {
+			c.failure(err)
+		}
 		return none, "工具箱：" + r.Tag + " 下载或校验失败，可重新检查更新。", page
 	}
 	return r, "工具箱：" + r.Tag + " 已就绪，重启即可更新。", page
@@ -72,7 +80,7 @@ func copyVerified(dst io.Writer, src io.Reader, r updatefeed.Release) error {
 		return err
 	}
 	if n != r.Size || hex.EncodeToString(h.Sum(nil)) != r.SHA256 {
-		return errors.New("更新文件校验失败")
+		return diagnosed{kindUpdateHash, errors.New("更新文件校验失败")}
 	}
 	return nil
 }
@@ -106,7 +114,7 @@ func (c updateClient) download(ctx context.Context, client *http.Client, r updat
 		return err
 	}
 	req.Header.Set("Accept-Encoding", "identity")
-	res, err := client.Do(req)
+	res, err := evidence.Do(client, req, evidence.Update)
 	if err != nil {
 		return err
 	}
@@ -194,13 +202,13 @@ func (c updateClient) prepare(target string, r updatefeed.Release) (updateSwap, 
 func (s updateSwap) commit() error {
 	old := s.target + backupSuffix
 	if err := moveUpdateFile(s.target, old); err != nil {
-		return err
+		return replaceFailure(err, true)
 	}
 	if err := moveUpdateFile(s.staged, s.target); err != nil {
 		if restore := moveUpdateFile(old, s.target); restore != nil {
-			return fmt.Errorf("恢复失败，原程序保留在 %s：%w", old, restore)
+			return diagnosed{kindRestore, fmt.Errorf("恢复失败，原程序保留在 %s：%w", old, restore)}
 		}
-		return err
+		return replaceFailure(err, true)
 	}
 	return nil
 }

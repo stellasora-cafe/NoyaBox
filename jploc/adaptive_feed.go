@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"io"
 	"net/http"
 	"net/url"
@@ -135,7 +136,17 @@ func (m *Manager) fetchBase(ctx context.Context, target packfeed.Release) ([]byt
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.client(6 * time.Second).Do(req)
+	resp, err := evidence.Do(c.client(6*time.Second), req, evidence.Patches)
+	status := 0
+	if resp != nil {
+		status = resp.StatusCode
+	}
+	evidence.Change(ctx, func(p *evidence.Patch) {
+		p.Manifest = evidence.HTTP(status, err)
+		if err != nil || status != 200 && status != 404 {
+			p.Lookup = "error"
+		}
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -163,6 +174,7 @@ func (m *Manager) SelectAdaptive(ctx context.Context, local LocalInfo, probe Pro
 	if !target.ValidTarget() {
 		return nil, errors.New("无效的游戏或客户端版本")
 	}
+	evidence.Mark(ctx, "select", "lookup")
 	latest, err := m.cachedBase(target)
 	if err != nil {
 		return nil, err
@@ -191,19 +203,35 @@ func (m *Manager) SelectAdaptive(ctx context.Context, local LocalInfo, probe Pro
 			break
 		}
 		if raw == nil {
+			evidence.Change(ctx, func(p *evidence.Patch) {
+				p.Lookup = "empty"
+				if latest.Revision > 0 || adjacent.Revision > 0 {
+					p.Lookup = "next_missing"
+				}
+			})
 			break
 		}
 		r, e := m.verifyBase(raw)
 		if e != nil {
+			evidence.Change(ctx, func(p *evidence.Patch) {
+				p.Lookup = "invalid"
+				p.Reason = "invalid_manifest"
+				if errors.Is(e, packfeed.ErrSignature) {
+					p.Lookup = "signature"
+					p.Reason = "signature"
+				}
+			})
 			return nil, e
 		}
 		if r.Filename() != target.Filename() {
+			evidence.Change(ctx, func(p *evidence.Patch) { p.Lookup = "mismatch"; p.Reason = "mismatch" })
 			return nil, errors.New("基础包版本或修订号与请求不符")
 		}
 		if e = m.rememberBase(r, raw); e != nil {
 			return nil, e
 		}
 		latest = r
+		evidence.Change(ctx, func(p *evidence.Patch) { p.Lookup = "verified" })
 	}
 	// Only a successful import can commit a ZIP-only revision to disk.
 	if adjacent.Revision > latest.Revision {

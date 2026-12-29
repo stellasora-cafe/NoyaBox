@@ -57,6 +57,9 @@ func (p *panel) checkSelfUpdate(interactive bool) {
 		return
 	}
 	c, ctx := p.updateClient(), p.parent
+	report := p.beginReport("check")
+	var failure error
+	c.failure = func(err error) { failure = err }
 	p.toolboxChecking = true
 	p.toolboxUpdate, p.releaseURL = "工具箱：正在检查…", ""
 	p.publish()
@@ -71,6 +74,9 @@ func (p *panel) checkSelfUpdate(interactive bool) {
 			status, link = checkToolboxUpdate(ctx, c.local, c.client, toolboxUpdateMirrorURL, toolboxGitHubReleaseURL)
 		}
 		p.render(ctx, func() {
+			if failure != nil {
+				report.finish(p, failure, nil)
+			}
 			notify := r.Tag != "" && r.Tag != p.pendingUpdate.Tag
 			p.pendingUpdate = r
 			p.toolboxUpdate, p.releaseURL, p.toolboxChecking = status, link, false
@@ -88,7 +94,7 @@ func (p *panel) checkSelfUpdate(interactive bool) {
 
 func (p *panel) updateBlocked() bool {
 	s := p.tracker
-	return p.cancel != nil || len(p.transfers) != 0 || p.confirmingWrite || p.launchRequested ||
+	return p.prompt != "" || p.cancel != nil || len(p.transfers) != 0 || p.confirmingWrite || p.launchRequested ||
 		p.launchDecision != nil || p.campState.Busy || p.campPrompt.Action != "" ||
 		s != nil && (s.busy || s.closing || s.task.State == tracker.TaskRunning || s.modal != "")
 }
@@ -106,6 +112,7 @@ func (p *panel) installSelfUpdate() {
 		return
 	}
 	c, r, ctx := p.updateClient(), p.pendingUpdate, p.parent
+	report := p.beginReport("apply")
 	p.installingUpdate = true
 	p.publish()
 	go func() {
@@ -129,9 +136,11 @@ func (p *panel) installSelfUpdate() {
 			if err != nil {
 				p.installingUpdate = false
 				p.pendingUpdate = updatefeed.Release{}
-				p.alertTitle, p.alertMessage = "更新未完成", "请检查程序目录是否可写，或在「关于」中重新检查更新。"
 				p.toolboxUpdate = "工具箱：更新失败，可重新检查更新。"
-				p.record("重启更新", err.Error())
+				report.finish(p, err, nil)
+				if p.prompt != "fault" {
+					p.alertTitle, p.alertMessage = "更新未完成", "请检查程序目录是否可写，或在「关于」中重新检查更新。"
+				}
 				return
 			}
 			p.restarting = true
