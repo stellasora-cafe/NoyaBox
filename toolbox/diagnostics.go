@@ -199,6 +199,10 @@ func (o operation) finish(p *panel, err error, rate *downloadRate) {
 	}
 	if o.trace != nil {
 		a := o.trace.Snapshot()
+		var fault *evidence.PatchError
+		if errors.As(err, &fault) {
+			a = fault.Evidence
+		}
 		if e.Op == "repair" && a.Repair != "" && a.Repair != "unknown" {
 			p.lastRepair = repairObservation{launcherRegion(e.Region), o.snap.Directory, a.Repair, time.Now()}
 		}
@@ -210,7 +214,7 @@ func (o operation) finish(p *panel, err error, rate *downloadRate) {
 				e.Kind = d.PatchSummary
 				if err == nil {
 					e.Kind = d.PatchSuccess
-				} else if a.Failed() {
+				} else if a.Failed() && !errors.As(err, &ne) && !errors.Is(err, context.DeadlineExceeded) {
 					e.Kind = d.PatchFailure
 				}
 			}

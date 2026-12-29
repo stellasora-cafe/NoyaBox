@@ -91,6 +91,15 @@ func TestPersistentBlockRecoveryAndThrottle(t *testing.T) {
 			m.process(job{recovered, 1}, now+20)
 			m.process(job{s, 1}, now+70)
 		}
+		if s.Event.Kind == PatchFailure {
+			success := s
+			success.Event.Kind = PatchSuccess
+			a := *s.Event.Patch
+			a.Reason = "none"
+			success.Event.Patch = &a
+			m.process(job{success, 1}, now+20)
+			m.process(job{s, 1}, now+70)
+		}
 		if len(m.state.Items) != 0 {
 			t.Fatal("early report")
 		}

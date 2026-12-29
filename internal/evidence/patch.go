@@ -5,6 +5,7 @@ package evidence
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"slices"
 	"strings"
@@ -141,6 +142,26 @@ func (p Patch) Failed() bool {
 		return (p.Reason == "missing_package" && p.Parts == "404" || p.Reason == "bad_length" && p.Parts == "2xx") && p.Revision > 0
 	}
 	return false
+}
+
+// PatchError freezes the operation at the failing step. The original cause
+// is only for the existing local UI and errors.Is/As, never part of a bundle.
+type PatchError struct {
+	Evidence Patch
+	cause    error
+}
+
+func (e *PatchError) Error() string { return e.cause.Error() }
+func (e *PatchError) Unwrap() error { return e.cause }
+func WrapFailure(ctx context.Context, err error) error {
+	if err == nil || errors.Is(err, context.Canceled) {
+		return err
+	}
+	t, _ := ctx.Value(contextKey{}).(*Trace)
+	if t == nil {
+		return err
+	}
+	return &PatchError{Evidence: t.Snapshot(), cause: err}
 }
 
 type contextKey struct{}

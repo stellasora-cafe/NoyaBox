@@ -361,7 +361,8 @@ func isLocAction(action string) bool {
 	return action == locAdaptive || action == locPreload || action == locInstall || action == locImport || action == locReapply || action == locRestore || action == locRestoreForUpdate || action == locExternal
 }
 
-func runLocAction(ctx context.Context, m *jploc.Manager, region launcherRegion, s locSettings, dir, action, path string, rate *downloadRate, progress func(string, int, int)) (string, error) {
+func runLocAction(ctx context.Context, m *jploc.Manager, region launcherRegion, s locSettings, dir, action, path string, rate *downloadRate, progress func(string, int, int)) (message string, resultErr error) {
+	defer func() { resultErr = evidence.WrapFailure(ctx, resultErr) }()
 	if !region.supportsPatch() {
 		return "", errors.New("此区服不支持补丁")
 	}
@@ -384,7 +385,7 @@ func runLocAction(ctx context.Context, m *jploc.Manager, region launcherRegion, 
 		if e != nil {
 			return "", e
 		}
-		evidence.Change(ctx, func(p *evidence.Patch) { p.Count(-1, 4, r.Changed); p.Reason = "none" })
+		evidence.Change(ctx, func(p *evidence.Patch) { p.Reason = "none" })
 		progress(meta.originalName+"已还原", 1, 1)
 		if action == locRestoreForUpdate {
 			return fmt.Sprintf("已无损还原 %d 个%s文件。请直接启动游戏完成最新热更新，更新完毕退出游戏后，再回到「%s」一键%s。", r.Changed, meta.originalName, meta.pageTitle, meta.restoreVerb), nil

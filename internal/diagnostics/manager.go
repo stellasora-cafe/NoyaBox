@@ -347,8 +347,12 @@ func (m *Manager) process(j job, now int64) {
 	}
 	m.dirty = true
 	m.trim(now)
-	if e.Kind == PatchRecovered {
-		prefix := Number(int(PatchBlocked)) + "/" + e.Region + "/"
+	if e.Kind == PatchRecovered || e.Kind == PatchSuccess && e.Patch != nil && e.Patch.Reason != "preload" {
+		reset := PatchBlocked
+		if e.Kind == PatchSuccess {
+			reset = PatchFailure
+		}
+		prefix := Number(int(reset)) + "/" + e.Region + "/"
 		m.state.Recent = slices.DeleteFunc(m.state.Recent, func(h hit) bool { return strings.HasPrefix(h.Key, prefix) })
 	}
 	p := &m.state

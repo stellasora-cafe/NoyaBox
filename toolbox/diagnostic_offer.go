@@ -43,7 +43,7 @@ func (p *panel) offerBusy() bool {
 	return p.installingUpdate || p.toolboxChecking || p.scanning || p.updateBlocked() || p.alertTitle != "" || p.regionsOpen || p.locLoading || p.restarting || p.overlayBusy != nil && p.overlayBusy()
 }
 func (p *panel) tryOffer() {
-	if p.reports == nil || p.checkingPrompt || p.checkedPrompt && !p.offerReady || p.offerBusy() {
+	if p.reports == nil || p.checkingPrompt || p.checkedPrompt && !p.offerReady || p.offerBusy() || p.tools || p.diagnostics || p.settingsOpen {
 		return
 	}
 	if p.offerReady {
@@ -52,9 +52,6 @@ func (p *panel) tryOffer() {
 			p.prompt = "consent"
 			p.reportChange()
 		}
-		return
-	}
-	if p.tools || p.diagnostics || p.settingsOpen {
 		return
 	}
 	p.checkedPrompt = true

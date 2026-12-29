@@ -325,6 +325,12 @@ func (m *Manager) apply(ctx context.Context, req ApplyRequest, fresh bool) (*App
 	evidence.Mark(ctx, "manifest", "lookup")
 	rel, e := req.Source.Load(ctx)
 	if e != nil {
+		evidence.Change(ctx, func(p *evidence.Patch) {
+			if p.Source == "offline" && p.Revision == 0 {
+				p.Stage = "import"
+				p.Reason = "bad_import"
+			}
+		})
 		return nil, e
 	}
 	evidence.Change(ctx, func(p *evidence.Patch) {
@@ -628,6 +634,8 @@ func (m *Manager) restore(ctx context.Context, dir string, s InstallStatus) (*Re
 	}
 	var changes []change
 	var issues []string
+	var restored [6]int
+	slots := m.Modules()
 	missingExternal := 0
 	for p, status := range s.Files {
 		f, tracked := s.State.Files[p]
@@ -651,6 +659,12 @@ func (m *Manager) restore(ctx context.Context, dir string, s InstallStatus) (*Re
 			continue
 		}
 		changes = append(changes, change{path: filepath.Join(dir, p), source: b, before: f.PatchedSHA256, after: f.OriginalSHA256})
+		for i, mod := range slots {
+			if i < len(restored) && mod.ID == f.Module {
+				restored[i]++
+				break
+			}
+		}
 	}
 	if len(issues) > 0 {
 		return nil, m.localizationFileError(issues, missingExternal)
@@ -658,8 +672,29 @@ func (m *Manager) restore(ctx context.Context, dir string, s InstallStatus) (*Re
 	if s.State.GameDir == "" {
 		return &RestoreResult{}, nil
 	}
+	evidence.Change(ctx, func(p *evidence.Patch) {
+		if p.Stage == "restore" {
+			p.Before = "pass"
+			p.Stage = "write"
+			p.Reason = "write_failed"
+		}
+	})
 	if e = m.transaction(ctx, dir, changes, State{}, true, m.clear); e != nil {
 		return nil, e
 	}
+	evidence.Change(ctx, func(p *evidence.Patch) {
+		rest := len(changes)
+		for i, n := range restored {
+			if n > 0 {
+				p.Count(i, 4, n)
+				rest -= n
+			}
+		}
+		p.Count(-1, 4, rest)
+		if p.Stage == "write" {
+			p.Stage = "restore"
+			p.Reason = "none"
+		}
+	})
 	return &RestoreResult{len(changes)}, nil
 }

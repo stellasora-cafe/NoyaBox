@@ -169,9 +169,9 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
       body: zip ? b : JSON.stringify(b),
     });
   }
-  const issue = async (b) =>
+  const issue = async (b, reportFamily = family) =>
     post("grants", {
-      family,
+      family: reportFamily,
       policy: 3,
       release,
       schema: 3,
@@ -211,7 +211,7 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
     (await (await post("status", { id }, receipt)).json()).state,
     "ready",
   );
-  const read = async (sub) => {
+  const read = async (sub, target = id, route = "read") => {
     const jwt = await new SignJWT({})
       .setProtectedHeader({ alg: "RS256", kid: "key" })
       .setIssuedAt()
@@ -220,13 +220,13 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
       .setIssuer(issuer)
       .setAudience("test")
       .sign(access.privateKey);
-    return admin.fetch("https://admin.invalid/read", {
+    return admin.fetch("https://admin.invalid/" + route, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "Cf-Access-Jwt-Assertion": jwt,
       },
-      body: JSON.stringify({ id }),
+      body: JSON.stringify(route === "list" ? {} : { id: target }),
     });
   };
   assert.equal((await read("other")).status, 403);
@@ -248,6 +248,32 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
     owner.privateKey,
   );
   assert.equal(protectedHeader.id, id);
+  assert.equal(protectedHeader.schema, 2);
+  assert.equal((await read("other", id, "list")).status, 403);
+  const list = await (await read("owner", id, "list")).json();
+  assert.equal(list.length, 1);
+  assert.deepEqual(Object.keys(list[0]).sort(), ["expires", "id"]);
+  assert.equal((await read("owner", id, "delete")).status, 404);
+  for (const name of ["patch.blocked", "patch.failure", "network.pressure"]) {
+    const data = cases.find((c) => c[0] === name + ".zip")[1];
+    const grant = await (await issue(data, name)).json();
+    assert.equal((await post("reports", data, grant.upload)).status, 201);
+    const sealed = await (await read("owner", grant.id)).text();
+    const docs = await openReport(
+      sealed,
+      owner.privateKey,
+      grant.id,
+      release,
+      "test",
+    );
+    assert.equal(docs["manifest.json"].schema, 3);
+    assert.equal(docs["manifest.json"].family, name);
+    assert.equal(
+      (await post("delete", { id: grant.id }, grant.receipt)).status,
+      200,
+    );
+    assert.equal((await read("owner", grant.id)).status, 404);
+  }
   assert.deepEqual(Buffer.from(plaintext), raw);
   const wrong = await generateKeyPair("RSA-OAEP-256");
   await assert.rejects(compactDecrypt(text, wrong.privateKey));
