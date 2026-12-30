@@ -57,7 +57,7 @@ async function run() {
   }
   if (!release) {
     if (r.headers.get("Content-Type") !== "application/zip") throw Error();
-    const bytes = await read(r, 16384);
+    const bytes = await read(r, 65536);
     console.log(JSON.stringify(verifyStored(bytes), null, 2));
     return;
   }

@@ -22,7 +22,7 @@ execFileSync(
     "test",
     "-count=1",
     "-run",
-    "^TestSynthetic(ZIP|Contract|Extended)$",
+    "^TestSynthetic(ZIP|Contract|Extended|Detail|Daily)$",
     "./internal/diagnostics",
   ],
   {
@@ -31,12 +31,19 @@ execFileSync(
       ...process.env,
       NOYABOX_CONTRACT_DIR: temp,
       NOYABOX_TEST_ZIP: target,
+      NOYABOX_DETAIL_ZIP: join(temp, "detail.zip"),
+      NOYABOX_DAILY_ZIP: join(temp, "daily.zip"),
     },
   },
 );
-const raw = readFileSync(target);
+const daily = readFileSync(join(temp, "daily.zip"));
+const raw = readFileSync(target),
+  detail = readFileSync(join(temp, "detail.zip"));
 const cases = readdirSync(temp)
-  .filter((name) => name !== "fixture.zip")
+  .filter(
+    (name) =>
+      name !== "fixture.zip" && name !== "detail.zip" && name !== "daily.zip",
+  )
   .map((name) => [name, readFileSync(join(temp, name))]);
 rmSync(temp, { recursive: true });
 const release = "v0.0.2",
@@ -75,7 +82,7 @@ test("real Go ZIP and closed vocabulary", () => {
     (_, d) => (d["manifest.json"].policy = 1),
     (_, d) => (d["launcher.json"].token = "CANARY"),
     (_, d) => (d["fault.json"].win32 = 5),
-    (_, d) => (d["timeline.json"][1].phase = "range"),
+    (_, d) => (d["timeline.json"].at(-1).phase = "range"),
   ]) {
     const d = unpack();
     mutate(d["system.json"], d);
@@ -197,7 +204,19 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
   assert.equal(ready.headers.get("Noyabox-Policy"), "6");
   assert.equal(ready.headers.get("Noyabox-Storage-Format"), "zip-1");
   assert.equal((await issue(raw, family, { policy: 5 })).status, 422);
-  assert.equal((await issue(raw, family, { nonce: undefined })).status, 400);
+  assert.equal((await issue(raw, family, { nonce: undefined })).status, 422);
+  assert.equal((await issue(raw, family, { policy: 7 })).status, 422);
+  const generated = await Promise.all(
+    Array.from(
+      { length: 8 },
+      async () =>
+        await (
+          await issue(raw, family, { nonce: undefined, policy: 7 })
+        ).json(),
+    ),
+  );
+  assert.ok(generated.every((g) => /^[0-9a-f]{32}$/.test(g.id)));
+  assert.equal(new Set(generated.map((g) => g.id)).size, generated.length);
   assert.equal(ready.headers.get("Noyabox-Retention-Days"), "30");
   assert.equal(ready.headers.get("Noyabox-Hardware"), "3");
   assert.equal(
@@ -1145,4 +1164,59 @@ test("cleanup index upgrades populated D1 without changing the purge batch", asy
   t.diagnostic(
     `idle reads: ${before.meta.rows_read} -> ${after.meta.rows_read}`,
   );
+});
+test("schema 4 validates a large bounded Go trace, refuses credentials, traversal and fabricated prose", () => {
+  const files = verifyStored(detail);
+  assert.equal(files["manifest.json"].schema, 4);
+  assert.deepEqual(Buffer.from(verify(detail, release, family, 4)), detail);
+  assert.throws(() => verify(detail, release, family, 3));
+  for (const change of [
+    (d) => (d["summary.txt"] += "hidden"),
+    (d) => (d["fault.json"].error.causes[0].parent = 1),
+    (d) => (d["fault.json"].error.causes[0].message = "Bearer unsafe"),
+    (d) => (d["fault.json"].error.causes[0].file = { path: "../unsafe" }),
+    (d) => (d["fault.json"].error.causes[0].file = { path: "Users/Bob/file" }),
+    (d) =>
+      (d["fault.json"].error.causes[0].file = {
+        algorithm: "sha256",
+        actual: "1234",
+      }),
+    (d) => (d["fault.json"].error.causes[0].stack = ["C:/user/main.go:22"]),
+    (d) => (d["timeline.json"][0].detail = "Cookie: test"),
+    (d) => (d["timeline.json"][1].metrics = { arbitrary: 1 }),
+    (d) => (d["timeline.json"][0].duration_ms = 90000),
+    (d) => (d["launcher.json"].credential = "key"),
+  ]) {
+    const docs = structuredClone(files);
+    change(docs);
+    assert.throws(() => verifyStored(build(docs)));
+  }
+  for (const offset of [8, 18, 22, 30, detail.length - 1]) {
+    const bytes = Buffer.from(detail);
+    bytes[offset] ^= 1;
+    assert.throws(() => verifyStored(bytes));
+  }
+});
+
+test("daily log uses a separate closed vocabulary and cannot smuggle local details", () => {
+  const docs = verifyStored(daily);
+  assert.deepEqual(
+    Buffer.from(verify(daily, release, "application.log", 4)),
+    daily,
+  );
+  assert.throws(() => verify(daily, release, "operation.failure", 4));
+  for (const change of [
+    (x) => (x.detail = "Cookie: test"),
+    (x) => (x.file = "assets/file"),
+    (x) => (x.session = "bad"),
+    (x) => (x.module = "tracker"),
+    (x) => (x.action = "sync"),
+    (x) => (x.at_ms += 86400000),
+    (x) => (x.trace = "username"),
+    (x) => (x.result = "not a result"),
+  ]) {
+    const other = structuredClone(docs);
+    change(other["application.log"][0]);
+    assert.throws(() => verifyStored(build(other)));
+  }
 });
