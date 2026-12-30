@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"golang.org/x/sys/windows"
 	"io"
 	"io/fs"
@@ -108,7 +109,7 @@ func checkedZip(f *os.File, expected string) (*zip.Reader, error) {
 		return nil, err
 	}
 	if h != expected {
-		return nil, fmt.Errorf("%s 不完整或不属于本包，请重新解压原始压缩包", filepath.Base(f.Name()))
+		return nil, evidence.WithFile(errors.New("基础包校验失败，请重新获取基础包"), evidence.SHA("", expected, h))
 	}
 	return zip.NewReader(f, st.Size())
 }
@@ -285,7 +286,21 @@ func validateReport(p Profile, dir, report string, writes []File) ([]File, error
 		} else {
 			f, ok := pending[row.Path]
 			if !ok || f.Layer != row.Layer || f.PatchedSHA256 != row.PatchedSHA256 || f.OriginalSHA256 != row.OriginalSHA256 {
-				return nil, fmt.Errorf("合并清单和安装明细不匹配 %s", row.Path)
+				reason := "合并清单未包含该资源"
+				file := evidence.File{Path: row.Path}
+				switch {
+				case !ok:
+				case f.Layer != row.Layer:
+					reason = fmt.Sprintf("清单模块为 %s", p.ModuleFor(f.Layer))
+				case f.PatchedSHA256 != row.PatchedSHA256:
+					reason = "清单与明细的补丁输出 SHA-256 不符"
+					file = evidence.SHA(row.Path, f.PatchedSHA256, row.PatchedSHA256)
+				default:
+					reason = "清单与明细的原版资源 SHA-256 不符"
+					file = evidence.SHA(row.Path, f.OriginalSHA256, row.OriginalSHA256)
+				}
+				e := fmt.Errorf("合并清单和安装明细不匹配，模块 %s，%s", p.ModuleFor(row.Layer), reason)
+				return nil, evidence.WithFile(e, file)
 			}
 			all = append(all, f)
 			delete(pending, row.Path)
@@ -303,6 +318,7 @@ func (m *Manager) prepareAdaptive(ctx context.Context, p Profile, rt *zip.Reader
 	job := filepath.Join(tmp, "snapshot.json")
 	s := LocalSource{Path: out, Profile: &p, ReleaseID: m.adaptiveID(snap.Local.ResVer)}
 	var r Release
+	evidence.Phase(ctx, "patch", "extract")
 	if err := extractRuntime(runtime, rt); err != nil {
 		return s, r, err
 	}
@@ -332,9 +348,17 @@ func (m *Manager) prepareAdaptive(ctx context.Context, p Profile, rt *zip.Reader
 		}
 	}
 	cmd.Env = append(cmd.Env, "PATH="+runtime+";"+filepath.Join(os.Getenv("SystemRoot"), "System32"))
+	evidence.Phase(ctx, "patch", "rebuild")
 	if err = cmd.Run(); err != nil {
-		return s, r, fmt.Errorf("本地合并已停止，未写入游戏。%s（%w）", lastMessage(output.String()), err)
+		if ctx.Err() != nil {
+			return s, r, ctx.Err()
+		}
+		if cmd.ProcessState != nil && cmd.ProcessState.ExitCode() >= 0 {
+			evidence.Note(ctx, evidence.Step{Level: "ERROR", Result: "failed", Metrics: map[string]int64{"exit_code": int64(cmd.ProcessState.ExitCode())}})
+		}
+		return s, r, evidence.Capture(fmt.Errorf("本地合并已停止，未写入游戏。%s（%w）", evidence.Clean(lastMessage(output.String())), err))
 	}
+	evidence.Phase(ctx, "patch", "merge")
 	r, err = s.Load(ctx)
 	if err != nil {
 		return s, r, err

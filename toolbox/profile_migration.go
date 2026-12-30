@@ -6,6 +6,8 @@ package toolbox
 import (
 	"context"
 	"errors"
+	d "github.com/stellasora-cafe/noyabox/internal/diagnostics"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"os"
 
 	s "github.com/egoist/mygo/style"
@@ -44,6 +46,7 @@ func (p *panel) migrationDialog(m *ProfileMigration, quit, proceed func()) {
 	busy := ui.NewSignal(false)
 	m.busy = busy
 	problem := ui.NewSignal("")
+	var bundle d.Bundle
 	leftovers := ui.NewSignal(false)
 	choose := func(copyOld bool) {
 		if busy.Peek() || leftovers.Peek() {
@@ -52,13 +55,23 @@ func (p *panel) migrationDialog(m *ProfileMigration, quit, proceed func()) {
 		busy.Set(true)
 		problem.Set("")
 		dir := p.dataDirectory
+		bundle = nil
 		go func() {
+			work, trace := evidence.Begin(ctx, evidence.Patch{}, nil)
+			evidence.Phase(work, "app", "migration")
 			var err error
 			if copyOld {
 				err = noyabox.MigrateDataDir(ctx, m.Source, dir)
 			} else if ctx.Err() == nil {
 				// An existing new directory also remembers the choice on restart.
 				err = os.Mkdir(dir, 0700)
+			}
+			var local d.Bundle
+			if err != nil {
+				snap := localFailure(trace, evidence.Capture(err), "请检查档案目录、磁盘空间和文件权限。")
+				local, _ = snap.Manual("", false)
+			} else {
+				trace.Finish("ok", nil)
 			}
 			committed := err == nil || errors.Is(err, noyabox.ErrLegacyCleanup)
 			var appearance launcherAppearance
@@ -70,6 +83,7 @@ func (p *panel) migrationDialog(m *ProfileMigration, quit, proceed func()) {
 					return
 				}
 				busy.Set(false)
+				bundle = local
 				if !committed {
 					switch {
 					case errors.Is(err, os.ErrExist):
@@ -77,7 +91,7 @@ func (p *panel) migrationDialog(m *ProfileMigration, quit, proceed func()) {
 					case errors.Is(err, os.ErrNotExist):
 						problem.Set("找不到旧档案，请检查原目录或使用全新档案。")
 					default:
-						problem.Set("未能创建档案，请检查磁盘空间和文件权限后重试。")
+						problem.Set("未能创建档案，请检查磁盘空间和文件权限后重试。\n" + evidence.Clean(err.Error()))
 					}
 					return
 				}
@@ -111,6 +125,11 @@ func (p *panel) migrationDialog(m *ProfileMigration, quit, proceed func()) {
 				ui.Text("选择全新档案会保留旧文件，以后不再询问。").Style(s.Width(s.Fill), s.FontSize(14), s.TextColor(t.TextMuted))
 			})
 			ui.Show(func() bool { return problem.Get() != "" }, func() {
+				actionButton("导出诊断包").Key("migration-export").Disabled(busy).OnClick(func() {
+					if _, err := p.saveLocalBundle(bundle); err != nil {
+						problem.Set("诊断包保存失败，请检查写入权限。")
+					}
+				})
 				ui.Text(problem).Style(s.Width(s.Fill), s.FontSize(13), s.TextColor(paletteOf(t).coral))
 			})
 			ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {

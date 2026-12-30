@@ -74,7 +74,7 @@ func (m *Manager) Available(ctx context.Context) bool {
 		v := r.Header.Values("Noyabox-" + name)
 		return len(v) == 1 && v[0] == want
 	}
-	return r.StatusCode == http.StatusNoContent && matches("Policy", Number(grantPolicy)) &&
+	return r.StatusCode == http.StatusNoContent && matches("Policy", Number(grantPolicy)) && matches("Report-Schema", "4") && matches("Report-Policy", "7") && matches("Daily-Log", "1") &&
 		matches("Storage-Format", "zip-1") && matches("Retention-Days", Number(remoteDays)) &&
 		matches("Hardware", "3") && matches("Reference", "1") && matches("Release", m.release)
 }

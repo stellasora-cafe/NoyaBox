@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"hash"
 	"hash/crc64"
 	"io"
@@ -177,8 +178,11 @@ func (r cancellableReader) Read(p []byte) (int, error) {
 // Each worker owns its buffer and hash for the whole batch. A metadata-only
 // scan (including normal launch) allocates neither.
 type fileVerifier struct {
-	buf  []byte
-	hash hash.Hash64
+	missing bool
+	actual  string
+	size    int64
+	buf     []byte
+	hash    hash.Hash64
 }
 
 func (v *fileVerifier) buffer() []byte {
@@ -201,17 +205,22 @@ func (v *fileVerifier) matches(ctx context.Context, file *os.File, f gameFile) (
 	if f.checksumName() == "MD5" {
 		h := md5.New()
 		n, err := io.CopyBuffer(h, cancellableReader{ctx, file}, v.buffer())
-		return err == nil && n == f.Size && strings.EqualFold(hex.EncodeToString(h.Sum(nil)), f.Hash), err
+		v.actual = hex.EncodeToString(h.Sum(nil))
+		v.size = n
+		return err == nil && n == f.Size && strings.EqualFold(v.actual, f.Hash), err
 	}
 	if v.hash == nil {
 		v.hash = crc64.New(checksumTable)
 	}
 	v.hash.Reset()
 	n, err := io.CopyBuffer(v.hash, cancellableReader{ctx, file}, v.buffer())
-	return err == nil && n == f.Size && strconv.FormatUint(v.hash.Sum64(), 10) == f.Hash, err
+	v.size = n
+	v.actual = strconv.FormatUint(v.hash.Sum64(), 10)
+	return err == nil && n == f.Size && v.actual == f.Hash, err
 }
 
 func (v *fileVerifier) check(ctx context.Context, root *os.Root, f gameFile, verifyHash bool) (bool, error) {
+	v.missing = false
 	name := filepath.FromSlash(f.name())
 	var info fs.FileInfo
 	var file *os.File
@@ -226,18 +235,30 @@ func (v *fileVerifier) check(ctx context.Context, root *os.Root, f gameFile, ver
 		info, err = root.Stat(name)
 	}
 	if errors.Is(err, fs.ErrNotExist) {
+		v.missing = true
+		if evidence.From(ctx) != nil {
+			evidence.Note(ctx, evidence.Step{Phase: "scan", Result: "observed", Detail: "缺失", File: &evidence.File{Path: f.name(), ExpectedBytes: evidence.Size(f.Size), Algorithm: f.checksumName(), Expected: f.Hash}})
+		}
 		return false, nil
 	}
 	if err != nil {
-		return false, err
+		return false, evidence.WithFile(err, evidence.File{Path: f.name()})
 	}
 	if !info.Mode().IsRegular() || info.Size() != f.Size {
+		if evidence.From(ctx) != nil {
+			evidence.Note(ctx, evidence.Step{Phase: "scan", Detail: "大小或类型异常", File: &evidence.File{Path: f.name(), ActualBytes: evidence.Size(info.Size()), ExpectedBytes: evidence.Size(f.Size)}})
+		}
 		return false, nil
 	}
 	if !verifyHash {
 		return true, nil
 	}
-	return v.matches(ctx, file, f)
+	ok, err := v.matches(ctx, file, f)
+	if !ok && err == nil && evidence.From(ctx) != nil {
+		file := v.comparison(f)
+		evidence.Note(ctx, evidence.Step{Phase: "scan", Detail: "哈希不符", File: &file})
+	}
+	return ok, err
 }
 
 func checkFile(ctx context.Context, root *os.Root, f gameFile, verifyHash bool) (bool, error) {
@@ -259,9 +280,11 @@ func uncheckedFiles(ctx context.Context, files []gameFile, progress func(int, in
 	var next, done int
 	var firstErr error
 	first := len(files)
+	missing := 0
 	bad := make([]bool, len(files))
 	for range min(4, len(files)) {
 		workers.Go(func() {
+			defer evidence.Guard(ctx)
 			var v fileVerifier
 			for {
 				mu.Lock()
@@ -276,6 +299,9 @@ func uncheckedFiles(ctx context.Context, files []gameFile, progress func(int, in
 				ok, err := check(&v, files[i])
 				bad[i] = !ok
 				mu.Lock()
+				if v.missing {
+					missing++
+				}
 				if err != nil && i < first {
 					first, firstErr = i, fmt.Errorf("读取 %s：%w", files[i].Path, err)
 				}
@@ -300,5 +326,10 @@ func uncheckedFiles(ctx context.Context, files []gameFile, progress func(int, in
 			damaged = append(damaged, files[i])
 		}
 	}
+	evidence.Note(ctx, evidence.Step{Phase: "scan", Result: "ok", Metrics: map[string]int64{"files": int64(len(files)), "valid": int64(len(files) - len(damaged)), "damaged": int64(len(damaged) - missing), "missing": int64(missing)}})
 	return damaged, nil
+}
+
+func (v *fileVerifier) comparison(f gameFile) evidence.File {
+	return evidence.File{Path: f.name(), Algorithm: strings.ToLower(f.checksumName()), Expected: f.Hash, Actual: v.actual, ExpectedBytes: evidence.Size(f.Size), ActualBytes: evidence.Size(v.size)}
 }

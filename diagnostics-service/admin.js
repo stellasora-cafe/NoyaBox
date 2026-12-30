@@ -101,7 +101,7 @@ export default {
       if (!r || !(plain ? plainKey : sealedKey).test(r.object_key))
         return response(404);
       const obj = await e.REPORTS.get(r.object_key);
-      if (!obj || obj.size < 1 || obj.size > (plain ? 16384 : 32768))
+      if (!obj || obj.size < 1 || obj.size > (plain ? 65536 : 32768))
         return response(404);
       let bytes;
       try {

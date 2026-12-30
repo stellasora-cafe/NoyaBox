@@ -50,6 +50,7 @@ type RemoteInfo struct {
 	effectiveMD5                                    string
 }
 type ProbeResult struct {
+	Cause          error `json:"-"`
 	Status         ProbeStatus
 	Source, Detail string
 	Local          LocalInfo
@@ -356,6 +357,7 @@ func (p ProbeClient) probe(ctx context.Context, dir string, resolveUpdateVersion
 	if e == nil {
 		return r
 	}
+	r.Cause = evidence.Capture(e)
 	r.Detail = e.Error()
 	if p.CloudURL != "" && ctx.Err() == nil {
 		c, err := p.FetchCloudUpstreamStatus(ctx, p.CloudURL)
@@ -372,6 +374,7 @@ func (p ProbeClient) probe(ctx context.Context, dir string, resolveUpdateVersion
 				r.Detail += "；云端缓存资源版本 " + c.ResVer
 			}
 		} else {
+			r.Cause = errors.Join(r.Cause, evidence.Capture(err))
 			r.Detail += "；云端查询失败 " + err.Error()
 		}
 	}

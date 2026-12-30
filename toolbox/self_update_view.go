@@ -4,6 +4,7 @@
 package toolbox
 
 import (
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"os"
 	"runtime"
 	"time"
@@ -58,12 +59,15 @@ func (p *panel) checkSelfUpdate(interactive bool) {
 	}
 	c, ctx := p.updateClient(), p.parent
 	report := p.beginReport("check")
+	ctx, report.trace = p.reports.Begin(ctx, "check", "", evidence.Patch{})
+	evidence.Phase(ctx, "app", "verify_feed")
 	var failure error
-	c.failure = func(err error) { failure = err }
+	c.failure = func(err error) { failure = evidence.Capture(err) }
 	p.toolboxChecking = true
 	p.toolboxUpdate, p.releaseURL = "工具箱：正在检查…", ""
 	p.publish()
 	go func() {
+		defer evidence.Guard(ctx)
 		var r updatefeed.Release
 		var status, link string
 		if releaseBuild() {
@@ -76,6 +80,8 @@ func (p *panel) checkSelfUpdate(interactive bool) {
 		p.render(ctx, func() {
 			if failure != nil {
 				report.finish(p, failure, nil)
+			} else {
+				report.trace.Finish("ok", nil)
 			}
 			notify := r.Tag != "" && r.Tag != p.pendingUpdate.Tag
 			p.pendingUpdate = r
@@ -113,25 +119,31 @@ func (p *panel) installSelfUpdate() {
 	}
 	c, r, ctx := p.updateClient(), p.pendingUpdate, p.parent
 	report := p.beginReport("apply")
+	ctx, report.trace = p.reports.Begin(ctx, "apply", "", evidence.Patch{})
+	evidence.Phase(ctx, "app", "verify_file")
 	p.installingUpdate = true
 	p.publish()
 	go func() {
+		defer evidence.Guard(ctx)
 		exe, err := os.Executable()
 		var swap updateSwap
 		if err == nil {
 			swap, err = c.prepare(exe, r)
+			err = evidence.Capture(err)
 		}
 		p.render(ctx, func() {
 			if swap.staged != "" {
 				defer os.Remove(swap.staged)
 			}
 			if p.updateBlocked() {
+				report.trace.Finish("skipped", nil)
 				p.installingUpdate = false
 				p.alertTitle, p.alertMessage = "暂时无法重启", "请等当前任务结束后再点击「重启更新」。"
 				return
 			}
 			if err == nil {
-				err = swap.commit()
+				evidence.Phase(ctx, "app", "swap")
+				err = evidence.Capture(swap.commit())
 			}
 			if err != nil {
 				p.installingUpdate = false
@@ -143,6 +155,7 @@ func (p *panel) installSelfUpdate() {
 				}
 				return
 			}
+			report.trace.Finish("ok", nil)
 			p.restarting = true
 			// Allow the tracker to finish closing before requesting a relaunch.
 			// Otherwise its normal close veto would cancel MyGo's relaunch request.

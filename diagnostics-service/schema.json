@@ -1,18 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Failure report v3",
-  "description": "Explicitly enabled terminal failures and evidence. Enforce additional cross-checks in zip.js.",
+  "title": "Diagnostic reports v3 and v4",
+  "description": "Bounded failure evidence and separately validated daily operation logs.",
   "$defs": {
     "region": {
       "type": "string",
-      "enum": [
-        "cn",
-        "bili",
-        "tw",
-        "jp",
-        "intl",
-        "kr"
-      ]
+      "enum": ["cn", "bili", "tw", "jp", "intl", "kr"]
     },
     "cpu": {
       "type": "object",
@@ -46,11 +39,7 @@
           ]
         }
       },
-      "required": [
-        "model",
-        "cores",
-        "threads"
-      ],
+      "required": ["model", "cores", "threads"],
       "additionalProperties": false
     },
     "driver": {
@@ -68,12 +57,7 @@
             "maximum": 65534
           },
           "not": {
-            "const": [
-              0,
-              0,
-              0,
-              0
-            ]
+            "const": [0, 0, 0, 0]
           }
         }
       ]
@@ -83,14 +67,7 @@
       "properties": {
         "vendor": {
           "type": "string",
-          "enum": [
-            "intel",
-            "nvidia",
-            "amd",
-            "qualcomm",
-            "other",
-            "unknown"
-          ]
+          "enum": ["intel", "nvidia", "amd", "qualcomm", "other", "unknown"]
         },
         "model": {
           "type": "string",
@@ -112,12 +89,7 @@
           "$ref": "#/$defs/driver"
         }
       },
-      "required": [
-        "vendor",
-        "model",
-        "dedicated_mib",
-        "driver_umd"
-      ],
+      "required": ["vendor", "model", "dedicated_mib", "driver_umd"],
       "additionalProperties": false
     },
     "os": {
@@ -125,12 +97,7 @@
       "properties": {
         "windows": {
           "type": "string",
-          "enum": [
-            "win10",
-            "win11",
-            "other",
-            "unknown"
-          ]
+          "enum": ["win10", "win11", "other", "unknown"]
         },
         "build": {
           "oneOf": [
@@ -146,13 +113,7 @@
         },
         "arch": {
           "type": "string",
-          "enum": [
-            "x86",
-            "x64",
-            "arm64",
-            "other",
-            "unknown"
-          ]
+          "enum": ["x86", "x64", "arm64", "other", "unknown"]
         },
         "cpu": {
           "$ref": "#/$defs/cpu"
@@ -171,12 +132,7 @@
         },
         "gpu_scan": {
           "type": "string",
-          "enum": [
-            "complete",
-            "partial",
-            "truncated",
-            "unavailable"
-          ]
+          "enum": ["complete", "partial", "truncated", "unavailable"]
         },
         "gpus": {
           "type": "array",
@@ -188,14 +144,7 @@
         },
         "renderer": {
           "type": "string",
-          "enum": [
-            "d3d11",
-            "d3d12",
-            "opengl",
-            "vulkan",
-            "software",
-            "unknown"
-          ]
+          "enum": ["d3d11", "d3d12", "opengl", "vulkan", "software", "unknown"]
         },
         "render_slot": {
           "oneOf": [
@@ -292,10 +241,7 @@
             "properties": {
               "renderer": {
                 "type": "string",
-                "enum": [
-                  "software",
-                  "unknown"
-                ]
+                "enum": ["software", "unknown"]
               }
             }
           },
@@ -362,12 +308,7 @@
       "properties": {
         "windows": {
           "type": "string",
-          "enum": [
-            "win10",
-            "win11",
-            "other",
-            "unknown"
-          ]
+          "enum": ["win10", "win11", "other", "unknown"]
         },
         "build": {
           "oneOf": [
@@ -383,13 +324,7 @@
         },
         "arch": {
           "type": "string",
-          "enum": [
-            "x86",
-            "x64",
-            "arm64",
-            "other",
-            "unknown"
-          ]
+          "enum": ["x86", "x64", "arm64", "other", "unknown"]
         },
         "cpu": {
           "$ref": "#/$defs/cpu"
@@ -408,12 +343,7 @@
         },
         "gpu_scan": {
           "type": "string",
-          "enum": [
-            "complete",
-            "partial",
-            "truncated",
-            "unavailable"
-          ]
+          "enum": ["complete", "partial", "truncated", "unavailable"]
         },
         "gpus": {
           "type": "array",
@@ -425,14 +355,7 @@
         },
         "renderer": {
           "type": "string",
-          "enum": [
-            "d3d11",
-            "d3d12",
-            "opengl",
-            "vulkan",
-            "software",
-            "unknown"
-          ]
+          "enum": ["d3d11", "d3d12", "opengl", "vulkan", "software", "unknown"]
         },
         "render_slot": {
           "oneOf": [
@@ -454,54 +377,22 @@
             },
             "drive": {
               "type": "string",
-              "enum": [
-                "fixed",
-                "removable",
-                "remote",
-                "other",
-                "unknown"
-              ]
+              "enum": ["fixed", "removable", "remote", "other", "unknown"]
             },
             "fs": {
               "type": "string",
-              "enum": [
-                "ntfs",
-                "exfat",
-                "fat32",
-                "refs",
-                "other",
-                "unknown"
-              ]
+              "enum": ["ntfs", "exfat", "fat32", "refs", "other", "unknown"]
             },
             "free_gib": {
               "type": "string",
-              "enum": [
-                "lt1",
-                "b1_5",
-                "b5_20",
-                "b20_100",
-                "ge100",
-                "unknown"
-              ]
+              "enum": ["lt1", "b1_5", "b5_20", "b20_100", "ge100", "unknown"]
             },
             "capacity_gib": {
               "type": "string",
-              "enum": [
-                "lt128",
-                "b128_512",
-                "b512_1024",
-                "ge1024",
-                "unknown"
-              ]
+              "enum": ["lt128", "b128_512", "b512_1024", "ge1024", "unknown"]
             }
           },
-          "required": [
-            "role",
-            "drive",
-            "fs",
-            "free_gib",
-            "capacity_gib"
-          ],
+          "required": ["role", "drive", "fs", "free_gib", "capacity_gib"],
           "additionalProperties": false
         }
       },
@@ -588,10 +479,7 @@
             "properties": {
               "renderer": {
                 "type": "string",
-                "enum": [
-                  "software",
-                  "unknown"
-                ]
+                "enum": ["software", "unknown"]
               }
             }
           },
@@ -658,12 +546,7 @@
       "properties": {
         "windows": {
           "type": "string",
-          "enum": [
-            "win10",
-            "win11",
-            "other",
-            "unknown"
-          ]
+          "enum": ["win10", "win11", "other", "unknown"]
         },
         "build": {
           "oneOf": [
@@ -679,13 +562,7 @@
         },
         "arch": {
           "type": "string",
-          "enum": [
-            "x86",
-            "x64",
-            "arm64",
-            "other",
-            "unknown"
-          ]
+          "enum": ["x86", "x64", "arm64", "other", "unknown"]
         },
         "cpu": {
           "$ref": "#/$defs/cpu"
@@ -704,12 +581,7 @@
         },
         "gpu_scan": {
           "type": "string",
-          "enum": [
-            "complete",
-            "partial",
-            "truncated",
-            "unavailable"
-          ]
+          "enum": ["complete", "partial", "truncated", "unavailable"]
         },
         "gpus": {
           "type": "array",
@@ -721,14 +593,7 @@
         },
         "renderer": {
           "type": "string",
-          "enum": [
-            "d3d11",
-            "d3d12",
-            "opengl",
-            "vulkan",
-            "software",
-            "unknown"
-          ]
+          "enum": ["d3d11", "d3d12", "opengl", "vulkan", "software", "unknown"]
         },
         "render_slot": {
           "oneOf": [
@@ -750,54 +615,22 @@
             },
             "drive": {
               "type": "string",
-              "enum": [
-                "fixed",
-                "removable",
-                "remote",
-                "other",
-                "unknown"
-              ]
+              "enum": ["fixed", "removable", "remote", "other", "unknown"]
             },
             "fs": {
               "type": "string",
-              "enum": [
-                "ntfs",
-                "exfat",
-                "fat32",
-                "refs",
-                "other",
-                "unknown"
-              ]
+              "enum": ["ntfs", "exfat", "fat32", "refs", "other", "unknown"]
             },
             "free_gib": {
               "type": "string",
-              "enum": [
-                "lt1",
-                "b1_5",
-                "b5_20",
-                "b20_100",
-                "ge100",
-                "unknown"
-              ]
+              "enum": ["lt1", "b1_5", "b5_20", "b20_100", "ge100", "unknown"]
             },
             "capacity_gib": {
               "type": "string",
-              "enum": [
-                "lt128",
-                "b128_512",
-                "b512_1024",
-                "ge1024",
-                "unknown"
-              ]
+              "enum": ["lt128", "b128_512", "b512_1024", "ge1024", "unknown"]
             }
           },
-          "required": [
-            "role",
-            "drive",
-            "fs",
-            "free_gib",
-            "capacity_gib"
-          ],
+          "required": ["role", "drive", "fs", "free_gib", "capacity_gib"],
           "additionalProperties": false
         }
       },
@@ -884,10 +717,7 @@
             "properties": {
               "renderer": {
                 "type": "string",
-                "enum": [
-                  "software",
-                  "unknown"
-                ]
+                "enum": ["software", "unknown"]
               }
             }
           },
@@ -965,11 +795,7 @@
           "pattern": "^(?:unknown|[2-4][0-9](0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])([01][0-9]|2[0-3])[0-5][0-9])$"
         }
       },
-      "required": [
-        "game",
-        "client",
-        "resource"
-      ],
+      "required": ["game", "client", "resource"],
       "additionalProperties": false
     },
     "patch": {
@@ -996,10 +822,7 @@
         },
         "probe": {
           "type": "string",
-          "enum": [
-            "unknown",
-            "match"
-          ]
+          "enum": ["unknown", "match"]
         },
         "lookup": {
           "type": "string",
@@ -1054,14 +877,7 @@
         },
         "source": {
           "type": "string",
-          "enum": [
-            "none",
-            "cache",
-            "adjacent",
-            "online",
-            "offline",
-            "static"
-          ]
+          "enum": ["none", "cache", "adjacent", "online", "offline", "static"]
         },
         "stage": {
           "type": "string",
@@ -1100,30 +916,15 @@
         },
         "before": {
           "type": "string",
-          "enum": [
-            "unknown",
-            "pass",
-            "fail",
-            "partial"
-          ]
+          "enum": ["unknown", "pass", "fail", "partial"]
         },
         "after": {
           "type": "string",
-          "enum": [
-            "unknown",
-            "pass",
-            "fail",
-            "partial"
-          ]
+          "enum": ["unknown", "pass", "fail", "partial"]
         },
         "repair": {
           "type": "string",
-          "enum": [
-            "unknown",
-            "pass",
-            "fail",
-            "partial"
-          ]
+          "enum": ["unknown", "pass", "fail", "partial"]
         },
         "selected": {
           "type": "integer",
@@ -1217,11 +1018,7 @@
       "properties": {
         "category": {
           "type": "string",
-          "enum": [
-            "startup",
-            "news",
-            "artwork"
-          ]
+          "enum": ["startup", "news", "artwork"]
         },
         "requests": {
           "type": "integer",
@@ -1240,36 +1037,15 @@
         },
         "max_duration": {
           "type": "string",
-          "enum": [
-            "lt250ms",
-            "lt1s",
-            "lt5s",
-            "lt15s",
-            "ge15s"
-          ]
+          "enum": ["lt250ms", "lt1s", "lt5s", "lt15s", "ge15s"]
         },
         "peak_rate": {
           "type": "string",
-          "enum": [
-            "zero",
-            "lt128k",
-            "lt1m",
-            "lt5m",
-            "lt20m",
-            "ge20m"
-          ]
+          "enum": ["zero", "lt128k", "lt1m", "lt5m", "lt20m", "ge20m"]
         },
         "limit_mib": {
           "type": "string",
-          "enum": [
-            "off",
-            "1",
-            "5",
-            "10",
-            "25",
-            "50",
-            "unknown"
-          ]
+          "enum": ["off", "1", "5", "10", "25", "50", "unknown"]
         },
         "http": {
           "type": "array",
@@ -1315,6 +1091,884 @@
         "cache"
       ],
       "additionalProperties": false
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "file": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 240,
+          "minLength": 1
+        },
+        "algorithm": {
+          "enum": ["md5", "sha256", "crc64"]
+        },
+        "expected": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{1,64}$"
+        },
+        "actual": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{1,64}$"
+        },
+        "expected_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1125899906842624
+        },
+        "actual_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1125899906842624
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "cause": {
+      "type": "object",
+      "properties": {
+        "parent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 23
+        },
+        "type": {
+          "type": "string",
+          "pattern": "^\\*?[a-zA-Z][a-zA-Z0-9_.]{0,78}$"
+        },
+        "message": {
+          "$ref": "#/$defs/text"
+        },
+        "errno": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        },
+        "http": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        "file": {
+          "$ref": "#/$defs/file"
+        },
+        "stack": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(toolbox|tracker|jploc|evidence|diagnostics|noyabox|root|updatefeed|main)/[a-zA-Z0-9_]+\\.go:[1-9][0-9]{0,6} [a-zA-Z0-9_.*()\\[\\]-]{1,128}$"
+          },
+          "maxItems": 16,
+          "minItems": 1
+        }
+      },
+      "required": ["parent", "type", "message"],
+      "additionalProperties": false
+    },
+    "step": {
+      "type": "object",
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483648
+        },
+        "parent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483648
+        },
+        "at_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1125899906842624
+        },
+        "offset_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1125899906842624
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1125899906842624
+        },
+        "level": {
+          "enum": ["TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"]
+        },
+        "module": {
+          "enum": ["app", "game", "patch", "tracker", "network", "diagnostics"]
+        },
+        "phase": {
+          "enum": [
+            "operation",
+            "directory",
+            "running",
+            "local_version",
+            "probe",
+            "manifest",
+            "select",
+            "download",
+            "import",
+            "version",
+            "residual",
+            "backup",
+            "original",
+            "cache",
+            "merge",
+            "hotfix",
+            "write",
+            "verify",
+            "restore",
+            "repair_pre",
+            "repair_base",
+            "repair_post",
+            "availability",
+            "inspect",
+            "transport",
+            "readback",
+            "replace",
+            "rollback",
+            "parse",
+            "rebuild",
+            "process",
+            "steam",
+            "guard",
+            "scan",
+            "install",
+            "check",
+            "apply",
+            "update",
+            "verify_feed",
+            "verify_file",
+            "swap",
+            "launch",
+            "repair",
+            "config",
+            "migration",
+            "export",
+            "capture",
+            "tracker",
+            "database",
+            "artwork",
+            "tray",
+            "startup",
+            "window",
+            "shutdown",
+            "diagnostic",
+            "panic",
+            "read",
+            "retry",
+            "partial",
+            "cleanup",
+            "extract",
+            "module"
+          ]
+        },
+        "result": {
+          "enum": [
+            "start",
+            "ok",
+            "failed",
+            "skipped",
+            "retry",
+            "cancelled",
+            "waiting",
+            "partial",
+            "observed",
+            "panic"
+          ]
+        },
+        "detail": {
+          "$ref": "#/$defs/text"
+        },
+        "file": {
+          "$ref": "#/$defs/file"
+        },
+        "metrics": {
+          "type": "object",
+          "maxProperties": 16,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^(dns_ms|connect_ms|tls_ms|first_byte_ms|status|range|bytes|limit_mib|bytes_sec|files|valid|missing|damaged|written|restored|skipped|attempt|page|records|duplicates|line|offset|exit_code|revision|modules|size|cached|format|remaining)$"
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1125899906842624
+          }
+        }
+      },
+      "required": [
+        "seq",
+        "parent",
+        "at_ms",
+        "offset_ms",
+        "duration_ms",
+        "level",
+        "module",
+        "phase",
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    "patch_detail": {
+      "type": "object",
+      "properties": {
+        "local": {
+          "$ref": "#/$defs/build"
+        },
+        "remote": {
+          "$ref": "#/$defs/build"
+        },
+        "package": {
+          "$ref": "#/$defs/build"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1024
+        },
+        "hotfix": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "probe": {
+          "type": "string",
+          "enum": ["unknown", "match", "maintenance", "update"]
+        },
+        "lookup": {
+          "type": "string",
+          "enum": [
+            "none",
+            "empty",
+            "next_missing",
+            "cached",
+            "adjacent",
+            "verified",
+            "invalid",
+            "signature",
+            "mismatch",
+            "error"
+          ]
+        },
+        "manifest_http": {
+          "enum": [
+            "none",
+            "2xx",
+            "3xx",
+            "404",
+            "429",
+            "4xx",
+            "5xx",
+            "other",
+            "dns",
+            "connect",
+            "timeout",
+            "io",
+            "cancelled"
+          ]
+        },
+        "parts_http": {
+          "enum": [
+            "none",
+            "2xx",
+            "3xx",
+            "404",
+            "429",
+            "4xx",
+            "5xx",
+            "other",
+            "dns",
+            "connect",
+            "timeout",
+            "io",
+            "cancelled"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "enum": ["none", "cache", "adjacent", "online", "offline", "static"]
+        },
+        "stage": {
+          "enum": [
+            "inspect",
+            "select",
+            "manifest",
+            "download",
+            "import",
+            "version",
+            "residual",
+            "backup",
+            "original",
+            "cache",
+            "merge",
+            "hotfix",
+            "write",
+            "verify",
+            "restore",
+            "repair_pre",
+            "repair_base",
+            "repair_post",
+            "availability"
+          ]
+        },
+        "reason": {
+          "enum": [
+            "none",
+            "missing_package",
+            "bad_length",
+            "unavailable",
+            "invalid_manifest",
+            "signature",
+            "mismatch",
+            "lookup",
+            "stale_patch",
+            "no_backup",
+            "changed_original",
+            "missing_original",
+            "cache_error",
+            "merge_failed",
+            "hotfix_failed",
+            "write_failed",
+            "verify_failed",
+            "repair_failed",
+            "read_failed",
+            "bad_import",
+            "no_candidates",
+            "unchanged",
+            "preload",
+            "waiting_update",
+            "unpublished",
+            "maintenance",
+            "no_modules",
+            "unknown"
+          ]
+        },
+        "before": {
+          "type": "string",
+          "enum": ["unknown", "pass", "fail", "partial"]
+        },
+        "after": {
+          "type": "string",
+          "enum": ["unknown", "pass", "fail", "partial"]
+        },
+        "repair": {
+          "type": "string",
+          "enum": ["unknown", "pass", "fail", "partial"]
+        },
+        "selected": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 63
+        },
+        "targets": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 63
+        },
+        "counts": {
+          "type": "object",
+          "properties": {
+            "candidates": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535
+            },
+            "missing": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535
+            },
+            "present": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535
+            },
+            "written": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535
+            },
+            "restored": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535
+            }
+          },
+          "required": [
+            "candidates",
+            "missing",
+            "present",
+            "written",
+            "restored"
+          ],
+          "additionalProperties": false
+        },
+        "modules": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": {
+            "type": "array",
+            "minItems": 5,
+            "maxItems": 5,
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535
+            }
+          }
+        }
+      },
+      "required": [
+        "local",
+        "remote",
+        "package",
+        "revision",
+        "hotfix",
+        "probe",
+        "lookup",
+        "manifest_http",
+        "parts_http",
+        "source",
+        "stage",
+        "reason",
+        "before",
+        "after",
+        "repair",
+        "selected",
+        "targets",
+        "counts",
+        "modules"
+      ],
+      "additionalProperties": false
+    },
+    "environment": {
+      "type": "object",
+      "properties": {
+        "available_mib": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1073741824
+            },
+            {
+              "enum": ["failed", "unsupported"]
+            }
+          ]
+        },
+        "revision": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 999999
+            },
+            {
+              "enum": ["failed", "unsupported"]
+            }
+          ]
+        },
+        "locale": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 16777216
+            },
+            {
+              "enum": ["failed", "unsupported"]
+            }
+          ]
+        },
+        "language": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 16777216
+            },
+            {
+              "enum": ["failed", "unsupported"]
+            }
+          ]
+        },
+        "elevated": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "enum": ["failed", "unsupported"]
+            }
+          ]
+        },
+        "directory": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "length": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 32767
+                },
+                "special": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "protected": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "read": {
+                  "enum": ["allowed", "denied", "failed", "missing"]
+                },
+                "write": {
+                  "enum": ["allowed", "denied", "failed", "missing"]
+                },
+                "volume": {
+                  "type": "object",
+                  "properties": {
+                    "role": {
+                      "const": "game"
+                    },
+                    "drive": {
+                      "type": "string",
+                      "enum": [
+                        "fixed",
+                        "removable",
+                        "remote",
+                        "other",
+                        "unknown"
+                      ]
+                    },
+                    "fs": {
+                      "type": "string",
+                      "enum": [
+                        "ntfs",
+                        "exfat",
+                        "fat32",
+                        "refs",
+                        "other",
+                        "unknown"
+                      ]
+                    },
+                    "free_gib": {
+                      "type": "string",
+                      "enum": [
+                        "lt1",
+                        "b1_5",
+                        "b5_20",
+                        "b20_100",
+                        "ge100",
+                        "unknown"
+                      ]
+                    },
+                    "capacity_gib": {
+                      "type": "string",
+                      "enum": [
+                        "lt128",
+                        "b128_512",
+                        "b512_1024",
+                        "ge1024",
+                        "unknown"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "role",
+                    "drive",
+                    "fs",
+                    "free_gib",
+                    "capacity_gib"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "length",
+                "special",
+                "protected",
+                "read",
+                "write",
+                "volume"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "enum": ["not_applicable", "failed", "unsupported"]
+            }
+          ]
+        }
+      },
+      "required": [
+        "available_mib",
+        "revision",
+        "locale",
+        "language",
+        "elevated",
+        "directory"
+      ],
+      "additionalProperties": false
+    },
+    "system_detail": {
+      "type": "object",
+      "properties": {
+        "windows": {
+          "type": "string",
+          "enum": ["win10", "win11", "other", "unknown"]
+        },
+        "build": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 999999
+            },
+            {
+              "const": "unknown"
+            }
+          ]
+        },
+        "arch": {
+          "type": "string",
+          "enum": ["x86", "x64", "arm64", "other", "unknown"]
+        },
+        "cpu": {
+          "$ref": "#/$defs/cpu"
+        },
+        "ram_mib": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16777216
+            },
+            {
+              "const": "unknown"
+            }
+          ]
+        },
+        "gpu_scan": {
+          "type": "string",
+          "enum": ["complete", "partial", "truncated", "unavailable"]
+        },
+        "gpus": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/gpu"
+          }
+        },
+        "renderer": {
+          "type": "string",
+          "enum": ["d3d11", "d3d12", "opengl", "vulkan", "software", "unknown"]
+        },
+        "render_slot": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3
+            },
+            {
+              "const": "unknown"
+            }
+          ]
+        },
+        "environment": {
+          "$ref": "#/$defs/environment"
+        },
+        "volume": {
+          "type": "object",
+          "properties": {
+            "role": {
+              "enum": ["game", "program"]
+            },
+            "drive": {
+              "type": "string",
+              "enum": ["fixed", "removable", "remote", "other", "unknown"]
+            },
+            "fs": {
+              "type": "string",
+              "enum": ["ntfs", "exfat", "fat32", "refs", "other", "unknown"]
+            },
+            "free_gib": {
+              "type": "string",
+              "enum": ["lt1", "b1_5", "b5_20", "b20_100", "ge100", "unknown"]
+            },
+            "capacity_gib": {
+              "type": "string",
+              "enum": ["lt128", "b128_512", "b512_1024", "ge1024", "unknown"]
+            }
+          },
+          "required": ["role", "drive", "fs", "free_gib", "capacity_gib"],
+          "additionalProperties": false
+        },
+        "probe": {
+          "enum": ["failed", "ok"]
+        }
+      },
+      "required": [
+        "windows",
+        "build",
+        "arch",
+        "cpu",
+        "ram_mib",
+        "gpu_scan",
+        "gpus",
+        "renderer",
+        "render_slot",
+        "probe"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "render_slot": {
+                "const": 0
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "render_slot": {
+                "const": 1
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "minItems": 2
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "render_slot": {
+                "const": 2
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "minItems": 3
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "render_slot": {
+                "const": 3
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "minItems": 4
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "renderer": {
+                "type": "string",
+                "enum": ["software", "unknown"]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "render_slot": {
+                "const": "unknown"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "gpu_scan": {
+                "const": "unavailable"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "gpu_scan": {
+                "const": "partial"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "gpu_scan": {
+                "const": "truncated"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "gpus": {
+                "minItems": 4
+              }
+            }
+          }
+        }
+      ]
     }
   },
   "oneOf": [
@@ -1372,18 +2026,10 @@
                 },
                 "occurrences": {
                   "type": "string",
-                  "enum": [
-                    "once",
-                    "two_three",
-                    "four_plus"
-                  ]
+                  "enum": ["once", "two_three", "four_plus"]
                 }
               },
-              "required": [
-                "stage",
-                "code",
-                "occurrences"
-              ],
+              "required": ["stage", "code", "occurrences"],
               "additionalProperties": false
             },
             {
@@ -1397,17 +2043,10 @@
                 },
                 "occurrences": {
                   "type": "string",
-                  "enum": [
-                    "two_three",
-                    "four_plus"
-                  ]
+                  "enum": ["two_three", "four_plus"]
                 }
               },
-              "required": [
-                "stage",
-                "code",
-                "occurrences"
-              ],
+              "required": ["stage", "code", "occurrences"],
               "additionalProperties": false
             },
             {
@@ -1421,21 +2060,13 @@
                 },
                 "occurrences": {
                   "type": "string",
-                  "enum": [
-                    "two_three",
-                    "four_plus"
-                  ]
+                  "enum": ["two_three", "four_plus"]
                 },
                 "win32": {
                   "const": 5
                 }
               },
-              "required": [
-                "stage",
-                "code",
-                "occurrences",
-                "win32"
-              ],
+              "required": ["stage", "code", "occurrences", "win32"],
               "additionalProperties": false
             },
             {
@@ -1449,21 +2080,13 @@
                 },
                 "occurrences": {
                   "type": "string",
-                  "enum": [
-                    "two_three",
-                    "four_plus"
-                  ]
+                  "enum": ["two_three", "four_plus"]
                 },
                 "win32": {
                   "const": 32
                 }
               },
-              "required": [
-                "stage",
-                "code",
-                "occurrences",
-                "win32"
-              ],
+              "required": ["stage", "code", "occurrences", "win32"],
               "additionalProperties": false
             },
             {
@@ -1477,18 +2100,10 @@
                 },
                 "occurrences": {
                   "type": "string",
-                  "enum": [
-                    "once",
-                    "two_three",
-                    "four_plus"
-                  ]
+                  "enum": ["once", "two_three", "four_plus"]
                 }
               },
-              "required": [
-                "stage",
-                "code",
-                "occurrences"
-              ],
+              "required": ["stage", "code", "occurrences"],
               "additionalProperties": false
             }
           ]
@@ -1501,24 +2116,14 @@
           "properties": {
             "distribution": {
               "type": "string",
-              "enum": [
-                "installed",
-                "standalone",
-                "unknown"
-              ]
+              "enum": ["installed", "standalone", "unknown"]
             },
             "op": {
               "type": "string",
-              "enum": [
-                "check",
-                "apply"
-              ]
+              "enum": ["check", "apply"]
             }
           },
-          "required": [
-            "distribution",
-            "op"
-          ],
+          "required": ["distribution", "op"],
           "additionalProperties": false
         },
         "timeline.json": {
@@ -1543,13 +2148,7 @@
               },
               "state": {
                 "type": "string",
-                "enum": [
-                  "ok",
-                  "retry",
-                  "failed",
-                  "partial",
-                  "recovered"
-                ]
+                "enum": ["ok", "retry", "failed", "partial", "recovered"]
               },
               "elapsed": {
                 "type": "string",
@@ -1564,11 +2163,7 @@
                 ]
               }
             },
-            "required": [
-              "phase",
-              "state",
-              "elapsed"
-            ],
+            "required": ["phase", "state", "elapsed"],
             "additionalProperties": false
           }
         }
@@ -1596,18 +2191,10 @@
                   },
                   "occurrences": {
                     "type": "string",
-                    "enum": [
-                      "once",
-                      "two_three",
-                      "four_plus"
-                    ]
+                    "enum": ["once", "two_three", "four_plus"]
                   }
                 },
-                "required": [
-                  "stage",
-                  "code",
-                  "occurrences"
-                ],
+                "required": ["stage", "code", "occurrences"],
                 "additionalProperties": false
               }
             }
@@ -1641,17 +2228,10 @@
                   },
                   "occurrences": {
                     "type": "string",
-                    "enum": [
-                      "two_three",
-                      "four_plus"
-                    ]
+                    "enum": ["two_three", "four_plus"]
                   }
                 },
-                "required": [
-                  "stage",
-                  "code",
-                  "occurrences"
-                ],
+                "required": ["stage", "code", "occurrences"],
                 "additionalProperties": false
               }
             }
@@ -1664,10 +2244,7 @@
               "launcher.json": {
                 "properties": {
                   "op": {
-                    "enum": [
-                      "check",
-                      "apply"
-                    ]
+                    "enum": ["check", "apply"]
                   }
                 }
               }
@@ -1688,21 +2265,13 @@
                   },
                   "occurrences": {
                     "type": "string",
-                    "enum": [
-                      "two_three",
-                      "four_plus"
-                    ]
+                    "enum": ["two_three", "four_plus"]
                   },
                   "win32": {
                     "const": 5
                   }
                 },
-                "required": [
-                  "stage",
-                  "code",
-                  "occurrences",
-                  "win32"
-                ],
+                "required": ["stage", "code", "occurrences", "win32"],
                 "additionalProperties": false
               }
             }
@@ -1736,21 +2305,13 @@
                   },
                   "occurrences": {
                     "type": "string",
-                    "enum": [
-                      "two_three",
-                      "four_plus"
-                    ]
+                    "enum": ["two_three", "four_plus"]
                   },
                   "win32": {
                     "const": 32
                   }
                 },
-                "required": [
-                  "stage",
-                  "code",
-                  "occurrences",
-                  "win32"
-                ],
+                "required": ["stage", "code", "occurrences", "win32"],
                 "additionalProperties": false
               }
             }
@@ -1784,18 +2345,10 @@
                   },
                   "occurrences": {
                     "type": "string",
-                    "enum": [
-                      "once",
-                      "two_three",
-                      "four_plus"
-                    ]
+                    "enum": ["once", "two_three", "four_plus"]
                   }
                 },
-                "required": [
-                  "stage",
-                  "code",
-                  "occurrences"
-                ],
+                "required": ["stage", "code", "occurrences"],
                 "additionalProperties": false
               }
             }
@@ -1871,17 +2424,10 @@
                 },
                 "occurrences": {
                   "type": "string",
-                  "enum": [
-                    "two_three",
-                    "four_plus"
-                  ]
+                  "enum": ["two_three", "four_plus"]
                 }
               },
-              "required": [
-                "stage",
-                "code",
-                "occurrences"
-              ],
+              "required": ["stage", "code", "occurrences"],
               "additionalProperties": false
             },
             {
@@ -1895,17 +2441,10 @@
                 },
                 "occurrences": {
                   "type": "string",
-                  "enum": [
-                    "two_three",
-                    "four_plus"
-                  ]
+                  "enum": ["two_three", "four_plus"]
                 }
               },
-              "required": [
-                "stage",
-                "code",
-                "occurrences"
-              ],
+              "required": ["stage", "code", "occurrences"],
               "additionalProperties": false
             },
             {
@@ -1919,21 +2458,13 @@
                 },
                 "occurrences": {
                   "type": "string",
-                  "enum": [
-                    "two_three",
-                    "four_plus"
-                  ]
+                  "enum": ["two_three", "four_plus"]
                 },
                 "win32": {
                   "const": 32
                 }
               },
-              "required": [
-                "stage",
-                "code",
-                "occurrences",
-                "win32"
-              ],
+              "required": ["stage", "code", "occurrences", "win32"],
               "additionalProperties": false
             },
             {
@@ -1947,21 +2478,13 @@
                 },
                 "occurrences": {
                   "type": "string",
-                  "enum": [
-                    "two_three",
-                    "four_plus"
-                  ]
+                  "enum": ["two_three", "four_plus"]
                 },
                 "win32": {
                   "const": 5
                 }
               },
-              "required": [
-                "stage",
-                "code",
-                "occurrences",
-                "win32"
-              ],
+              "required": ["stage", "code", "occurrences", "win32"],
               "additionalProperties": false
             },
             {
@@ -1975,17 +2498,10 @@
                 },
                 "occurrences": {
                   "type": "string",
-                  "enum": [
-                    "two_three",
-                    "four_plus"
-                  ]
+                  "enum": ["two_three", "four_plus"]
                 }
               },
-              "required": [
-                "stage",
-                "code",
-                "occurrences"
-              ],
+              "required": ["stage", "code", "occurrences"],
               "additionalProperties": false
             }
           ]
@@ -1998,35 +2514,18 @@
           "properties": {
             "distribution": {
               "type": "string",
-              "enum": [
-                "installed",
-                "standalone",
-                "unknown"
-              ]
+              "enum": ["installed", "standalone", "unknown"]
             },
             "op": {
               "type": "string",
-              "enum": [
-                "install",
-                "update",
-                "repair"
-              ]
+              "enum": ["install", "update", "repair"]
             },
             "region": {
               "$ref": "#/$defs/region"
             },
             "limit_mib": {
               "type": "string",
-              "enum": [
-                "off",
-                "1",
-                "5",
-                "10",
-                "25",
-                "50",
-                "mixed",
-                "unknown"
-              ]
+              "enum": ["off", "1", "5", "10", "25", "50", "mixed", "unknown"]
             },
             "resume": {
               "type": "string",
@@ -2042,22 +2541,11 @@
             },
             "retries": {
               "type": "string",
-              "enum": [
-                "0",
-                "1",
-                "2_3",
-                "4_plus",
-                "unknown"
-              ]
+              "enum": ["0", "1", "2_3", "4_plus", "unknown"]
             },
             "source": {
               "type": "string",
-              "enum": [
-                "primary",
-                "backup",
-                "both",
-                "unknown"
-              ]
+              "enum": ["primary", "backup", "both", "unknown"]
             }
           },
           "required": [
@@ -2094,13 +2582,7 @@
               },
               "state": {
                 "type": "string",
-                "enum": [
-                  "ok",
-                  "retry",
-                  "failed",
-                  "partial",
-                  "recovered"
-                ]
+                "enum": ["ok", "retry", "failed", "partial", "recovered"]
               },
               "elapsed": {
                 "type": "string",
@@ -2115,11 +2597,7 @@
                 ]
               }
             },
-            "required": [
-              "phase",
-              "state",
-              "elapsed"
-            ],
+            "required": ["phase", "state", "elapsed"],
             "additionalProperties": false
           }
         }
@@ -2147,17 +2625,10 @@
                   },
                   "occurrences": {
                     "type": "string",
-                    "enum": [
-                      "two_three",
-                      "four_plus"
-                    ]
+                    "enum": ["two_three", "four_plus"]
                   }
                 },
-                "required": [
-                  "stage",
-                  "code",
-                  "occurrences"
-                ],
+                "required": ["stage", "code", "occurrences"],
                 "additionalProperties": false
               }
             }
@@ -2171,10 +2642,7 @@
                 "properties": {
                   "resume": {
                     "type": "string",
-                    "enum": [
-                      "bad_range",
-                      "mixed"
-                    ]
+                    "enum": ["bad_range", "mixed"]
                   }
                 }
               }
@@ -2195,17 +2663,10 @@
                   },
                   "occurrences": {
                     "type": "string",
-                    "enum": [
-                      "two_three",
-                      "four_plus"
-                    ]
+                    "enum": ["two_three", "four_plus"]
                   }
                 },
-                "required": [
-                  "stage",
-                  "code",
-                  "occurrences"
-                ],
+                "required": ["stage", "code", "occurrences"],
                 "additionalProperties": false
               }
             }
@@ -2232,21 +2693,13 @@
                   },
                   "occurrences": {
                     "type": "string",
-                    "enum": [
-                      "two_three",
-                      "four_plus"
-                    ]
+                    "enum": ["two_three", "four_plus"]
                   },
                   "win32": {
                     "const": 32
                   }
                 },
-                "required": [
-                  "stage",
-                  "code",
-                  "occurrences",
-                  "win32"
-                ],
+                "required": ["stage", "code", "occurrences", "win32"],
                 "additionalProperties": false
               }
             }
@@ -2273,21 +2726,13 @@
                   },
                   "occurrences": {
                     "type": "string",
-                    "enum": [
-                      "two_three",
-                      "four_plus"
-                    ]
+                    "enum": ["two_three", "four_plus"]
                   },
                   "win32": {
                     "const": 5
                   }
                 },
-                "required": [
-                  "stage",
-                  "code",
-                  "occurrences",
-                  "win32"
-                ],
+                "required": ["stage", "code", "occurrences", "win32"],
                 "additionalProperties": false
               }
             }
@@ -2314,17 +2759,10 @@
                   },
                   "occurrences": {
                     "type": "string",
-                    "enum": [
-                      "two_three",
-                      "four_plus"
-                    ]
+                    "enum": ["two_three", "four_plus"]
                   }
                 },
-                "required": [
-                  "stage",
-                  "code",
-                  "occurrences"
-                ],
+                "required": ["stage", "code", "occurrences"],
                 "additionalProperties": false
               }
             }
@@ -2341,11 +2779,7 @@
                   },
                   "region": {
                     "type": "string",
-                    "enum": [
-                      "cn",
-                      "bili",
-                      "jp"
-                    ]
+                    "enum": ["cn", "bili", "jp"]
                   }
                 }
               }
@@ -2406,21 +2840,13 @@
             },
             "occurrences": {
               "type": "string",
-              "enum": [
-                "two_three",
-                "four_plus"
-              ]
+              "enum": ["two_three", "four_plus"]
             },
             "patch": {
               "$ref": "#/$defs/patch"
             }
           },
-          "required": [
-            "stage",
-            "code",
-            "occurrences",
-            "patch"
-          ],
+          "required": ["stage", "code", "occurrences", "patch"],
           "additionalProperties": false
         },
         "system.json": {
@@ -2431,28 +2857,17 @@
           "properties": {
             "distribution": {
               "type": "string",
-              "enum": [
-                "installed",
-                "standalone"
-              ]
+              "enum": ["installed", "standalone"]
             },
             "op": {
               "const": "status"
             },
             "region": {
               "type": "string",
-              "enum": [
-                "jp",
-                "cn",
-                "bili"
-              ]
+              "enum": ["jp", "cn", "bili"]
             }
           },
-          "required": [
-            "distribution",
-            "op",
-            "region"
-          ],
+          "required": ["distribution", "op", "region"],
           "additionalProperties": false
         },
         "timeline.json": {
@@ -2481,11 +2896,7 @@
                 ]
               }
             },
-            "required": [
-              "phase",
-              "state",
-              "elapsed"
-            ],
+            "required": ["phase", "state", "elapsed"],
             "additionalProperties": false
           }
         }
@@ -2551,21 +2962,13 @@
             },
             "occurrences": {
               "type": "string",
-              "enum": [
-                "two_three",
-                "four_plus"
-              ]
+              "enum": ["two_three", "four_plus"]
             },
             "patch": {
               "$ref": "#/$defs/patch"
             }
           },
-          "required": [
-            "stage",
-            "code",
-            "occurrences",
-            "patch"
-          ],
+          "required": ["stage", "code", "occurrences", "patch"],
           "additionalProperties": false
         },
         "system.json": {
@@ -2576,32 +2979,18 @@
           "properties": {
             "distribution": {
               "type": "string",
-              "enum": [
-                "installed",
-                "standalone"
-              ]
+              "enum": ["installed", "standalone"]
             },
             "op": {
               "type": "string",
-              "enum": [
-                "patch",
-                "repair"
-              ]
+              "enum": ["patch", "repair"]
             },
             "region": {
               "type": "string",
-              "enum": [
-                "jp",
-                "cn",
-                "bili"
-              ]
+              "enum": ["jp", "cn", "bili"]
             }
           },
-          "required": [
-            "distribution",
-            "op",
-            "region"
-          ],
+          "required": ["distribution", "op", "region"],
           "additionalProperties": false
         },
         "timeline.json": {
@@ -2630,11 +3019,7 @@
                 ]
               }
             },
-            "required": [
-              "phase",
-              "state",
-              "elapsed"
-            ],
+            "required": ["phase", "state", "elapsed"],
             "additionalProperties": false
           }
         }
@@ -2700,10 +3085,7 @@
             },
             "occurrences": {
               "type": "string",
-              "enum": [
-                "two_three",
-                "four_plus"
-              ]
+              "enum": ["two_three", "four_plus"]
             },
             "network": {
               "type": "array",
@@ -2714,12 +3096,7 @@
               }
             }
           },
-          "required": [
-            "stage",
-            "code",
-            "occurrences",
-            "network"
-          ],
+          "required": ["stage", "code", "occurrences", "network"],
           "additionalProperties": false
         },
         "system.json": {
@@ -2730,19 +3107,13 @@
           "properties": {
             "distribution": {
               "type": "string",
-              "enum": [
-                "installed",
-                "standalone"
-              ]
+              "enum": ["installed", "standalone"]
             },
             "op": {
               "const": "network"
             }
           },
-          "required": [
-            "distribution",
-            "op"
-          ],
+          "required": ["distribution", "op"],
           "additionalProperties": false
         },
         "timeline.json": {
@@ -2771,11 +3142,7 @@
                 ]
               }
             },
-            "required": [
-              "phase",
-              "state",
-              "elapsed"
-            ],
+            "required": ["phase", "state", "elapsed"],
             "additionalProperties": false
           }
         }
@@ -2788,6 +3155,444 @@
         "timeline.json"
       ],
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "manifest.json": {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "const": 4
+            },
+            "policy": {
+              "const": 4
+            },
+            "kind": {
+              "const": "auto"
+            },
+            "entries": {
+              "const": [
+                "summary.txt",
+                "fault.json",
+                "system.json",
+                "launcher.json",
+                "timeline.json"
+              ]
+            },
+            "release": {
+              "type": "string",
+              "pattern": "^v\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}$"
+            },
+            "family": {
+              "enum": [
+                "game.transfer",
+                "app.update",
+                "patch.failure",
+                "operation.failure"
+              ]
+            }
+          },
+          "required": [
+            "schema",
+            "policy",
+            "kind",
+            "entries",
+            "release",
+            "family"
+          ],
+          "additionalProperties": false
+        },
+        "summary.txt": {
+          "type": "string",
+          "maxLength": 4096
+        },
+        "fault.json": {
+          "type": "object",
+          "properties": {
+            "stage": {
+              "enum": [
+                "operation",
+                "verify_feed",
+                "verify_file",
+                "swap",
+                "rollback",
+                "range",
+                "readback",
+                "replace",
+                "launch",
+                "patch",
+                "fetch",
+                "write",
+                "persistent",
+                "panic"
+              ]
+            },
+            "code": {
+              "enum": [
+                "unknown",
+                "signature_invalid",
+                "hash_mismatch",
+                "replace_failed",
+                "restore_failed",
+                "bad_range",
+                "sharing_violation",
+                "access_denied",
+                "launch_failed",
+                "patch_failed",
+                "network",
+                "disk_full",
+                "partial_repair",
+                "patch_blocked",
+                "panic",
+                "patch_state",
+                "http_error",
+                "file_missing",
+                "path_too_long"
+              ]
+            },
+            "trace": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{16}$"
+            },
+            "advice": {
+              "$ref": "#/$defs/text"
+            },
+            "error": {
+              "type": "object",
+              "properties": {
+                "causes": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/cause"
+                  },
+                  "maxItems": 24,
+                  "minItems": 1
+                },
+                "redacted": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1125899906842624
+                },
+                "truncated": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1125899906842624
+                }
+              },
+              "required": ["causes", "redacted", "truncated"],
+              "additionalProperties": false
+            },
+            "dropped": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1125899906842624
+            },
+            "occurrences": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 129
+            },
+            "patch": {
+              "$ref": "#/$defs/patch_detail"
+            }
+          },
+          "required": [
+            "stage",
+            "code",
+            "trace",
+            "advice",
+            "error",
+            "dropped",
+            "occurrences"
+          ],
+          "additionalProperties": false
+        },
+        "system.json": {
+          "$ref": "#/$defs/system_detail"
+        },
+        "launcher.json": {
+          "type": "object",
+          "properties": {
+            "distribution": {
+              "enum": ["standalone", "installed"]
+            },
+            "op": {
+              "enum": [
+                "install",
+                "update",
+                "repair",
+                "launch",
+                "patch",
+                "check",
+                "apply",
+                "verify",
+                "sync",
+                "startup",
+                "other"
+              ]
+            },
+            "region": {
+              "$ref": "#/$defs/region"
+            },
+            "source": {
+              "enum": ["primary", "backup", "both", "unknown"]
+            },
+            "retries": {
+              "enum": ["0", "1", "2_3", "4_plus", "unknown"]
+            },
+            "resume": {
+              "enum": [
+                "none",
+                "accepted206",
+                "restart200",
+                "bad_range",
+                "complete_part",
+                "mixed",
+                "unknown"
+              ]
+            },
+            "limit_mib": {
+              "enum": ["off", "1", "5", "10", "25", "50", "mixed", "unknown"]
+            },
+            "build": {
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "enum": ["development", "release"]
+                },
+                "commit": {
+                  "type": "string",
+                  "pattern": "^([a-f0-9]{40}|unavailable)$"
+                },
+                "modified": {
+                  "const": 1
+                }
+              },
+              "required": ["mode", "commit"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["distribution", "op", "build"],
+          "additionalProperties": false
+        },
+        "timeline.json": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          },
+          "maxItems": 96,
+          "minItems": 1
+        }
+      },
+      "required": [
+        "manifest.json",
+        "summary.txt",
+        "fault.json",
+        "system.json",
+        "launcher.json",
+        "timeline.json"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "manifest.json": {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "const": 4
+            },
+            "policy": {
+              "const": 4
+            },
+            "kind": {
+              "const": "auto"
+            },
+            "entries": {
+              "const": ["application.log"]
+            },
+            "release": {
+              "type": "string",
+              "pattern": "^v\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}$"
+            },
+            "family": {
+              "const": "application.log"
+            },
+            "day": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 99999
+            },
+            "dropped": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            }
+          },
+          "required": [
+            "schema",
+            "policy",
+            "kind",
+            "entries",
+            "release",
+            "family",
+            "day",
+            "dropped"
+          ],
+          "additionalProperties": false
+        },
+        "application.log": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 96,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "at_ms": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1125899906842624
+              },
+              "duration_ms": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1125899906842624
+              },
+              "level": {
+                "enum": ["TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"]
+              },
+              "module": {
+                "enum": ["app", "game", "patch", "network", "diagnostics"]
+              },
+              "phase": {
+                "enum": [
+                  "operation",
+                  "directory",
+                  "running",
+                  "local_version",
+                  "probe",
+                  "manifest",
+                  "select",
+                  "download",
+                  "import",
+                  "version",
+                  "residual",
+                  "backup",
+                  "original",
+                  "cache",
+                  "merge",
+                  "hotfix",
+                  "write",
+                  "verify",
+                  "restore",
+                  "repair_pre",
+                  "repair_base",
+                  "repair_post",
+                  "availability",
+                  "inspect",
+                  "transport",
+                  "readback",
+                  "replace",
+                  "rollback",
+                  "parse",
+                  "rebuild",
+                  "process",
+                  "steam",
+                  "guard",
+                  "scan",
+                  "install",
+                  "check",
+                  "apply",
+                  "update",
+                  "verify_feed",
+                  "verify_file",
+                  "swap",
+                  "launch",
+                  "repair",
+                  "config",
+                  "migration",
+                  "export",
+                  "capture",
+                  "tracker",
+                  "database",
+                  "artwork",
+                  "tray",
+                  "startup",
+                  "window",
+                  "shutdown",
+                  "diagnostic",
+                  "panic",
+                  "read",
+                  "retry",
+                  "partial",
+                  "cleanup",
+                  "extract",
+                  "module"
+                ]
+              },
+              "result": {
+                "enum": [
+                  "start",
+                  "ok",
+                  "failed",
+                  "skipped",
+                  "retry",
+                  "cancelled",
+                  "waiting",
+                  "partial",
+                  "observed",
+                  "panic"
+                ]
+              },
+              "seq": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483648
+              },
+              "trace": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{16}$"
+              },
+              "action": {
+                "enum": [
+                  "startup",
+                  "shutdown",
+                  "config",
+                  "migration",
+                  "install",
+                  "update",
+                  "repair",
+                  "launch",
+                  "patch",
+                  "verify",
+                  "check",
+                  "apply",
+                  "artwork",
+                  "window",
+                  "tray",
+                  "diagnostic"
+                ]
+              }
+            },
+            "required": [
+              "at_ms",
+              "duration_ms",
+              "level",
+              "module",
+              "phase",
+              "result",
+              "seq",
+              "trace",
+              "action"
+            ]
+          }
+        }
+      },
+      "required": ["manifest.json", "application.log"]
     }
   ]
 }

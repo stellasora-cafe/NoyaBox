@@ -65,6 +65,7 @@ func (p *panel) installTray() *mygo.Tray {
 			{Label: "退出工具箱", Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
 		})})
 	if err != nil {
+		p.reports.Note("tray", "failed", err.Error())
 		p.record("创建系统托盘", err.Error())
 		return nil
 	}

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"os"
 	"path/filepath"
 	"strings"
@@ -309,6 +310,7 @@ func (s *twSession) run(ctx context.Context, action, packagePath string) (TWText
 		empty.BackupRoot = s.m.BackupRoot()
 	}
 	var hot twHotfix
+	evidence.Phase(ctx, "patch", "hotfix")
 	release, err := s.pin(ctx, action, &hot)
 	defer release()
 	if err != nil {
@@ -340,16 +342,19 @@ func (s *twSession) run(ctx context.Context, action, packagePath string) (TWText
 		if !filepath.IsAbs(packagePath) {
 			return current, errors.New("请选择完整的台服 .twp 离线包路径")
 		}
+		evidence.Phase(ctx, "patch", "import")
 		file, err := readLock(packagePath)
 		if err != nil {
 			return current, err
 		}
 		defer file.Close()
 		src := twSource{lock: s.lock, profile: s.m.Profile(), root: s.dir}
+		evidence.Phase(ctx, "patch", "parse")
 		if err = src.open(file); err != nil {
 			return current, err
 		}
 		if current.Installed() {
+			evidence.Note(ctx, evidence.Step{Phase: "apply", Result: "skipped", Detail: "已经安装"})
 			return current, nil
 		}
 		if current.Managed {
@@ -392,6 +397,7 @@ func RunTWText(ctx context.Context, dataDir, dir, action, packagePath string) (T
 }
 
 func runTWText(ctx context.Context, dataDir, dir, action, packagePath string) (TWTextResult, error) {
+	evidence.Phase(ctx, "patch", "inspect")
 	lock, err := reviewedTW()
 	if err != nil {
 		return TWTextResult{}, err
@@ -400,6 +406,7 @@ func runTWText(ctx context.Context, dataDir, dir, action, packagePath string) (T
 	if err != nil {
 		return TWTextResult{}, err
 	}
+	evidence.Phase(ctx, "patch", action)
 	return session.run(ctx, action, packagePath)
 }
 

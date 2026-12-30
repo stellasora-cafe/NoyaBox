@@ -24,7 +24,7 @@ func TestDiagnosticSettingsAndFault(t *testing.T) {
 	v := ui.NewTester(p.view, launcherMinWidth, launcherMinHeight)
 	clickDashboard(t, v, "设置")
 	clickDashboard(t, v, "本地诊断")
-	if item, ok := v.AccessNamed("了解并开启"); !ok || !item.Disabled {
+	if item, ok := v.AccessNamed("帮助改进尘沙工具箱"); !ok || !item.Disabled {
 		t.Fatal("unconfigured service must stay disabled", v.Texts())
 	}
 	captureDiagnostic(t, v, "-local")
@@ -45,14 +45,14 @@ func TestDiagnosticSettingsAndFault(t *testing.T) {
 			body = text
 		}
 	}
-	for _, want := range []string{p.selected.Event.IssueID, "仅本机", "请附问题 ID 向星塔咖啡厅反馈（Issue 或 QQ 群），勿联系游戏官方。"} {
+	for _, want := range []string{"仅本机", "Issue 或 QQ 群"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("missing %q in fault dialog", want)
 		}
 	}
 	for _, scale := range []float32{1, 1.5, 2} {
 		v.SetScale(scale)
-		for _, label := range []string{body, "复制问题 ID", "提交 Issue", "导出诊断包"} {
+		for _, label := range []string{body, "提交 Issue", "导出诊断包"} {
 			a, ok := v.AccessNamed(label)
 			if !ok || a.Disabled || clippedDiagnostic(a) {
 				t.Fatalf("missing or clipped at scale %g: %q", scale, label)
@@ -69,16 +69,15 @@ func TestDiagnosticSettingsAndFault(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	clickDashboard(t, v, "复制问题 ID")
-	if v.Clipboard() != p.selected.Event.IssueID || !d.ValidReference(v.Clipboard()) {
-		t.Fatal("clipboard mismatch")
+	if v.HasText("复制问题 ID") || strings.Contains(body, p.selected.Event.Local) || strings.Contains(body, "问题 ID") {
+		t.Fatal("unconfirmed ID exposed")
 	}
 	orig := openIssuePage
 	defer func() { openIssuePage = orig }()
 	var link string
 	openIssuePage = func(url string) error { link = url; return nil }
 	clickDashboard(t, v, "提交 Issue")
-	if !strings.Contains(link, v.Clipboard()) || !strings.Contains(link, "sharing_violation") {
+	if strings.Contains(link, p.selected.Event.Local) || !strings.Contains(link, "sharing_violation") {
 		t.Fatal("wrong Issue")
 	}
 	clickDashboard(t, v, "导出诊断包")
@@ -114,6 +113,9 @@ func TestDiagnosticPlainLanguage(t *testing.T) {
 		if !strings.Contains(privacyDetail, word) {
 			t.Errorf("missing %q", word)
 		}
+	}
+	if strings.Contains(singleReportNotice(reviewedNotice), "首次开启") || !strings.Contains(singleReportNotice(reviewedNotice), shortNotice) || singleReportNotice("其他发行告知") != "其他发行告知" || !strings.Contains(reportDetails(reviewedNotice), "崩溃报告下次启动时发送") {
+		t.Fatal("incorrect recovery or single-upload notice")
 	}
 	if !strings.Contains(reportDetails("其他发行告知"), "其他发行告知") || strings.Contains(reportDetails(reviewedNotice), reviewedNotice) {
 		t.Fatal("incorrect release notice mapping")

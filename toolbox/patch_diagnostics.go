@@ -114,7 +114,9 @@ func (p *panel) recordAvailability(s locSnapshot, a evidence.Patch, grant uint64
 	if k == d.PatchBlocked || k == d.PatchSummary {
 		snap.Identify()
 	}
-	p.current = snap
+	if p.current.Event.Local == "" {
+		p.current = snap
+	}
 	p.reports.Record(snap, grant)
 }
 func patchSummary(e d.Event) string {
@@ -124,4 +126,12 @@ func patchSummary(e d.Event) string {
 	}
 	c := a.Counts
 	return fmt.Sprintf("\n候选 %d，缺失 %d，已有 %d，写入 %d，还原 %d。\n仅核对文件，游戏画面请在游戏内确认。", c.Candidates, c.Missing, c.Present, c.Written, c.Restored)
+}
+
+func waitingPatch(a evidence.Patch) bool {
+	switch a.Reason {
+	case "waiting_update", "unpublished", "maintenance", "no_modules", "preload":
+		return true
+	}
+	return a.Stage == "version" && a.Reason == "mismatch" && (a.Probe == "maintenance" || a.Probe == "update")
 }

@@ -4,6 +4,7 @@ package toolbox
 import (
 	"context"
 	"strings"
+	"time"
 
 	d "github.com/stellasora-cafe/noyabox/internal/diagnostics"
 	"github.com/stellasora-cafe/noyabox/internal/evidence"
@@ -57,7 +58,20 @@ func (p *panel) offerBusy() bool {
 	return p.installingUpdate || p.toolboxChecking || p.scanning || p.updateBlocked() || p.alertTitle != "" || p.regionsOpen || p.locLoading || p.restarting || p.overlayBusy != nil && p.overlayBusy()
 }
 func (p *panel) tryOffer() {
-	if p.reports == nil || p.checkingPrompt || p.checkedPrompt && !p.offerReady || p.offerBusy() || p.tools || p.diagnostics || p.settingsOpen {
+	if p.reports == nil || p.checkingPrompt || p.offerBusy() || p.tools || p.diagnostics || p.settingsOpen {
+		return
+	}
+	if crash := p.reports.TakeCrash(); crash != nil {
+		p.offerReady = false
+		p.current = *crash
+		if !p.reports.Preferences().NoPrompt {
+			p.selected = *crash
+			p.prompt = "fault"
+			p.reportChange()
+		}
+		return
+	}
+	if p.checkedPrompt && !p.offerReady && (p.offerRetryAt.IsZero() || time.Now().Before(p.offerRetryAt)) {
 		return
 	}
 	if p.offerReady {
@@ -78,6 +92,7 @@ func (p *panel) checkOffer(manual bool) {
 		return
 	}
 	p.checkingPrompt = true
+	p.offerRetryAt = time.Time{}
 	p.checkedPrompt = true
 	p.offerReady = false
 	p.notice = ""
@@ -96,10 +111,18 @@ func (p *panel) checkOffer(manual bool) {
 			}
 		} else if manual {
 			p.notice = "暂时无法开启，仍可导出到本机。"
+		} else {
+			// Reuse the visible-window heartbeat. No timer or persisted decision
+			// on a transient failure, and no periodic probing after this budget.
+			delays := [...]time.Duration{6 * time.Second, 30 * time.Second, 2 * time.Minute}
+			if p.offerFailures < len(delays) {
+				p.offerRetryAt = time.Now().Add(delays[p.offerFailures])
+				p.offerFailures++
+			}
 		}
 		p.reportChange()
 	}
-	if availabilityStub != nil {
+	if availabilityStub != nil && !useFixtureTransport {
 		end(availabilityStub())
 		return
 	}
@@ -112,3 +135,4 @@ func (p *panel) checkOffer(manual bool) {
 
 // Non-nil only in synthetic UI tests.
 var availabilityStub func() bool
+var useFixtureTransport bool

@@ -155,7 +155,7 @@ func (m *Manager) fetchBase(ctx context.Context, target packfeed.Release) ([]byt
 		return nil, nil
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("基础包检查失败 HTTP %d", resp.StatusCode)
+		return nil, evidence.Status(fmt.Errorf("基础包检查失败 HTTP %d", resp.StatusCode), resp.StatusCode)
 	}
 	return readBase(resp.Body)
 }

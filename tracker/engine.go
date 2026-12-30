@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"io"
 	"net/http"
 	"os"
@@ -174,7 +175,18 @@ func (e *engine) call(ctx context.Context, method string, data json.RawMessage) 
 		}
 	}
 	exclusive := method != "affinity.read" && method != "roster.read" && !(method == "resources.sync" && p.Background)
-	return e.jobs.start(label, exclusive, func(progress func(string)) (any, error) { return e.runJob(e.ctx, method, p, progress) })
+	jobCtx := evidence.Carry(e.ctx, ctx)
+	return e.jobs.start(label, exclusive, func(progress func(string)) (any, error) {
+		defer evidence.Guard(jobCtx)
+		phase := map[string]string{"records.capture": "capture", "records.import": "import", "records.export": "export", "records.share": "export"}[method]
+		if phase == "" {
+			phase = "database"
+		}
+		evidence.Phase(jobCtx, "tracker", phase)
+		evidence.Note(jobCtx, evidence.Step{Detail: method})
+		result, err := e.runJob(jobCtx, method, p, progress)
+		return result, evidence.Capture(err)
+	})
 }
 
 func (e *engine) changed() {

@@ -24,10 +24,12 @@ func (m *Manager) ApplyAdaptive(ctx context.Context, dir string, modules []strin
 func (m *Manager) applyAdaptive(ctx context.Context, dir string, modules []string, progress func(string, int, int), probe func(context.Context, string) (AdaptiveSnapshot, error)) (*ApplyResult, error) {
 	evidence.Mark(ctx, "inspect", "read_failed")
 	p := m.effectiveProfile()
+	evidence.Phase(ctx, "patch", "running")
 	dir, err := p.StoppedGame(dir)
 	if err != nil {
 		return nil, err
 	}
+	evidence.Phase(ctx, "patch", "local_version")
 	state, err := m.Inspect(dir)
 	if err != nil {
 		return nil, err
@@ -72,6 +74,7 @@ func (m *Manager) applyAdaptive(ctx context.Context, dir string, modules []strin
 	if err != nil {
 		return nil, err
 	}
+	evidence.Phase(ctx, "patch", "parse")
 	a, err := ReadAdaptivePlan(z, p)
 	if err != nil {
 		return nil, err
@@ -95,6 +98,7 @@ func (m *Manager) applyAdaptive(ctx context.Context, dir string, modules []strin
 	id := m.adaptiveID(snap.Local.ResVer)
 	jp := p.GameTag == "StellaSora_JP"
 	installed := state.State.HotfixRevision()
+	evidence.Note(ctx, evidence.Step{Detail: "已安装热更", Metrics: map[string]int64{"revision": int64(installed), "modules": int64(len(modules))}})
 	if state.HasPatchedFiles && (!m.AdaptiveInstalled(state) || !state.BackupComplete) {
 		evidence.Mark(ctx, "residual", "stale_patch")
 		if !state.BackupComplete {
@@ -201,12 +205,15 @@ func (m *Manager) applyAdaptive(ctx context.Context, dir string, modules []strin
 	if err != nil {
 		return nil, err
 	}
+	if status.verificationErr != nil {
+		return nil, status.verificationErr
+	}
 	if !status.BackupComplete || status.State.ReleaseID != id || len(status.State.Files) == 0 {
 		return nil, errors.New("补丁或备份未通过安装后验证")
 	}
 	for name := range status.State.Files {
 		if status.Files[name] != "patched" {
-			return nil, fmt.Errorf("安装后验证失败 %s", name)
+			return nil, evidence.WithFile(fmt.Errorf("安装后验证失败 %s", status.Files[name]), evidence.SHA(name, status.State.Files[name].PatchedSHA256, ""))
 		}
 	}
 	progress("已完成自适应安装与验证", 5, 5)

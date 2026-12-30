@@ -29,10 +29,17 @@ const stateFile = "noyabox-reports.bin"
 const grantFile = "noyabox-diagnostic-consent"
 const day = 86400
 
+// Allow for base64 expansion of two automatic faults, three confirmed
+// uploads, a daily batch, and the protected receipt index.
+const maxStateBytes = 640 << 10
+
 type entry struct {
+	Manual                     bool   `json:",omitempty"` // Identifies one-shot entries to discard at startup.
+	Limited                    bool   `json:",omitempty"` // Explicit server quota refusal, never an ambiguous upload.
+	Schema                     int    `json:",omitempty"`
 	RetentionDays              int64  `json:",omitempty"`
 	Release                    string `json:",omitempty"`
-	Nonce                      string `json:",omitempty"`
+	Local                      string `json:",omitempty"`
 	Expires                    int64  `json:",omitempty"`
 	Created, Next              int64
 	Kind                       Kind
@@ -43,6 +50,7 @@ type entry struct {
 	Checking                   bool
 }
 type Item struct {
+	Local              string
 	Release            string
 	Created            int64
 	State, ID          string
@@ -54,15 +62,21 @@ type hit struct {
 	Key string
 }
 type persistent struct {
-	Policy       string
-	Items        []entry
-	Recent, Sent []hit
+	Current, Previous dailyBatch
+	Sealed            int64
+	Policy            string
+	Items             []entry
+	Recent, Sent      []hit
 }
 type job struct {
 	Snap  Snapshot
 	Epoch uint64
 }
 type Manager struct {
+	journal            *journal
+	recovered          *Snapshot
+	recovering         string
+	deciding           map[string]int
 	mu                 sync.Mutex
 	dir, base, release string
 	state              persistent
@@ -123,6 +137,10 @@ func save(dir, name string, data []byte) error {
 	return r.Rename(tmp, name)
 }
 func Open(ctx context.Context, dir, release string, enabledBuild bool, notify func()) *Manager {
+	return OpenApplication(ctx, dir, release, enabledBuild, false, notify)
+}
+
+func OpenApplication(ctx context.Context, dir, release string, enabledBuild, installed bool, notify func()) *Manager {
 	m := &Manager{dir: dir, release: release, secure: protect, ctx: ctx, notify: notify, done: make(chan struct{}), events: make(chan job, 128), generation: 1}
 	u, err := url.Parse(Endpoint)
 	if enabledBuild && releaseRE.MatchString(release) && err == nil && u.Hostname() != "" && u.User == nil && u.Scheme == "https" && Endpoint == "https://"+u.Host && strings.TrimSpace(Disclosure) != "" {
@@ -133,18 +151,20 @@ func Open(ctx context.Context, dir, release string, enabledBuild bool, notify fu
 		}
 	}
 	_ = json.Unmarshal(read(dir, preferencesFile, 256), &m.prefs)
+	m.journal = &journal{dir: dir, session: evidence.ID(), disabled: m.prefs.NoLog, wake: make(chan struct{}, 1)}
 	var logs []Event
-	if !m.prefs.NoLog && json.Unmarshal(read(dir, historyFile, 64<<10), &logs) == nil {
+	if !m.prefs.NoLog && json.Unmarshal(read(dir, historyFile, 2<<20), &logs) == nil {
 		for _, e := range logs {
 			if e.Valid() {
 				m.logs = append(m.logs, e)
 			}
 		}
 	}
-	if raw, e := m.secure(read(dir, stateFile, 128<<10), false); e == nil {
+	if raw, e := m.secure(read(dir, stateFile, maxStateBytes), false); e == nil {
 		var p persistent
-		if json.Unmarshal(raw, &p) == nil && len(p.Items) <= 32 {
+		if json.Unmarshal(raw, &p) == nil && len(p.Items) <= maxEntries {
 			m.state = p
+			m.cancelPending(true)
 		}
 	}
 	m.on = m.base != "" && m.state.Policy == m.scope() && string(read(dir, grantFile, 4096)) == m.scope()
@@ -160,6 +180,11 @@ func Open(ctx context.Context, dir, release string, enabledBuild bool, notify fu
 			_ = m.persist()
 		}
 	}
+	if m.on {
+		m.dailyConsent(true, 0)
+	}
+	m.startSession()
+	m.restoreCrash(installed)
 	m.dirty = true
 	m.trim(time.Now().Unix())
 	go m.loop()
@@ -182,13 +207,13 @@ func (m *Manager) Status() (bool, bool, uint64, []Item) {
 	var list []Item
 	for _, p := range m.state.Items {
 		state := p.State
-		if state == "received" && p.receiptUntil() <= time.Now().Unix() {
+		if state == "received" && (p.receiptUntil() <= time.Now().Unix() || p.Expires <= time.Now().Unix()) {
 			state = "expired"
 		}
-		if !ValidReference(p.ID) {
+		if p.Kind == DailyLog || state != "received" || p.Origin != m.base || !token.MatchString(p.Receipt) || !ValidReference(p.ID) {
 			p.ID = ""
 		}
-		list = append(list, Item{p.Release, p.Created, state, p.ID, p.Kind, p.Body != nil, p.Origin == m.base && p.Receipt != "" && state != "deleted" && state != "expired"})
+		list = append(list, Item{p.Local, p.Release, p.Created, state, p.ID, p.Kind, p.Body != nil, p.Origin == m.base && p.Receipt != "" && state != "deleted" && state != "expired"})
 	}
 	return m.base != "", m.on, m.generation, list
 }
@@ -204,22 +229,49 @@ func (m *Manager) Configure(next Preferences) error {
 	if err := save(m.dir, preferencesFile, b); err != nil {
 		return err
 	}
+	if next.NoLog != m.prefs.NoLog {
+		m.journal.reset(next.NoLog)
+	}
 	m.prefs = next
 	if next.NoLog {
+		m.recovered = nil
 		m.logs = nil
 		return save(m.dir, historyFile, []byte("[]"))
 	}
 	return nil
 }
 func (m *Manager) Recent() []Event { m.mu.Lock(); defer m.mu.Unlock(); return slices.Clone(m.logs) }
-func (m *Manager) Clear()          { m.mu.Lock(); defer m.mu.Unlock(); m.logs = nil; m.dirty = true }
+func (m *Manager) Clear() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.logs = nil
+	m.recovered = nil
+	m.dirty = true
+	m.journal.reset(m.prefs.NoLog)
+}
 func (m *Manager) Record(s Snapshot, epoch uint64) {
 	if m == nil || !s.Event.Valid() {
 		return
 	}
+	if r := s.Event.Record; r != nil && r.Fault != nil {
+		// Don't offer a competing manual submission while the worker is
+		// deciding whether this same operation will be sent automatically.
+		if s.Event.remote() && s.Event.Local != "" {
+			m.mu.Lock()
+			if m.deciding == nil {
+				m.deciding = make(map[string]int)
+			}
+			m.deciding[s.Event.Local]++
+			m.mu.Unlock()
+		}
+		m.journal.push(logRow{Trace: r.ID, Action: s.Event.Op, Region: s.Event.Region, Step: r.Steps[len(r.Steps)-1], Fault: r.Fault})
+	}
 	select {
 	case m.events <- job{s, epoch}:
 	default:
+		if s.Event.Record != nil && s.Event.Record.Fault != nil {
+			m.process(job{s, epoch}, time.Now().Unix())
+		}
 	}
 }
 func (m *Manager) persist() error {
@@ -228,7 +280,7 @@ func (m *Manager) persist() error {
 		return err
 	}
 	data, err := m.secure(b, true)
-	if err != nil || len(data) > 128<<10 {
+	if err != nil || len(data) > maxStateBytes {
 		return ErrInvalid
 	}
 	return save(m.dir, stateFile, data)
@@ -238,12 +290,19 @@ func (m *Manager) drop() {
 		m.stopSample()
 		m.stopSample = nil
 	}
+	m.dailyConsent(false, 0)
 	m.state.Policy = ""
 	m.state.Recent = nil
+	m.cancelPending(false)
+}
+
+// Consent for a manual upload never survives a restart, even if automatic
+// reports remain enabled. Preserve deletion credentials for ambiguous POSTs.
+func (m *Manager) cancelPending(manualOnly bool) {
 	for i, p := range m.state.Items {
-		if p.Body != nil {
+		if p.Body != nil && (!manualOnly || p.Manual) {
 			p.Body = nil
-			p.Nonce = ""
+
 			p.Upload = ""
 			p.State = "cancelled"
 			if p.Checking {
@@ -299,6 +358,7 @@ func (m *Manager) Set(on bool) error {
 			return err
 		}
 		m.on = true
+		m.startDaily()
 		m.startSample()
 		return nil
 	}
@@ -325,19 +385,19 @@ func (m *Manager) Set(on bool) error {
 	}
 	return err
 }
-func (m *Manager) Act(created int64, remove bool) error {
+func (m *Manager) Act(created int64, remove bool, local ...string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for i := range m.state.Items {
 		p := &m.state.Items[i]
-		if p.Created != created {
+		if p.Created != created || len(local) > 0 && p.Local != local[0] {
 			continue
 		}
 		if m.cancel != nil {
 			m.cancel()
 		}
 		p.Body = nil
-		p.Nonce = ""
+
 		p.Upload = ""
 		p.State = "cancelled"
 		if p.Checking {
@@ -352,11 +412,11 @@ func (m *Manager) Act(created int64, remove bool) error {
 	}
 	return ErrInvalid
 }
-func (m *Manager) Preview(created int64) []byte {
+func (m *Manager) Preview(created int64, local ...string) []byte {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, p := range m.state.Items {
-		if p.Created == created {
+		if p.Created == created && (len(local) == 0 || p.Local == local[0]) {
 			return slices.Clone(p.Body)
 		}
 	}
@@ -383,7 +443,7 @@ func (m *Manager) trim(now int64) {
 	}
 	p := &m.state
 	p.Recent = slices.DeleteFunc(p.Recent, func(h hit) bool { return h.At <= now-1800 })
-	p.Sent = slices.DeleteFunc(p.Sent, func(h hit) bool { return h.At <= now-7*day })
+	p.Sent = slices.DeleteFunc(p.Sent, func(h hit) bool { return h.Key == "once" || h.At <= now-7*day })
 	hadItems := len(p.Items) > 0
 	p.Items = slices.DeleteFunc(p.Items, func(e entry) bool {
 		return e.Created <= now-30*day && (e.Receipt == "" || e.receiptUntil() <= now)
@@ -395,7 +455,7 @@ func (m *Manager) trim(now int64) {
 		e := &p.Items[i]
 		if e.Body != nil && (e.Created <= now-day || e.Created > now) {
 			e.State = "expired"
-			e.Nonce = ""
+
 			e.Body = nil
 			e.Upload = ""
 		}
@@ -406,14 +466,27 @@ func (m *Manager) trim(now int64) {
 	}
 }
 func (m *Manager) process(j job, now int64) {
-	if j.Snap.Event.Kind.Remote() {
+	if j.Snap.Event.remote() {
 		j.Snap.Identify()
 	}
 	e := j.Snap.Event
-	e.At = now
+	// A recovered crash is already in history with its original timestamp.
+	recovered := e.Kind == Crash && e.At != 0
+	if !recovered {
+		e.At = now
+	} else {
+		defer m.finishRecovery(e.Local, j.Epoch)
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if !m.prefs.NoLog {
+	if n := m.deciding[e.Local]; n > 0 {
+		defer func() {
+			if m.deciding[e.Local]--; m.deciding[e.Local] == 0 {
+				delete(m.deciding, e.Local)
+			}
+		}()
+	}
+	if !recovered && !m.prefs.NoLog {
 		m.logs = append(m.logs, e)
 	}
 	m.dirty = true
@@ -427,10 +500,28 @@ func (m *Manager) process(j job, now int64) {
 		m.state.Recent = slices.DeleteFunc(m.state.Recent, func(h hit) bool { return strings.HasPrefix(h.Key, prefix) })
 	}
 	p := &m.state
-	if !m.on || !e.Kind.Remote() || !token.MatchString(j.Snap.nonce) || reference(j.Snap.nonce) != e.IssueID || j.Epoch != m.generation || m.ctx.Err() != nil {
+	if !m.on || !e.remote() || !localRef.MatchString(e.Local) || j.Epoch != m.generation || m.ctx.Err() != nil {
 		return
 	}
 	key := Number(int(e.Kind)) + "/" + e.Region + "/" + e.Op
+	if e.schema() == 4 {
+		for _, c := range e.Record.Fault.Causes {
+			if c.Errno > 0 || c.HTTP > 0 {
+				key += "/" + Number(int(c.Errno)) + "/" + Number(c.HTTP)
+				break
+			}
+		}
+	}
+	if e.Kind == Crash {
+		// Different failing frames in the same operation are independent faults.
+		for _, c := range e.Record.Fault.Causes {
+			if len(c.Stack) > 0 {
+				sum := sha256.Sum256([]byte(c.Type + "/" + c.Stack[0]))
+				key += "/" + hex.EncodeToString(sum[:8])
+				break
+			}
+		}
+	}
 	if e.Patch != nil {
 		key += "/" + e.Patch.Stage + "/" + e.Patch.Reason + "/" + e.Patch.Local.Game + "/" + Number(e.Patch.Revision)
 	}
@@ -453,30 +544,38 @@ func (m *Manager) process(j job, now int64) {
 	if len(p.Recent) > 128 {
 		p.Recent = p.Recent[1:]
 	}
-	if count < 2 && e.Kind != Signature && e.Kind != Restore {
+	if e.Record == nil && count < 2 && e.Kind != Signature && e.Kind != Restore {
 		return
 	}
-	if len(p.Sent) >= 5 || len(p.Items) >= 32 {
-		return
-	}
-	daily, pending := 0, 0
-	for _, h := range p.Sent {
-		if now-h.At < day {
-			if h.Key == key {
-				return
+	// Recheck after the unlocked system probe. Two failures may finish
+	// within the same second, but each has an independent operation ID.
+	eligible := func() bool {
+		if len(p.Sent) >= 5 || len(p.Items) >= maxEntries {
+			return false
+		}
+		daily, pending := 0, 0
+		for _, h := range p.Sent {
+			if now-h.At < day {
+				if h.Key == key {
+					return false
+				}
+				daily++
 			}
-			daily++
 		}
+		for _, i := range p.Items {
+			if i.Body != nil && i.Kind != DailyLog && !i.Manual {
+				pending++
+			}
+			if i.Local == e.Local {
+				return false
+			}
+		}
+		if daily >= 2 || pending >= 2 {
+			return false
+		}
+		return true
 	}
-	for _, i := range p.Items {
-		if i.Body != nil {
-			pending++
-		}
-		if i.Created == now || i.ID == e.IssueID {
-			return
-		}
-	}
-	if daily >= 2 || pending >= 2 {
+	if !eligible() {
 		return
 	}
 	m.mu.Unlock()
@@ -487,25 +586,34 @@ func (m *Manager) process(j job, now int64) {
 	if err != nil || zipErr != nil || !m.on || m.generation != j.Epoch || m.ctx.Err() != nil {
 		return
 	}
-	p.Items = append(p.Items, entry{RetentionDays: remoteDays, Release: m.release, ID: e.IssueID, Nonce: j.Snap.nonce, Origin: m.base, Created: now, Next: time.Now().Unix() + 61, State: "pending", Kind: e.Kind, Body: data})
+	if !eligible() {
+		return
+	}
+	delay := int64(61)
+	if e.schema() == 4 {
+		delay = 1
+	}
+	p.Items = append(p.Items, entry{Schema: e.schema(), RetentionDays: remoteDays, Release: m.release, Local: e.Local, Origin: m.base, Created: now, Next: time.Now().Unix() + delay, State: "pending", Kind: e.Kind, Body: data})
 	p.Sent = append(p.Sent, hit{now, key})
 	if m.persist() != nil {
 		p.Items = p.Items[:len(p.Items)-1]
+		p.Sent = p.Sent[:len(p.Sent)-1]
 	}
 }
 func (m *Manager) flush(now int64, force bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.rotateDaily(now, m.ctx != nil && m.ctx.Err() != nil)
 	if !m.dirty && !m.erased && (!force || len(m.logs) == 0 && len(m.state.Items) == 0) {
 		return
 	}
 	m.trim(now)
 	b, _ := json.Marshal(m.logs)
-	for len(b) > 64<<10 && len(m.logs) > 0 {
+	for len(b) > 2<<20 && len(m.logs) > 0 {
 		m.logs = m.logs[1:]
 		b, _ = json.Marshal(m.logs)
 	}
-	if len(b) <= 64<<10 {
+	if len(b) <= 2<<20 {
 		if !m.prefs.NoLog {
 			_ = save(m.dir, historyFile, b)
 		}
@@ -519,6 +627,11 @@ func (m *Manager) flush(now int64, force bool) {
 }
 func (m *Manager) loop() {
 	defer close(m.done)
+	defer m.stopSession()
+	var wake <-chan struct{}
+	if m.journal != nil {
+		wake = m.journal.wake
+	}
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	for {
@@ -530,14 +643,25 @@ func (m *Manager) loop() {
 			if done != nil {
 				<-done
 			}
+			for len(m.events) > 0 {
+				m.process(<-m.events, time.Now().Unix())
+			}
 			m.flush(time.Now().Unix(), false)
 			return
+		case <-wake:
+			m.journal.flush()
 		case j := <-m.events:
 			m.process(j, time.Now().Unix())
-			m.notify()
+			if j.Snap.Event.Record != nil && j.Snap.Event.Record.Fault != nil {
+				m.flush(time.Now().Unix(), false)
+			}
+			if m.notify != nil {
+				m.notify()
+			}
 		case t := <-tick.C:
+			m.journal.flush()
 			m.flush(t.Unix(), t.Unix()%60 == 0)
-			if m.send(t.Unix()) {
+			if m.send(t.Unix()) && m.notify != nil {
 				m.notify()
 			}
 		}

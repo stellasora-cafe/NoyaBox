@@ -136,7 +136,7 @@ func (m *Manager) sendSample(ctx context.Context, delays ...time.Duration) {
 		return
 	}
 	for attempt := 0; ctx.Err() == nil; attempt++ {
-		_, code := m.request(ctx, "hardware", "", body)
+		_, code := m.request(ctx, "hardware", "", "", body)
 		if attempt >= len(delays) || (code != 0 && code != 429 && code < 500) {
 			return
 		}

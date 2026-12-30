@@ -54,7 +54,10 @@ func replaceFailure(err error, update bool) error {
 
 type diagnosticEvent struct{ Action string }
 type reportUI struct {
+	submission                                d.Submission
 	checkedPrompt, checkingPrompt, offerReady bool
+	offerRetryAt                              time.Time
+	offerFailures                             int
 	overlayBusy                               func() bool
 	lastMinute                                int64
 	lastRepair                                repairObservation
@@ -79,7 +82,7 @@ func transportFailure(err error) bool {
 }
 func partialRepair(summary string, err error) error {
 	wrapped := fmt.Errorf("%s\n热更层修复未完成：%w", summary, err)
-	if errors.Is(err, context.Canceled) || transportFailure(err) {
+	if evidence.IsCanceled(err) || transportFailure(err) {
 		return wrapped
 	}
 	return diagnosed{d.PartialRepair, wrapped}
@@ -139,13 +142,13 @@ func (p *panel) initReports() {
 	if availabilityStub != nil && d.Endpoint == "https://test.invalid" {
 		version, configured = "v0.0.2", true
 	}
-	p.reports = d.Open(ctx, p.dataDirectory, version, configured && toolboxAgreement.version == d.AgreementVersion, func() {
+	p.reports = d.OpenApplication(ctx, p.dataDirectory, version, configured && toolboxAgreement.version == d.AgreementVersion, installedToolbox(), func() {
 		p.render(ctx, func() {
 			p.reportVersion++
 			_, _, _, items := p.reports.Status()
 			if len(items) > 0 {
 				item := items[len(items)-1]
-				if item.Pending && p.prompt == "" {
+				if item.Pending && item.Kind != d.DailyLog && p.prompt == "" {
 					p.status = "故障报告待发送，可在「本地诊断」中预览或取消。"
 				}
 			}
@@ -164,6 +167,7 @@ func (p *panel) recordRegion(r launcherRegion, action, _ string) {
 
 type operation struct {
 	trace   *evidence.Trace
+	action  string
 	snap    d.Snapshot
 	epoch   uint64
 	started time.Time
@@ -172,7 +176,7 @@ type operation struct {
 
 func (p *panel) beginReport(action string) operation {
 	_, _, epoch, _ := p.reports.Status()
-	op := map[string]string{installGame: "install", repairGame: "repair", updateGame: "update", "check": "check", "apply": "apply"}[action]
+	op := map[string]string{installGame: "install", repairGame: "repair", updateGame: "update", verifyGame: "verify", "check": "check", "apply": "apply"}[action]
 	if startsGame(action) {
 		op = "launch"
 	} else if isLocAction(action) {
@@ -181,13 +185,20 @@ func (p *panel) beginReport(action string) operation {
 	if op == "" {
 		op = "other"
 	}
-	return operation{nil, d.Snapshot{Event: d.Event{Op: op, Region: string(p.region), Elapsed: d.Unknown}, Release: currentToolboxVersion(), Installed: installedToolbox(), Directory: p.directory}, epoch, time.Now(), p.rateLimit}
+	return operation{nil, action, d.Snapshot{Event: d.Event{Op: op, Region: string(p.region), Elapsed: d.Unknown}, Release: currentToolboxVersion(), Installed: installedToolbox(), Directory: p.directory}, epoch, time.Now(), p.rateLimit}
 }
-func (o operation) finish(p *panel, err error, rate *downloadRate) {
+func (o operation) finish(p *panel, err error, rate *downloadRate) *d.Snapshot {
 	var decision *launchDecision
 	var modified modifiedAssetsError
-	if p.reports == nil || errors.Is(err, context.Canceled) || errors.As(err, &decision) || errors.As(err, &modified) {
-		return
+	if p.reports == nil || evidence.IsCanceled(err) || (errors.As(err, &decision) && decision.cause == nil) || errors.As(err, &modified) {
+		if o.trace != nil {
+			result := "skipped"
+			if evidence.IsCanceled(err) {
+				result = "cancelled"
+			}
+			o.trace.Finish(result, nil)
+		}
+		return nil
 	}
 	e := &o.snap.Event
 	e.Elapsed = d.Duration(time.Since(o.started))
@@ -200,14 +211,19 @@ func (o operation) finish(p *panel, err error, rate *downloadRate) {
 		e.Kind = cause.kind
 	case errors.Is(err, syscall.Errno(112)):
 		e.Kind = d.Space
+	case rate != nil && rate.sources.Load() != 0 && (e.Op == "install" || e.Op == "update" || e.Op == "repair") && evidence.StatusCode(err) >= 400:
+		e.Kind = d.TransferHTTP
 	case offline:
 		e.Kind = d.Network
+		if rate != nil && rate.sources.Load() != 0 && (e.Op == "install" || e.Op == "update" || e.Op == "repair") {
+			e.Kind = d.TransferNetwork
+		}
 	case e.Op == "launch":
 		e.Kind = d.Launch
 	case e.Op == "patch":
 		e.Kind = d.Patch
 	}
-	if o.trace != nil {
+	if o.trace != nil && o.trace.Snapshot().Stage != "" && o.trace.Snapshot().Valid(e.Region) {
 		a := o.trace.Snapshot()
 		var fault *evidence.PatchError
 		if errors.As(err, &fault) {
@@ -235,7 +251,10 @@ func (o operation) finish(p *panel, err error, rate *downloadRate) {
 	} else if e.Op == "check" || e.Op == "apply" {
 		e.Op = "other"
 	}
-	if e.Kind.Rule().Family == "game.transfer" && rate != nil {
+	if e.Kind.Rule().Family == "game.transfer" {
+		if rate == nil {
+			rate = &downloadRate{}
+		}
 		e.Limit = d.Number(o.limit)
 		if o.limit == 0 {
 			e.Limit = "off"
@@ -247,16 +266,65 @@ func (o operation) finish(p *panel, err error, rate *downloadRate) {
 		e.Source = []string{"unknown", "primary", "backup", "both"}[rate.sources.Load()]
 		e.Retries = []string{"0", "1", "2_3", "2_3", "4_plus"}[min(4, rate.retries.Load())]
 	}
-	if !e.Valid() {
-		return
+	if o.trace != nil {
+		result := "ok"
+		if err != nil {
+			result = "failed"
+		}
+		if err != nil && e.Patch != nil && waitingPatch(*e.Patch) {
+			result = "waiting"
+			e.Kind = d.PatchWaiting
+		}
+		if result == "waiting" {
+			o.trace.Finish(result, nil)
+		} else {
+			r := o.trace.Finish(result, err)
+			if err != nil {
+				e.Record = &r
+				e.Advice = evidence.Clean(actionFailureDetail(o.action, err))
+				if e.Kind.Rule().Family == "app.update" {
+					e.Advice = e.Kind.Rule().Tip
+				}
+				if e.Op == "sync" {
+					e.Advice = "操作未完成，请检查招募档案和文件格式。"
+				}
+				if e.Patch != nil && !offline {
+					if e.Advice == "补丁操作未完成，请查看错误详情。" && e.Patch.Reason == "read_failed" {
+						e.Advice = evidence.Clean(faultTip(*e))
+					}
+					if e.Patch.Reason == "no_backup" && e.Patch.Stage == "backup" {
+						for _, cause := range r.Fault.Causes {
+							if f := cause.File; f != nil && f.Expected != "" && f.Actual != "" && f.Expected != f.Actual {
+								e.Advice = "原版备份校验不通过，请先修复游戏。"
+								break
+							}
+						}
+					}
+					for _, step := range r.Steps {
+						if step.Phase == "rollback" && step.Result == "failed" {
+							e.Advice = "补丁操作失败，未能完成还原。请先修复游戏，再尝试启动。"
+							if e.Patch.Stage == "write" {
+								e.Advice = "补丁写入失败，未能完成还原。请先修复游戏，再尝试启动。"
+							}
+							break
+						}
+					}
+				}
+			}
+		}
 	}
-	if err == nil && e.Patch != nil {
+	if !e.Valid() {
+		p.reports.Note("diagnostic", "failed", "故障上下文未通过校验")
+
+		return nil
+	}
+	if err == nil && e.Patch != nil && p.current.Event.Local == "" {
 		p.current = o.snap
 	}
-	if err != nil {
+	if err != nil && e.Kind != d.PatchWaiting {
 		o.snap.Identify()
 		p.current = o.snap
-		if !p.shown && !p.reports.Preferences().NoPrompt && p.prompt == "" && p.alertTitle == "" && !p.confirmingWrite && p.launchDecision == nil && p.window != nil && p.window.IsVisible() && !p.window.IsMinimized() && (!p.region.valid() || e.Region == "" || e.Region == string(p.region)) {
+		if decision == nil && !p.shown && !p.reports.Preferences().NoPrompt && p.prompt == "" && p.alertTitle == "" && !p.confirmingWrite && p.launchDecision == nil && p.window != nil && p.window.IsVisible() && !p.window.IsMinimized() && (!p.region.valid() || e.Region == "" || e.Region == string(p.region)) {
 			p.shown = true
 			p.selected = o.snap
 			p.prompt = "fault"
@@ -264,6 +332,10 @@ func (o operation) finish(p *panel, err error, rate *downloadRate) {
 		}
 	}
 	p.reports.Record(o.snap, o.epoch)
+	if err != nil && e.Local != "" {
+		return &o.snap
+	}
+	return nil
 }
 func (p *panel) accountFailure(region string) {
 	if !ValidRegion(region) {
@@ -281,8 +353,8 @@ func (p *panel) diagnosticText() string {
 		events := p.reports.Recent()
 		for i := len(events) - 1; i >= 0; i-- {
 			e := events[i]
-			if d.ValidReference(e.IssueID) {
-				fmt.Fprintf(&out, "问题 ID  %s\n", e.IssueID)
+			if item := p.reports.Delivery(e); item.ID != "" {
+				fmt.Fprintf(&out, "问题 ID  %s\n", item.ID)
 			}
 			fmt.Fprintf(&out, "%s  %s %s · %s\n", time.Unix(e.At, 0).Format("01-02 15:04"), previewLabel(e.Region), historyCaption(e), previewLabel(e.Elapsed))
 		}
@@ -294,6 +366,7 @@ func (p *panel) diagnosticText() string {
 }
 func (p *panel) reportChange() { p.reportVersion++; p.publish() }
 func (p *panel) closeReport() {
+	p.submission = d.Submission{}
 	p.previewVersion++
 	p.preview = nil
 	p.attached = false
@@ -339,7 +412,7 @@ func (p *panel) makePreview(hardware, attach bool) {
 	ctx := p.parent
 	go func() {
 		snap.Installed = installedToolbox()
-		bundle, err := snap.Manual(uid, hardware)
+		bundle, err := p.reports.Export(snap, uid, hardware)
 		p.render(ctx, func() {
 			if seq != p.previewVersion {
 				return
@@ -348,7 +421,8 @@ func (p *panel) makePreview(hardware, attach bool) {
 			p.prompt = "preview"
 			if err != nil {
 				p.prompt = ""
-				p.notice = "生成诊断包失败。"
+				p.reports.Note("diagnostic", "failed", err.Error())
+				p.notice = "生成诊断包失败。" + evidence.Clean(err.Error())
 			}
 			p.reportVersion++
 		})
@@ -356,23 +430,31 @@ func (p *panel) makePreview(hardware, attach bool) {
 }
 func (p *panel) savePreview() {
 	b := p.preview
-	raw, err := b.ZIP()
-	if err != nil {
+	saved, err := p.saveLocalBundle(b)
+	if !saved && err == nil {
 		return
-	}
-	path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: p.window, Title: "保存诊断包", DefaultPath: "NoyaBox-diagnostics.zip", Filters: []mygo.FileFilter{{Name: "诊断包", Extensions: []string{"zip"}}}})
-	if err == nil && path == "" {
-		return
-	}
-	if err == nil {
-		err = os.WriteFile(path, raw, 0600)
 	}
 	p.notice = "已保存到本机，未上传。"
 	if err != nil {
+		p.reports.Note("diagnostic", "failed", err.Error())
 		p.notice = "保存失败，请检查目录权限和可用空间。"
 	}
 	p.status = p.notice
 	p.closeReport()
+}
+func (p *panel) saveLocalBundle(b d.Bundle) (bool, error) {
+	raw, err := b.ZIP()
+	if err != nil {
+		return false, err
+	}
+	path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: p.window, Title: "保存诊断包", DefaultPath: "NoyaBox-diagnostics.zip", Filters: []mygo.FileFilter{{Name: "诊断包", Extensions: []string{"zip"}}}})
+	if err == nil && path == "" {
+		return false, nil
+	}
+	if err == nil {
+		err = os.WriteFile(path, raw, 0600)
+	}
+	return err == nil, err
 }
 func (p *panel) setReports(on bool) {
 	if p.reports == nil {
@@ -381,10 +463,7 @@ func (p *panel) setReports(on bool) {
 	if err := p.reports.Set(on); err != nil {
 		p.notice = "发送已暂停。请检查目录写入权限后重新设置。"
 	} else {
-		p.notice = "已关闭并清空待发报告。"
-		if on {
-			p.notice = "诊断已开启。"
-		}
+		p.notice = ""
 	}
 	p.closeReport()
 }
@@ -403,6 +482,7 @@ func (p *panel) reportDialog() {
 		}
 		title, body, label := "故障诊断", "", ""
 		var yes func()
+		askCrash := mode == "fault" && p.selected.Event.Kind == d.Crash && p.reports.CanSubmit(p.selected)
 		switch mode {
 		case "consent", "disclosure":
 			title = "帮助改进尘沙工具箱"
@@ -420,6 +500,9 @@ func (p *panel) reportDialog() {
 				title = "导出诊断包"
 				if e.Kind != d.Finish {
 					body = faultTip(e) + patchSummary(e) + "\n\n"
+					if e.Record != nil {
+						body = playerFailure(e) + "\n\n"
+					}
 				}
 				body += hardwareNotice
 				if e.Kind == d.Account {
@@ -433,20 +516,56 @@ func (p *panel) reportDialog() {
 					title = "问题详情"
 				}
 				body = faultTip(e)
-				if r.Win32 > 0 {
+				if e.Record != nil && e.Record.Fault != nil {
+					body = playerFailure(e)
+				}
+				if r.Win32 > 0 && e.Record == nil {
 					body += fmt.Sprintf("（Windows %d）", r.Win32)
+				}
+				if e.Kind == d.Crash {
+					title = "工具箱上次意外退出"
+					body = e.Failure()
+					if askCrash {
+						body = "要上传这次崩溃报告吗？可以先查看内容。\n\n" + body
+					}
 				}
 				if mode == "fault" {
 					label = "导出诊断包"
 					yes = func() { p.prompt = "export"; p.reportChange() }
 				}
 			}
-			if d.ValidReference(e.IssueID) {
-				body += "\n\n问题 ID  " + e.IssueID + "\n" + p.delivery(e.IssueID)
-				if mode == "fault" || mode == "reference" {
-					body += "\n\n" + feedbackTip
+			if e.Local != "" || d.ValidReference(e.IssueID) {
+				item := p.reports.Delivery(e)
+				if item.ID != "" {
+					body += "\n\n问题 ID  " + item.ID
+					if mode != "export" {
+						body += "\n\n请附问题 ID，通过 Issue 或 QQ 群反馈。"
+					}
+				} else if mode != "export" && !askCrash {
+					body += "\n\n" + deliveryLabel(item.State) + "\n请通过 Issue 或 QQ 群反馈，可附脱敏错误信息。"
 				}
 			}
+		case "submit":
+			title = "仅上传本次报告"
+			body = "确认后只发送以下内容，保留 30 天。不会更改自动上报设置。\n" + singleReportNotice(d.Disclosure) + "\n\n" + reportPreview(p.submission.Preview())
+			label = "确认上传"
+			yes = func() {
+				if err := p.reports.ConfirmOnce(p.submission); errors.Is(err, d.ErrQueueFull) {
+					p.prompt = "submit-full"
+				} else if err != nil {
+					p.prompt = "submit-error"
+				} else {
+					p.prompt = "fault"
+				}
+				p.submission = d.Submission{}
+				p.reportChange()
+			}
+		case "submit-full":
+			title = "上传队列已满"
+			body = "请稍后再试，也可以先导出诊断包。"
+		case "submit-error":
+			title = "暂时无法上传"
+			body = "请稍后再试，也可以将诊断包保存到本机。"
 		case "loading":
 			body = "正在生成本次摘要…"
 		case "preview", "pending":
@@ -477,8 +596,15 @@ func (p *panel) reportDialog() {
 						}
 					})
 				}
-				if (mode == "fault" || mode == "reference" || mode == "export") && d.ValidReference(p.selected.Event.IssueID) {
-					ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Align(s.Center), s.Gap(8)).Children(func() { p.issueActions(p.selected.Event, p.selected.Release) })
+				if (mode == "fault" || mode == "reference" || mode == "export") && (p.selected.Event.Local != "" || d.ValidReference(p.selected.Event.IssueID)) {
+					ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Align(s.Center), s.Gap(8)).Children(func() {
+						p.issueActions(p.selected.Event, p.selected.Release)
+						if askCrash {
+							actionButton("导出诊断包").Key("crash-export").OnClick(yes)
+						} else if (mode == "fault" || mode == "export") && p.reports.CanSubmit(p.selected) {
+							actionButton("仅上传本次").Key("report-once").OnClick(p.prepareSubmission)
+						}
+					})
 				}
 				if mode == "preview" {
 					if p.selected.Event.Kind == d.Account {
@@ -509,6 +635,11 @@ func (p *panel) reportDialog() {
 						primaryButton(label).Key("report-accept").OnClick(yes)
 						return
 					}
+					if askCrash {
+						actionButton("暂不上传").Key("report-cancel").OnClick(p.closeReport)
+						primaryButton("查看并上传").Key("report-once").OnClick(p.prepareSubmission)
+						return
+					}
 					actionButton("关闭").Key("report-cancel").OnClick(p.closeReport)
 					if yes != nil {
 						primaryButton(label).Key("report-confirm").OnClick(yes)
@@ -528,21 +659,30 @@ func (p *panel) diagnosticsView() {
 			ui.Dynamic(func() {
 				v.reportVersion.Get()
 				ready, on, _, list := p.reports.Status()
-				settingCard(t, iconRecords, "诊断遥测", func() {
-					detail := "首次开启即发送一次硬件摘要。故障报告最多可读 30 天，匿名硬件统计长期保留。"
+				settingCard(t, iconRecords, "诊断与反馈", func() {
+					value := ui.NewSignal(on)
+					toggle(value, "帮助改进尘沙工具箱").Key("reports-switch").Disabled(!ready || p.checkingPrompt).OnChange(func() {
+						if on {
+							p.setReports(false)
+							return
+						}
+						value.Set(false)
+						p.checkOffer(true)
+					})
+					detail := "每日发送新增日志，出错时自动上报。日志和报告保留 30 天，匿名硬件统计长期保留。"
 					if !ready {
 						detail = "当前版本仅支持导出到本机。"
 					}
-					settingLine("自动发送故障报告", detail, func() {
-						if syntheticFailure != nil {
-							actionButton("模拟故障").Key("report-fixture").OnClick(func() { syntheticFailure(p) })
-						}
-						if on {
-							actionButton("关闭并清空待发").Key("reports-off").OnClick(func() { p.setReports(false) })
-						} else {
-							actionButton("了解并开启").Key("reports-on").Disabled(!ready || p.checkingPrompt).OnClick(func() { p.checkOffer(true) })
-						}
-					})
+					ui.Text(detail).Style(s.Width(s.Fill), s.FontSize(13))
+					if syntheticPatch != nil {
+						actionButton("模拟离线包").Key("patch-fixture").OnClick(func() { syntheticPatch(p) })
+					}
+					if syntheticCrash != nil {
+						actionButton("模拟崩溃").Key("crash-fixture").OnClick(func() { syntheticCrash(p) })
+					}
+					if syntheticFailure != nil {
+						actionButton("模拟故障").Key("report-fixture").OnClick(func() { syntheticFailure(p) })
+					}
 					if p.notice != "" {
 						ui.Text(p.notice).Style(s.Width(s.Fill))
 					}
@@ -552,17 +692,30 @@ func (p *panel) diagnosticsView() {
 						if name == "" {
 							name = "结果待确认"
 						}
-						settingLine(time.Unix(item.Created, 0).Format("01-02 15:04")+" · "+name, "问题 ID  "+item.ID, func() {
-							if d.ValidReference(item.ID) {
+						detail := deliveryLabel(item.State)
+						if item.Kind == d.DailyLog {
+							detail = "日常日志"
+						}
+						if item.Kind != d.DailyLog && item.State == "received" && d.ValidReference(item.ID) {
+							detail = "问题 ID  " + item.ID
+						}
+						settingLine(time.Unix(item.Created, 0).Format("01-02 15:04")+" · "+name, detail, func() {
+							if item.Kind != d.DailyLog && item.State == "received" && d.ValidReference(item.ID) {
 								actionButton("问题详情").OnClick(func() {
 									p.selected = d.Snapshot{Event: d.Event{Kind: item.Kind, IssueID: item.ID}, Release: item.Release}
+									for _, e := range p.reports.Recent() {
+										if p.reports.Delivery(e).ID == item.ID {
+											p.selected.Event = e
+											break
+										}
+									}
 									p.prompt = "reference"
 									p.reportChange()
 								})
 							}
 							if item.Pending {
 								actionButton("取消并预览").OnClick(func() {
-									p.preview = p.reports.Take(item.Created)
+									p.preview = p.reports.Take(item.Created, item.Local)
 									if p.preview != nil {
 										p.prompt = "pending"
 									}
@@ -571,7 +724,7 @@ func (p *panel) diagnosticsView() {
 							}
 							if item.Deletable && item.State != "deleting" {
 								actionButton("请求删除").OnClick(func() {
-									if p.reports.Act(item.Created, true) != nil {
+									if p.reports.Act(item.Created, true, item.Local) != nil {
 										p.notice = "未能保存删除请求。"
 									}
 									p.reportChange()
@@ -639,8 +792,8 @@ func (p *panel) diagnosticsView() {
 						}
 						shown++
 						detail := time.Unix(e.At, 0).Format("01-02 15:04") + " · " + previewLabel(e.Region)
-						if d.ValidReference(e.IssueID) {
-							detail += " · " + e.IssueID
+						if item := p.reports.Delivery(e); item.ID != "" {
+							detail += " · " + item.ID
 						}
 						settingLine(historyCaption(e), detail, func() {
 							actionButton("预览").Key(fmt.Sprintf("history-%d", i)).OnClick(func() {
@@ -655,4 +808,39 @@ func (p *panel) diagnosticsView() {
 			})
 		})
 	})
+}
+
+// Startup and migration can fail before there is a writable profile or a
+// consent decision. Build a local snapshot without opening an upload queue.
+func localFailure(t *evidence.Trace, err error, advice string) d.Snapshot {
+	r := t.Finish("failed", err)
+	s := d.Snapshot{Release: currentToolboxVersion(), Event: d.Event{Kind: d.Startup, Op: "startup", Elapsed: d.Unknown, Record: &r, Advice: advice}}
+	s.Identify()
+	return s
+}
+
+func (p *panel) prepareSubmission() {
+	snap, ctx := p.selected, p.parent
+	if p.window != nil {
+		snap.Window = p.window.NativeHandle()
+	}
+	p.prompt = "loading"
+	p.previewVersion++
+	seq := p.previewVersion
+	p.reportChange()
+	go func() {
+		sub, err := p.reports.Prepare(ctx, snap)
+		p.render(ctx, func() {
+			if p.previewVersion != seq || p.prompt != "loading" {
+				return
+			}
+			if err != nil {
+				p.prompt = "submit-error"
+			} else {
+				p.submission = sub
+				p.prompt = "submit"
+			}
+			p.reportVersion++
+		})
+	}()
 }

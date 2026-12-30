@@ -120,6 +120,9 @@ func TestOfferGate(t *testing.T) {
 		if r.Method != "HEAD" || r.URL.RequestURI() != "/v2/availability" || r.ContentLength != 0 || r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
 			t.Error("unexpected data")
 		}
+		w.Header().Set("Noyabox-Report-Schema", "4")
+		w.Header().Set("Noyabox-Report-Policy", "7")
+		w.Header().Set("Noyabox-Daily-Log", "1")
 		w.Header().Set("Noyabox-Policy", "6")
 		w.Header().Set("Noyabox-Storage-Format", "zip-1")
 		w.Header().Set("Noyabox-Retention-Days", "30")

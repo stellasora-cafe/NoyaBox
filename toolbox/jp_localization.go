@@ -219,6 +219,7 @@ const (
 )
 
 type launchDecision struct {
+	cause              error
 	kind               launchDecisionKind
 	title              string
 	detail             string
@@ -229,6 +230,8 @@ type launchDecision struct {
 	remoteResVer       string
 	restoreID          string
 }
+
+func (d *launchDecision) Unwrap() error { return d.cause }
 
 func (d *launchDecision) Error() string {
 	if d.diagnostic != "" {
@@ -262,7 +265,7 @@ func locLaunchDecision(ctx context.Context, region launcherRegion, d *jploc.Prot
 	}
 	if err != nil {
 		if region == regionTW {
-			return "", &launchDecision{kind: decisionCheckTW, title: "请检查台服简体化", detail: "本地文件或备份状态已变化。请前往「台服简体化」检查，必要时还原原版。", diagnostic: err.Error()}
+			return "", &launchDecision{kind: decisionCheckTW, title: "请检查台服简体化", detail: "本地文件或备份状态已变化。请前往「台服简体化」检查，必要时还原原版。", cause: evidence.Capture(err), diagnostic: evidence.Clean(err.Error())}
 		}
 		return "", fmt.Errorf("启动保护检测未完成：%w", err)
 	}
@@ -348,14 +351,14 @@ func locLaunchDecision(ctx context.Context, region launcherRegion, d *jploc.Prot
 	if region == regionTW {
 		return "", &launchDecision{
 			kind: decisionProbeUnknown, title: "暂无法核对台服版本",
-			detail: "请检查网络后重试，或在「台服简体化」还原原版后启动。", diagnostic: d.Message,
+			detail: "请检查网络后重试，或在「台服简体化」还原原版后启动。", cause: d.Probe.Cause, diagnostic: evidence.Clean(d.Message),
 		}
 	}
 	return "", &launchDecision{
-		kind:       decisionProbeUnknown,
-		title:      "暂无法核对" + meta.regionName + "版本",
-		detail:     "请检查网络后重试，或确认无需更新后继续启动游戏。",
-		diagnostic: d.Message,
+		kind:   decisionProbeUnknown,
+		title:  "暂无法核对" + meta.regionName + "版本",
+		detail: "请检查网络后重试，或确认无需更新后继续启动游戏。",
+		cause:  d.Probe.Cause, diagnostic: evidence.Clean(d.Message),
 	}
 }
 
@@ -442,6 +445,7 @@ func runLocAction(ctx context.Context, m *jploc.Manager, region launcherRegion, 
 		if err != nil {
 			return "", err
 		}
+		evidence.Phase(ctx, "patch", "probe")
 		probe := m.ProbeClient.ProbePatch(ctx, dir)
 		evidence.Change(ctx, func(p *evidence.Patch) {
 			observeBuilds(p, status.Local, probe)
@@ -458,6 +462,7 @@ func runLocAction(ctx context.Context, m *jploc.Manager, region launcherRegion, 
 		}
 		if selected == nil {
 			if action == locAdaptive || action == locPreload {
+				evidence.Mark(ctx, "select", "unpublished")
 				return "", errors.New("暂无匹配当前游戏和客户端版本的基础包，请刷新状态")
 			}
 			latest, err := m.RemoteClient.Latest(ctx)
@@ -469,7 +474,7 @@ func runLocAction(ctx context.Context, m *jploc.Manager, region launcherRegion, 
 				p.Package = evidence.Public(latest.GameVersion, "", latest.ResVer)
 			})
 			if !staticPatchMatches(status.Local, latest, probe) {
-				evidence.Mark(ctx, "version", "mismatch")
+				evidence.Mark(ctx, "version", "unpublished")
 				return "", errors.New("当前游戏版本尚未适配，请稍后刷新状态")
 			}
 		} else {

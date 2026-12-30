@@ -38,7 +38,7 @@ func (p *panel) openFolder() {
 	if filepath.IsAbs(p.directory) {
 		if err := mygo.Shell.OpenPath(p.directory); err != nil {
 			p.status = "无法打开游戏目录"
-			p.outcome = actionNotice{p.status, "请在设置中重新选择游戏目录。"}
+			p.outcome = actionNotice{title: p.status, detail: "请在设置中重新选择游戏目录。"}
 			p.publish()
 		}
 	}

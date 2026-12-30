@@ -21,9 +21,9 @@ func referenceManager(t *testing.T, origin string, s Snapshot) *Manager {
 func TestReferenceLocalAndQueue(t *testing.T) {
 	s := fixture(t)
 	s.Identify()
-	first := s.Event.IssueID
+	first := s.Event.Local
 	s.Identify()
-	if first != s.Event.IssueID || !ValidReference(first) {
+	if first != s.Event.Local || !localRef.MatchString(first) || s.Event.IssueID != "" {
 		t.Fatal("unstable")
 	}
 	var calls int
@@ -43,7 +43,7 @@ func TestReferenceLocalAndQueue(t *testing.T) {
 	m := referenceManager(t, server.URL, s)
 	now := time.Now().Unix()
 	m.process(job{s, 0}, now)
-	if m.send(now+65) || calls != 0 || m.Recent()[0].IssueID != first {
+	if m.send(now+65) || calls != 0 || m.Recent()[0].Local != first {
 		t.Fatal("disabled")
 	}
 	if m.Set(true) != nil {
@@ -52,7 +52,7 @@ func TestReferenceLocalAndQueue(t *testing.T) {
 	a, b := fixture(t), fixture(t)
 	a.Identify()
 	b.Identify()
-	if a.Event.IssueID == b.Event.IssueID || b.Event.IssueID == first {
+	if a.Event.Local == b.Event.Local || b.Event.Local == first {
 		t.Fatal("reused ID")
 	}
 	m.process(job{a, 1}, now+1)
@@ -62,25 +62,25 @@ func TestReferenceLocalAndQueue(t *testing.T) {
 	m.process(job{b, 1}, now+2)
 	m.flush(now+3, true)
 	_, _, _, items := m.Status()
-	if len(items) != 1 || items[0].ID != b.Event.IssueID || !items[0].Pending {
+	if len(items) != 1 || items[0].ID != "" || items[0].Local != b.Event.Local || !items[0].Pending {
 		t.Fatal("wrong fault queued")
 	}
 	logs := read(m.dir, historyFile, 64<<10)
 	var entries []Event
-	if json.Unmarshal(logs, &entries) != nil || len(entries) != 3 || entries[2].IssueID != items[0].ID || bytes.Contains(logs, []byte(b.nonce)) {
+	if json.Unmarshal(logs, &entries) != nil || len(entries) != 3 || entries[2].Local != b.Event.Local || bytes.Contains(logs, []byte("issue_id")) {
 		t.Fatal("history")
 	}
 	zip, err := (Snapshot{Event: entries[2]}).Manual("", false)
 	raw, zipErr := zip.ZIP()
-	if err != nil || zipErr != nil || !bytes.Contains(raw, []byte(items[0].ID)) || bytes.Contains(raw, []byte(b.nonce)) || bytes.Contains(m.Preview(now+2), []byte(b.nonce)) {
+	if err != nil || zipErr != nil || bytes.Contains(raw, []byte("issue_id")) || bytes.Contains(raw, []byte(b.Event.Local)) || bytes.Contains(m.Preview(now+2), []byte(b.Event.Local)) {
 		t.Fatal("manual export privacy")
 	}
 	m.send(now + 70)
-	if m.state.Items[0].ID != b.Event.IssueID || m.state.Items[0].Nonce != b.nonce {
+	if m.state.Items[0].ID != "" || m.state.Items[0].Local != b.Event.Local {
 		t.Fatal("retry lost binding")
 	}
 	m.send(now + 380)
-	if calls != 2 || m.state.Items[0].State != "rejected" || m.state.Items[0].Body != nil || m.state.Items[0].Nonce != "" {
+	if calls != 2 || m.state.Items[0].State != "rejected" || m.state.Items[0].Body != nil {
 		t.Fatal("mismatched grant accepted")
 	}
 	m.send(now + 500)
@@ -116,10 +116,10 @@ func TestReferenceWorkerBridge(t *testing.T) {
 	m.send(now + 65)
 	m.send(now + 67)
 	_, _, _, items := m.Status()
-	if len(items) != 1 || items[0].ID != b.Event.IssueID || items[0].State != "received" || m.state.Items[0].Nonce != "" {
+	if len(items) != 1 || !ValidReference(items[0].ID) || items[0].ID != m.Delivery(b.Event).ID || items[0].State != "received" {
 		t.Fatal("receipt mismatch")
 	}
-	bundle, err := b.Manual("", false)
+	bundle, err := m.Export(b, "", false)
 	if err != nil {
 		t.Fatal(err)
 	}

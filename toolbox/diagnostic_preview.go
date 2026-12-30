@@ -15,12 +15,16 @@ import (
 // Render the actual values from the already-built bundle. Never probe hardware
 // again for the preview or hide optional identity fields behind a scroll.
 func reportPreview(bundle d.Bundle) string {
-	sections := map[string]string{"manifest.json": "报告", "fault.json": "故障摘要", "system.json": "系统与硬件", "launcher.json": "工具箱设置", "timeline.json": "处理过程", "identity.json": "本次附带的身份"}
+	sections := map[string]string{"application.log": "日常日志", "manifest.json": "报告", "fault.json": "故障摘要", "system.json": "系统与硬件", "launcher.json": "工具箱设置", "timeline.json": "处理过程", "identity.json": "本次附带的身份"}
 	var out strings.Builder
 	// Show any attached identity first so it is visible before saving.
 	for _, identity := range []bool{true, false} {
 		for _, doc := range bundle {
 			if (doc.Name == "identity.json") != identity {
+				continue
+			}
+			if doc.Name == "summary.txt" {
+				out.Write(doc.Content)
 				continue
 			}
 			dec := json.NewDecoder(bytes.NewReader(doc.Content))
@@ -42,6 +46,7 @@ func reportPreview(bundle d.Bundle) string {
 }
 
 var previewFields = map[string]string{
+	"causes": "异常链", "trace": "追踪 ID", "stack": "调用栈", "type": "错误类型", "message": "错误信息", "parent": "上级", "result": "结果", "offset_ms": "相对毫秒", "duration_ms": "耗时毫秒", "at_ms": "时间戳", "redacted": "脱敏数", "truncated": "截断数", "dropped": "省略事件", "file": "文件", "path": "相对路径", "expected": "预期值", "actual": "实际值",
 	"kind": "报告类型", "release": "工具箱版本", "family": "分类", "issue_id": "问题 ID", "occurrences": "次数", "stage": "步骤", "code": "错误分类", "win32": "Windows 错误码",
 	"cpu": "处理器", "model": "型号", "cores": "核心数", "threads": "线程数", "ram_mib": "内存（MiB）", "arch": "架构", "build": "系统构建号", "windows": "Windows 版本", "gpus": "显卡", "gpu_scan": "显卡识别", "renderer": "渲染方式", "render_slot": "使用中的显卡序号", "dedicated_mib": "显存（MiB）", "vendor": "厂商", "driver_umd": "驱动版本",
 	"volume": "磁盘", "fs": "文件系统", "role": "用途", "drive": "类型", "capacity_gib": "容量（GiB）", "free_gib": "可用空间（GiB）", "display": "显示", "dpi": "缩放（DPI）", "width_px": "宽度（像素）", "height_px": "高度（像素）",
@@ -115,7 +120,12 @@ func previewLabel(value string) string {
 	case "manual":
 		return "手动导出"
 	case "auto":
-		return "自动报告"
+		// The same wire format is used for confirmed one-time uploads.
+		return "脱敏报告"
+	case "operation.failure":
+		return "操作异常"
+	case "panic":
+		return "程序崩溃"
 	case "ok":
 		return "正常"
 	case "unknown":

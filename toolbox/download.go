@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	d "github.com/stellasora-cafe/noyabox/internal/diagnostics"
 	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"io"
 	"io/fs"
@@ -21,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -96,7 +98,7 @@ func getFrom(ctx context.Context, raw, auth string, offset int64) (*http.Respons
 	}
 	if response.StatusCode != http.StatusOK && !(offset > 0 && response.StatusCode == http.StatusPartialContent) {
 		response.Body.Close()
-		return nil, fmt.Errorf("下载失败：HTTP %d", response.StatusCode)
+		return nil, evidence.Status(fmt.Errorf("下载失败：HTTP %d", response.StatusCode), response.StatusCode)
 	}
 	return response, nil
 }
@@ -242,13 +244,15 @@ type downloadWorker struct {
 func (w *downloadWorker) download(ctx context.Context, r release, f gameFile, rate *downloadRate) (bool, error) {
 	var transferred int64
 	var err error
+	var attempts []error
 	for i, cdn := range r.cdns {
 		if cdn == "" {
 			continue
 		}
 		u, parseErr := url.Parse(cdn)
 		if parseErr != nil {
-			err = parseErr
+			err = evidence.Capture(parseErr)
+			attempts = append(attempts, err)
 			continue
 		}
 		u.Path = "/" + r.source + "/" + f.name()
@@ -261,11 +265,25 @@ func (w *downloadWorker) download(ctx context.Context, r release, f gameFile, ra
 				rate.retries.Add(1)
 			}
 		}
-		n, err = w.downloadFile(ctx, u.String(), f, rate)
-		transferred += n
-		if err == nil || ctx.Err() != nil {
-			return transferred > 0, err
+		if err != nil {
+			evidence.Note(ctx, evidence.Step{Phase: "download", Level: "WARN", Result: "retry", Detail: err.Error(), File: &evidence.File{Path: f.name()}, Metrics: map[string]int64{"attempt": int64(i + 1)}})
 		}
+		n, err = w.downloadFile(evidence.WithDownloadSource(ctx, i), u.String(), f, rate)
+		if err != nil {
+			attempts = append(attempts, evidence.WithFile(err, evidence.File{Path: f.name()}))
+		}
+		transferred += n
+		if err == nil {
+			return transferred > 0, nil
+		}
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	if len(attempts) > 0 {
+		err = errors.Join(attempts...)
+	} else {
+		err = evidence.Capture(errors.New("清单中没有下载地址"))
 	}
 	return transferred > 0, fmt.Errorf("下载 %s：%w", f.Path, err)
 }
@@ -283,18 +301,31 @@ func (w *downloadWorker) downloadFile(ctx context.Context, raw string, f gameFil
 	target := filepath.FromSlash(f.name())
 	name := f.partialName()
 	var file *os.File
+	opened := evidence.Span(ctx, "game", "write")
 	err := w.batch.withParent(name, func() error {
 		var err error
 		file, err = root.OpenFile(name, os.O_RDWR|os.O_CREATE, 0644)
 		return err
 	})
 	if err != nil {
-		return transferred, err
+		opened(evidence.Step{Level: "ERROR", Result: "failed", Detail: "打开临时文件", File: &evidence.File{Path: f.name()}})
+		openErr := evidence.WithFile(err, evidence.File{Path: f.name()})
+		if errors.Is(err, syscall.Errno(32)) {
+			return transferred, diagnosed{d.StageBusy, openErr}
+		}
+		if errors.Is(err, syscall.Errno(5)) {
+			return transferred, diagnosed{d.StageDenied, openErr}
+		}
+		return transferred, openErr
 	}
+	opened(evidence.Step{Result: "ok", Detail: "打开临时文件"})
 	info, err := file.Stat()
 	if err != nil {
 		file.Close()
 		return transferred, err
+	}
+	if info.Size() > 0 {
+		evidence.Note(ctx, evidence.Step{Phase: "cache", Detail: "临时文件", Metrics: map[string]int64{"bytes": info.Size()}})
 	}
 	if info.Size() != f.Size {
 		transferred, err = extendDownload(ctx, file, raw, f.Size, info.Size(), rate, w.verifier.buffer())
@@ -308,14 +339,28 @@ func (w *downloadWorker) downloadFile(ctx context.Context, raw string, f gameFil
 		file.Close()
 		return transferred, err
 	}
+	readback := evidence.Span(ctx, "game", "readback")
 	ok, copyErr := w.verifier.matches(ctx, file, f)
 	if err := errors.Join(copyErr, file.Close()); err != nil {
-		return transferred, err
+		readback(evidence.Step{Result: "failed", Level: "ERROR"})
+		return transferred, evidence.WithFile(err, evidence.File{Path: f.name()})
 	}
 	if !ok {
-		_ = root.Remove(name)
-		return transferred, diagnosed{kindReadback, fmt.Errorf("下载文件大小或 %s 不匹配", f.checksumName())}
+		comparison := w.verifier.comparison(f)
+		readback(evidence.Step{Level: "ERROR", Result: "failed", File: &comparison})
+		cleanup := root.Remove(name)
+		if cleanup != nil {
+			evidence.Note(ctx, evidence.Step{Phase: "cleanup", Level: "WARN", Result: "failed", Detail: cleanup.Error()})
+		} else {
+			evidence.Note(ctx, evidence.Step{Phase: "cleanup", Result: "ok", Detail: "已清除损坏的临时文件"})
+		}
+		reason := fmt.Errorf("下载文件的 %s 校验值不匹配", f.checksumName())
+		if w.verifier.size != f.Size {
+			reason = errors.New("下载文件大小与清单不符")
+		}
+		return transferred, diagnosed{kindReadback, evidence.WithFile(reason, comparison)}
 	}
+	readback(evidence.Step{Result: "ok"})
 	if err := ctx.Err(); err != nil {
 		return transferred, err
 	}
@@ -323,7 +368,15 @@ func (w *downloadWorker) downloadFile(ctx context.Context, raw string, f gameFil
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		replace := evidence.Span(ctx, "game", "replace")
 		err := root.Rename(name, target)
+		if err != nil {
+			comparison := w.verifier.comparison(f)
+			replace(evidence.Step{Level: "ERROR", Result: "failed", File: &comparison})
+			err = evidence.WithFile(err, comparison)
+		} else {
+			replace(evidence.Step{Result: "ok"})
+		}
 		return replaceFailure(err, false)
 	})
 }
@@ -343,7 +396,7 @@ func extendDownload(ctx context.Context, file *os.File, raw string, size, offset
 		}
 		want := fmt.Sprintf("bytes %d-%d/%d", offset, size-1, size)
 		if response.Header.Get("Content-Range") != want {
-			return 0, diagnosed{kindRange, errors.New("续传范围与游戏清单不匹配")}
+			return 0, diagnosed{kindRange, evidence.Status(errors.New("续传范围与游戏清单不匹配"), response.StatusCode)}
 		}
 	} else {
 		if offset > 0 && rate != nil {
@@ -360,11 +413,22 @@ func extendDownload(ctx context.Context, file *os.File, raw string, size, offset
 	writer := downloadWriter{ctx, file, rate}
 	n, err := io.CopyBuffer(writer, io.LimitReader(response.Body, size-offset+1), buf)
 	if n > size-offset {
-		_ = file.Truncate(0)
-		return n, errors.New("下载响应超过清单中的文件大小")
+		lengthErr := evidence.WithFile(errors.New("下载响应超过清单中的文件大小"), evidence.File{ExpectedBytes: evidence.Size(size), ActualBytes: evidence.Size(n + offset)})
+		if cleanupErr := file.Truncate(0); cleanupErr != nil {
+			return n, errors.Join(lengthErr, evidence.Capture(cleanupErr))
+		}
+		return n, diagnosed{d.TransferNetwork, lengthErr}
 	}
-	if err == nil && n != size-offset {
-		err = io.ErrUnexpectedEOF
+	if n != size-offset {
+		if err == nil {
+			err = fmt.Errorf("下载响应长度与清单不符：%w", io.ErrUnexpectedEOF)
+		} else if errors.Is(err, io.ErrUnexpectedEOF) {
+			err = fmt.Errorf("下载响应中途断开：%w", err)
+		}
+		err = evidence.WithFile(err, evidence.File{ExpectedBytes: evidence.Size(size), ActualBytes: evidence.Size(n + offset)})
+		if errors.Is(err, io.ErrUnexpectedEOF) {
+			err = diagnosed{d.TransferNetwork, err}
+		}
 	}
 	return n, err
 }
@@ -385,6 +449,7 @@ type repairStats struct {
 
 func (r release) installWithStats(ctx context.Context, root *os.Root, files []gameFile, rate *downloadRate, progress func(string, int, int)) (repairStats, error) {
 	var stats repairStats
+	evidence.Phase(ctx, "game", "scan")
 	start := rate.bytes.Load()
 	damaged, err := findDamaged(ctx, root, files, true, func(done, total int) {
 		progress("正在校验文件", done, total)
@@ -393,18 +458,22 @@ func (r release) installWithStats(ctx context.Context, root *os.Root, files []ga
 		return stats, err
 	}
 	stats.CheckedFiles = len(files)
+	evidence.Phase(ctx, "game", "download")
+	started := time.Now()
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	jobs := make(chan gameFile)
 	var workers sync.WaitGroup
 	batch := downloadBatch{root: root}
 	var progressMu sync.Mutex
+	var failures []error
 	var done int
 	if len(damaged) != 0 {
 		progress("正在下载并校验文件", 0, len(damaged))
 	}
 	for range min(len(damaged), 8) {
 		workers.Go(func() {
+			defer evidence.Guard(ctx)
 			w := downloadWorker{batch: &batch}
 			for f := range jobs {
 				if ctx.Err() != nil {
@@ -412,6 +481,11 @@ func (r release) installWithStats(ctx context.Context, root *os.Root, files []ga
 				}
 				transferred, err := w.download(ctx, r, f, rate)
 				if err != nil {
+					if !evidence.IsCanceled(err) {
+						progressMu.Lock()
+						failures = append(failures, err)
+						progressMu.Unlock()
+					}
 					cancel(err)
 					return
 				}
@@ -436,6 +510,10 @@ send:
 	close(jobs)
 	workers.Wait()
 	stats.DownloadedBytes = rate.bytes.Load() - start
+	evidence.Note(ctx, evidence.Step{Phase: "download", Metrics: map[string]int64{"bytes": stats.DownloadedBytes, "written": int64(stats.DownloadedFiles), "bytes_sec": int64(float64(stats.DownloadedBytes) / max(time.Since(started).Seconds(), 0.001))}})
+	if len(failures) > 1 {
+		return stats, errors.Join(failures...)
+	}
 	if err := context.Cause(ctx); err != nil {
 		return stats, err
 	}

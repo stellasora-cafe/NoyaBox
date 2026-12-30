@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"github.com/stellasora-cafe/noyabox/tracker"
 )
 
@@ -72,12 +73,21 @@ func (s *trackerController) shareDialog() {
 		// A changed selection must never leave the previous PNG saveable.
 		preview.Set(nil)
 		status.Set("")
+		report := s.p.beginReport("")
+		report.snap.Event.Op = "sync"
+		renderCtx, report.trace = s.p.reports.Begin(renderCtx, "sync", report.snap.Event.Region, evidence.Patch{})
+		evidence.Phase(renderCtx, "tracker", "export")
+		evidence.Note(renderCtx, evidence.Step{Detail: "生成分享卡"})
 		go func() {
+			defer evidence.Guard(renderCtx)
 			img, err := renderDrawCard(renderCtx, d, opts, output)
+			err = evidence.Capture(err)
 			c.Post(func() {
 				if renderCtx.Err() != nil {
+					report.trace.Finish("cancelled", nil)
 					return
 				}
+				report.finish(s.p, err, nil)
 				if err != nil {
 					status.Set("无法生成图片")
 					return
@@ -136,12 +146,20 @@ func (s *trackerController) shareDialog() {
 						return
 					}
 					saving.Set(true)
+					report := s.p.beginReport("")
+					report.snap.Event.Op = "sync"
+					saveCtx, t := s.p.reports.Begin(ctx, "sync", report.snap.Event.Region, evidence.Patch{})
+					report.trace = t
+					evidence.Phase(saveCtx, "tracker", "write")
+					evidence.Note(saveCtx, evidence.Step{Detail: "保存分享卡"})
 					go func() {
-						err := os.WriteFile(path, img.data, 0600)
+						defer evidence.Guard(saveCtx)
+						err := evidence.Capture(os.WriteFile(path, img.data, 0600))
 						c.Post(func() {
 							if ctx.Err() != nil {
 								return
 							}
+							report.finish(s.p, err, nil)
 							saving.Set(false)
 							if err != nil {
 								status.Set("保存失败，请检查保存位置")

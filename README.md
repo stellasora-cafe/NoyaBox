@@ -89,7 +89,7 @@
 
 ## 一起完善工具箱
 
-发现问题？请在 [Issues](https://github.com/stellasora-cafe/NoyaBox/issues) 写下工具箱版本、区服、操作步骤和遇到的情况。「设置 → 本地诊断」可预览并导出本次故障 ZIP，包含系统、硬件和驱动配置，可移除硬件。请勿在公开 Issue 分享整包、UID、凭据或个人路径。保存到本机不会上传。自动故障上报默认关闭，只有另行配置并完成告知的版本才可独立开启。维护者参阅[隔离验收与停发、删除步骤](diagnostics-service/README.md)。想改文案、修复问题或增加功能，可以从[贡献手册](CONTRIBUTING.md)开始。
+发现问题？请在 [Issues](https://github.com/stellasora-cafe/NoyaBox/issues) 写下工具箱版本、区服、操作步骤和遇到的情况。「设置 → 本地诊断」可预览并导出本次故障 ZIP，包含系统、硬件和驱动配置，可移除硬件。请勿在公开 Issue 分享整包、UID、凭据或个人路径。保存到本机不会上传。自动故障上报默认关闭。支持上报的版本中，即使未开启自动上报或自动上报已达限额，也可在故障详情中选择「仅上传本次」，预览并确认后发送。收到问题 ID 后可附在反馈中。维护者参阅[隔离验收与停发、删除步骤](diagnostics-service/README.md)。想改文案、修复问题或增加功能，可以从[贡献手册](CONTRIBUTING.md)开始。
 
 工具箱源码采用 [MIT 许可证](LICENSE)。游戏素材和依赖的归属见[第三方声明](THIRD_PARTY_NOTICES)，也可在「设置 → 关于」离线查看。
 

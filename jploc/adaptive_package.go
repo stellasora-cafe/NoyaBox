@@ -90,8 +90,13 @@ func adaptiveSize(file string, size int64) bool {
 func stageAdaptive(dst string, source io.Reader, size int64, hash, prefix string) (string, error) {
 	tmp, err := stageFor(dst, io.LimitReader(source, size+1), hash, prefix)
 	if err == nil && !adaptiveSize(tmp, size) {
+		file := evidence.File{Path: filepath.Base(dst), ExpectedBytes: evidence.Size(size)}
+		st, readErr := os.Lstat(tmp)
+		if readErr == nil {
+			file.ActualBytes = evidence.Size(st.Size())
+		}
 		os.Remove(tmp)
-		return "", fmt.Errorf("基础包文件大小与清单不符：%s", filepath.Base(dst))
+		return "", evidence.WithFile(errors.Join(errors.New("基础包文件大小与清单不符"), readErr), file)
 	}
 	return tmp, err
 }
@@ -168,7 +173,7 @@ func (m *Manager) ImportAdaptivePackage(ctx context.Context, src string, progres
 		}
 		return nil
 	})
-	return selected, ok, err
+	return selected, ok, evidence.Capture(err)
 }
 
 func samePair(a, b packfeed.Release) bool {
@@ -197,7 +202,7 @@ func (m *Manager) openAdaptive(src string, visit func(func(string) (io.ReadClose
 	} else {
 		z, e := zip.OpenReader(src)
 		if e != nil {
-			return false, e
+			return false, evidence.Capture(e)
 		}
 		defer z.Close()
 		files := map[string]*zip.File{}
@@ -242,8 +247,13 @@ func (m *Manager) fetchAdaptivePart(ctx context.Context, x adaptiveInput, i int,
 		return e
 	}
 	client := c.client(30 * time.Minute)
+	var attempts []error
 	for attempt := 0; attempt < 3; attempt++ {
 		if attempt > 0 {
+			if e != nil {
+				attempts = append(attempts, evidence.Capture(e))
+				evidence.Note(ctx, evidence.Step{Module: "patch", Phase: "download", Result: "retry", Level: "WARN", Detail: e.Error(), Metrics: map[string]int64{"attempt": int64(attempt + 1)}})
+			}
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
@@ -275,7 +285,7 @@ func (m *Manager) fetchAdaptivePart(ctx context.Context, x adaptiveInput, i int,
 					p.Reason = "bad_length"
 				}
 			})
-			e = fmt.Errorf("分片 %d 不可用（HTTP %d）", i, resp.StatusCode)
+			e = evidence.WithFile(evidence.Status(fmt.Errorf("分片 %d 不可用（HTTP %d）", i, code), code), evidence.File{ExpectedBytes: evidence.Size(size), ActualBytes: evidence.Size(resp.ContentLength)})
 			continue
 		}
 		tmp, err := stageAdaptive(dst, limitedReader{resp.Body, ctx, c.RateLimit}, size, digest, m.effectiveProfile().StagePrefix)
@@ -289,7 +299,7 @@ func (m *Manager) fetchAdaptivePart(ctx context.Context, x adaptiveInput, i int,
 		}
 		return e
 	}
-	return e
+	return errors.Join(append(attempts, e)...)
 }
 
 // An obsolete or damaged adjacent ZIP must not block a valid mirror. Explicit
@@ -352,14 +362,25 @@ func (m *Manager) downloadPackage(ctx context.Context, dir string, x adaptiveInp
 		paths[i] = filepath.Join(dir, fmt.Sprintf("%s.%d.chunk", x.name, i))
 		slots <- struct{}{}
 		wg.Go(func() {
+			defer evidence.Guard(sub)
 			defer func() { <-slots }()
+			span := evidence.Span(sub, "patch", "download")
 			err := m.fetchAdaptivePart(sub, x, i, digest, paths[i])
+			step := evidence.Step{Result: "ok", Detail: fmt.Sprintf("分片 %d", i), File: &evidence.File{Path: filepath.Base(paths[i]), Algorithm: "sha256", Expected: digest}}
+			if err != nil {
+				step.Result = "failed"
+				step.Level = "WARN"
+				err = evidence.WithFile(err, *step.File)
+			}
+			span(step)
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
 				if failed == nil {
 					failed = err
 					cancel()
+				} else if !evidence.IsCanceled(err) {
+					failed = errors.Join(failed, err)
 				}
 				return
 			}
