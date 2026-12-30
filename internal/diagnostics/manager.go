@@ -28,10 +28,13 @@ const historyFile = "noyabox-events.json"
 const stateFile = "noyabox-reports.bin"
 const grantFile = "noyabox-diagnostic-consent"
 const day = 86400
-const maxStateBytes = 384 << 10
+
+// Allow for base64 expansion of two automatic faults, three confirmed
+// uploads, a daily batch, and the protected receipt index.
+const maxStateBytes = 640 << 10
 
 type entry struct {
-	once                       bool   // Never restore permission to upload after restart.
+	Manual                     bool   `json:",omitempty"` // Identifies one-shot entries to discard at startup.
 	Schema                     int    `json:",omitempty"`
 	RetentionDays              int64  `json:",omitempty"`
 	Release                    string `json:",omitempty"`
@@ -72,6 +75,7 @@ type Manager struct {
 	journal            *journal
 	recovered          *Snapshot
 	recovering         string
+	deciding           map[string]int
 	mu                 sync.Mutex
 	dir, base, release string
 	state              persistent
@@ -159,6 +163,7 @@ func OpenApplication(ctx context.Context, dir, release string, enabledBuild, ins
 		var p persistent
 		if json.Unmarshal(raw, &p) == nil && len(p.Items) <= maxEntries {
 			m.state = p
+			m.cancelPending(true)
 		}
 	}
 	m.on = m.base != "" && m.state.Policy == m.scope() && string(read(dir, grantFile, 4096)) == m.scope()
@@ -248,6 +253,16 @@ func (m *Manager) Record(s Snapshot, epoch uint64) {
 		return
 	}
 	if r := s.Event.Record; r != nil && r.Fault != nil {
+		// Don't offer a competing manual submission while the worker is
+		// deciding whether this same operation will be sent automatically.
+		if s.Event.remote() && s.Event.Local != "" {
+			m.mu.Lock()
+			if m.deciding == nil {
+				m.deciding = make(map[string]int)
+			}
+			m.deciding[s.Event.Local]++
+			m.mu.Unlock()
+		}
 		m.journal.push(logRow{Trace: r.ID, Action: s.Event.Op, Region: s.Event.Region, Step: r.Steps[len(r.Steps)-1], Fault: r.Fault})
 	}
 	select {
@@ -277,8 +292,14 @@ func (m *Manager) drop() {
 	m.dailyConsent(false, 0)
 	m.state.Policy = ""
 	m.state.Recent = nil
+	m.cancelPending(false)
+}
+
+// Consent for a manual upload never survives a restart, even if automatic
+// reports remain enabled. Preserve deletion credentials for ambiguous POSTs.
+func (m *Manager) cancelPending(manualOnly bool) {
 	for i, p := range m.state.Items {
-		if p.Body != nil {
+		if p.Body != nil && (!manualOnly || p.Manual) {
 			p.Body = nil
 
 			p.Upload = ""
@@ -421,7 +442,7 @@ func (m *Manager) trim(now int64) {
 	}
 	p := &m.state
 	p.Recent = slices.DeleteFunc(p.Recent, func(h hit) bool { return h.At <= now-1800 })
-	p.Sent = slices.DeleteFunc(p.Sent, func(h hit) bool { return h.At <= now-7*day })
+	p.Sent = slices.DeleteFunc(p.Sent, func(h hit) bool { return h.Key == "once" || h.At <= now-7*day })
 	hadItems := len(p.Items) > 0
 	p.Items = slices.DeleteFunc(p.Items, func(e entry) bool {
 		return e.Created <= now-30*day && (e.Receipt == "" || e.receiptUntil() <= now)
@@ -457,6 +478,13 @@ func (m *Manager) process(j job, now int64) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if n := m.deciding[e.Local]; n > 0 {
+		defer func() {
+			if m.deciding[e.Local]--; m.deciding[e.Local] == 0 {
+				delete(m.deciding, e.Local)
+			}
+		}()
+	}
 	if !recovered && !m.prefs.NoLog {
 		m.logs = append(m.logs, e)
 	}
@@ -534,7 +562,7 @@ func (m *Manager) process(j job, now int64) {
 			}
 		}
 		for _, i := range p.Items {
-			if i.Body != nil && i.Kind != DailyLog {
+			if i.Body != nil && i.Kind != DailyLog && !i.Manual {
 				pending++
 			}
 			if i.Local == e.Local {

@@ -56,6 +56,7 @@ func init() {
 			return
 		}
 		transferShown = true
+		p.shown = false
 		op := p.beginReport(repairGame)
 		ctx, trace := p.reports.Begin(p.parent, "repair", "cn", evidence.Patch{})
 		op.trace = trace

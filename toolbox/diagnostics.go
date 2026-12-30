@@ -545,10 +545,12 @@ func (p *panel) reportDialog() {
 			}
 		case "submit":
 			title = "仅上传本次报告"
-			body = "确认后只发送以下内容，保留 30 天。不会开启自动上报或发送匿名统计。\n" + singleReportNotice(d.Disclosure) + "\n\n" + reportPreview(p.submission.Preview())
+			body = "确认后只发送以下内容，保留 30 天。不会更改自动上报设置。\n" + singleReportNotice(d.Disclosure) + "\n\n" + reportPreview(p.submission.Preview())
 			label = "确认上传"
 			yes = func() {
-				if err := p.reports.ConfirmOnce(p.submission); err != nil {
+				if err := p.reports.ConfirmOnce(p.submission); errors.Is(err, d.ErrQueueFull) {
+					p.prompt = "submit-full"
+				} else if err != nil {
 					p.prompt = "submit-error"
 				} else {
 					p.prompt = "fault"
@@ -556,6 +558,9 @@ func (p *panel) reportDialog() {
 				p.submission = d.Submission{}
 				p.reportChange()
 			}
+		case "submit-full":
+			title = "上传队列已满"
+			body = "请稍后再试，也可以先导出诊断包。"
 		case "submit-error":
 			title = "暂时无法上传"
 			body = "请稍后再试，也可以将诊断包保存到本机。"

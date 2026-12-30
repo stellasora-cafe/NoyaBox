@@ -21,7 +21,7 @@ type dailyRow struct {
 }
 
 const dailyActions = "startup shutdown config migration install update repair launch patch verify check apply artwork window tray diagnostic"
-const maxEntries = 64
+const maxEntries = 128
 
 type dailyBatch struct {
 	Day     int64

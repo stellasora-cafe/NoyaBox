@@ -41,6 +41,34 @@ if ($env:NOYABOX_SYNTHETIC_RECEIVER -notmatch '^http://127\.0\.0\.1:[1-9][0-9]{0
     if ($newId.Count -ne 1 -or $auto.Contains('key=report-once')) { throw 'Missing distinct automatic receipt' }
     Write-Output "AUTOMATIC $($newId[0])"
     Invoke-MyGoButton key=report-cancel
+    # Fill the second automatic slot with an independent sharing violation.
+    Invoke-MyGoButton key=report-fixture
+    Invoke-MyGoUI wait key=copy-issue --settle --timeout 16s | Out-Null
+    Save-MyGoScreen second-auto
+    $seen = @($singleId, $newId[0])
+    $second = @([regex]::Matches((Get-Content -Raw "$run/second-auto.txt"), '问题 ID\s+([a-f0-9]{32})') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -notin $seen } | Sort-Object -Unique)
+    if ($second.Count -ne 1) { throw 'Second automatic receipt missing' }
+    Write-Output "SECOND $($second[0])"
+    Invoke-MyGoButton key=report-cancel
+    # A new operation remains manually reportable, even with telemetry on.
+    Invoke-MyGoButton key=patch-fixture
+    Invoke-MyGoUI wait key=report-once --settle --timeout 12s | Out-Null
+    Save-MyGoScreen after-limit
+    Invoke-MyGoButton key=report-once
+    Invoke-MyGoUI wait --text '确认上传' --settle --timeout 12s | Out-Null
+    Save-MyGoScreen after-limit-preview
+    foreach ($name in 'after-limit','after-limit-preview') {
+        if (Select-String -Quiet -LiteralPath "$run/$name.txt" -Pattern 'key=copy-issue|问题 ID\s+[a-f0-9]{32}') { throw 'Premature issue ID after limit' }
+    }
+    Invoke-MyGoButton key=report-confirm
+    Invoke-MyGoUI wait key=copy-issue --settle --timeout 16s | Out-Null
+    Save-MyGoScreen after-limit-received
+    $sent = Get-Content -Raw "$run/after-limit-received.txt"
+    $seen += $second[0]
+    $third = @([regex]::Matches($sent, '问题 ID\s+([a-f0-9]{32})') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -notin $seen } | Sort-Object -Unique)
+    if ($third.Count -ne 1 -or $sent.Contains('key=report-once')) { throw 'Manual receipt after limit missing or duplicate action' }
+    Write-Output "AFTER_LIMIT $($third[0])"
+    Invoke-MyGoButton key=report-cancel
     Invoke-MyGoButton key=reports-switch
     Save-MyGoScreen auto-disabled
 }

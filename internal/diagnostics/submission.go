@@ -3,6 +3,7 @@ package diagnostics
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -42,26 +43,31 @@ func (m *Manager) CanSubmit(s Snapshot) bool {
 	return m.allowedOnce(s.Event.Local)
 }
 func (m *Manager) allowedOnce(id string) bool {
-	if m.on || m.base == "" || m.ctx.Err() != nil || len(m.state.Items) >= maxEntries || len(m.state.Sent) >= 5 {
-		return false
-	}
-	now := time.Now().Unix()
-	n := 0
-	for _, h := range m.state.Sent {
-		if now-h.At < day {
-			n++
-		}
-	}
-	if n >= 2 {
+	if m.base == "" || m.ctx.Err() != nil || m.deciding[id] > 0 || m.recovering == id {
 		return false
 	}
 	for _, q := range m.state.Items {
-		if q.Local == id || q.Body != nil && q.Kind != DailyLog {
+		if q.Local == id {
 			return false
 		}
 	}
 	return true
 }
+
+var ErrQueueFull = errors.New("diagnostic queue full")
+
+// Manual uploads require a fresh preview and confirmation for each event.
+// Bound simultaneous pending bodies independently of automatic sampling.
+func (m *Manager) manualSpace() bool {
+	pending := 0
+	for _, q := range m.state.Items {
+		if q.Manual && q.Body != nil {
+			pending++
+		}
+	}
+	return pending < 3 && len(m.state.Items) < maxEntries
+}
+
 func (m *Manager) Prepare(ctx context.Context, s Snapshot) (Submission, error) {
 	_, _, epoch, _ := m.Status()
 	if !m.CanSubmit(s) || !m.Available(ctx) {
@@ -85,12 +91,13 @@ func (m *Manager) ConfirmOnce(sub Submission) error {
 	if sub.generation != m.generation || !localRef.MatchString(id) || !m.allowedOnce(id) {
 		return ErrInvalid
 	}
+	if !m.manualSpace() {
+		return ErrQueueFull
+	}
 	now := time.Now().Unix()
-	m.state.Items = append(m.state.Items, entry{once: true, Schema: 4, RetentionDays: remoteDays, Release: m.release, Local: id, Origin: m.base, Created: now, Next: now, State: "pending", Kind: sub.event.Kind, Body: data})
-	m.state.Sent = append(m.state.Sent, hit{now, "once"})
+	m.state.Items = append(m.state.Items, entry{Manual: true, Schema: 4, RetentionDays: remoteDays, Release: m.release, Local: id, Origin: m.base, Created: now, Next: now, State: "pending", Kind: sub.event.Kind, Body: data})
 	if err = m.persist(); err != nil {
 		m.state.Items = m.state.Items[:len(m.state.Items)-1]
-		m.state.Sent = m.state.Sent[:len(m.state.Sent)-1]
 	}
 	return err
 }

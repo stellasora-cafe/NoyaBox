@@ -69,7 +69,7 @@ func (m *Manager) send(now int64) bool {
 			p, selected = q, i
 			break
 		}
-		if (m.on || q.once) && q.Body != nil && now-q.Created < day && now >= q.Created {
+		if (m.on || q.Manual) && q.Body != nil && now-q.Created < day && now >= q.Created {
 			p, selected = q, i
 		}
 	}
