@@ -44,6 +44,7 @@ go build -tags devbuild -trimpath -ldflags='-s -w -H=windowsgui -linkmode=intern
 | 抽卡记录、好感度、旅人图鉴和活动日历 | [tracker](tracker) |
 | 营地授权、绑定、同步、资料卡 | [camp](camp) 与[营地联动说明](CAMP.md) |
 | 日服汉化、国服反和谐 | [jploc](jploc)、[自适应补丁](tools/adaptive/README.md) 与[日服热更新](tools/adaptive/JP-HOTFIX.md) |
+| 台服简体化 | [适用版本、验收和维护](docs/tw-text.md)、[下载与安装](jploc/tw_download_windows.go) 与[文件清单](jploc/baselines/tw-text.json) |
 | 程序图标、Windows 安装和卸载 | [Windows 构建脚本](tools/build-windows.ps1) 与[安装器](tools/installer) |
 
 Go 模块路径为 `github.com/stellasora-cafe/noyabox`。其他 Go 应用可以向 `toolbox.Open` 传入上下文、数据目录和主题来嵌入窗口。[项目开发指南](AGENTS.md) 说明了各模块的边界。

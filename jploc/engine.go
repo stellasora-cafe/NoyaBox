@@ -23,6 +23,8 @@ func (m *Manager) localizationFileError(issues []string, missingExternal int) er
 	page := "国服反和谐"
 	if m.effectiveProfile().GameTag == "StellaSora_JP" {
 		page = "日服汉化"
+	} else if m.effectiveProfile().GameTag == "StellaSora_TW" {
+		return fmt.Errorf("%s。请保留原版备份，在「台服简体化」中核对本地文件。\n%s", summary, strings.Join(issues, "\n"))
 	}
 	return fmt.Errorf("%s。请查看「%s」，或在设置中选择「修复游戏」。\n%s", summary, page, strings.Join(issues, "\n"))
 }

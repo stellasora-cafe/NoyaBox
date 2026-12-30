@@ -21,6 +21,7 @@ type Profile struct {
 	UpstreamURL, MetaAESKey, DefaultBaseURL                      string
 	Modules                                                      []Module
 	bili                                                         bool
+	textTargets                                                  map[string]bool // Exact reviewed paths for offline text-only profiles.
 }
 
 func JPProfile() Profile {
@@ -72,6 +73,8 @@ func regionName(tag string) string {
 		return "日服"
 	case "StellaSora_CN":
 		return "国服"
+	case "StellaSora_TW":
+		return "台服"
 	default:
 		return tag
 	}
@@ -113,6 +116,9 @@ func ValidateRelativeTargetPath(p string) error {
 	return JPProfile().ValidateRelativeTargetPath(p)
 }
 func (profile Profile) ValidateRelativeTargetPath(p string) error {
+	if profile.textTargets != nil && !profile.textTargets[p] {
+		return fmt.Errorf("文本清单未允许该路径 %q", p)
+	}
 	root, _, ok := strings.Cut(p, "/")
 	if !ok || (!strings.EqualFold(root, "Persistent_Store") && !strings.EqualFold(root, profile.DataDirName)) {
 		return fmt.Errorf("禁止的目标路径 %q", p)

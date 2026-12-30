@@ -44,6 +44,9 @@ type patchMeta struct {
 }
 
 func patchMetaFor(region launcherRegion) patchMeta {
+	if region == regionTW {
+		return patchMeta{region: regionTW, pageTitle: "台服简体化", noun: "简体化", regionName: "台服", originalName: "台服原版"}
+	}
 	if region.isCN() {
 		meta := patchMeta{
 			region:           region,
@@ -361,12 +364,12 @@ func excludeLocalized(files []gameFile, status jploc.InstallStatus) []gameFile {
 }
 
 func isLocAction(action string) bool {
-	return action == locAdaptive || action == locPreload || action == locInstall || action == locImport || action == locReapply || action == locRestore || action == locRestoreForUpdate || action == locExternal
+	return action == locTWInstall || action == locTWVerify || action == locAdaptive || action == locPreload || action == locInstall || action == locImport || action == locReapply || action == locRestore || action == locRestoreForUpdate || action == locExternal
 }
 
 func runLocAction(ctx context.Context, m *jploc.Manager, region launcherRegion, s locSettings, dir, action, path string, rate *downloadRate, progress func(string, int, int)) (message string, resultErr error) {
 	defer func() { resultErr = evidence.WrapFailure(ctx, resultErr) }()
-	if !region.supportsPatch() {
+	if !region.supportsPatch() || action == locTWVerify || action == locTWInstall {
 		return "", errors.New("此区服不支持补丁")
 	}
 	meta := patchMetaFor(region)

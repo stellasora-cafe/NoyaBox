@@ -166,7 +166,7 @@ func (p *panel) dockControls(t *ui.Theme) {
 			ui.Box().Style(s.Width(1), s.Height(20), s.Background(t.Text.Alpha(.18)))
 		})
 		ui.Show(local, func() {
-			ui.Show(func() bool { return v.region.Get().supportsPatch() }, func() {
+			ui.Show(func() bool { return v.region.Get().hasPatchPage() }, func() {
 				dockButton(iconPatch, func() string { return patchMetaFor(v.region.Get()).pageTitle }).Key("region-patch").OnClick(p.openLoc)
 			})
 		}, func() {

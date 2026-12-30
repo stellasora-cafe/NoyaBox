@@ -147,7 +147,7 @@ func (p *panel) toolsView() {
 		return
 	}
 	var items []sectionItem
-	if p.region.supportsPatch() {
+	if p.region.hasPatchPage() {
 		items = append(items, sectionItem{key: "patch-nav", title: patchMetaFor(p.region).pageTitle, icon: iconPatch, body: p.locView})
 	}
 	offset := len(items)

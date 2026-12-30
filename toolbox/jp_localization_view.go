@@ -35,6 +35,7 @@ type locSnapshot struct {
 	region                                   launcherRegion
 	dir                                      string
 	local                                    jploc.InstallStatus
+	tw                                       jploc.TWTextResult
 	latest                                   jploc.Latest
 	cached                                   jploc.CachedReleaseSummary
 	hasCached                                bool
@@ -67,7 +68,7 @@ func (p *panel) patchSettingsFor(region launcherRegion) locSettings {
 }
 
 func (p *panel) openLoc() {
-	if !p.region.supportsPatch() {
+	if !p.region.hasPatchPage() {
 		return
 	}
 	p.locPage, p.tools = true, true
@@ -88,6 +89,10 @@ func (p *panel) stopLocRefresh() {
 }
 
 func (p *panel) refreshLoc() {
+	if p.region == regionTW {
+		p.refreshTWText()
+		return
+	}
 	if !p.region.supportsPatch() {
 		return
 	}
@@ -233,7 +238,9 @@ func (p *panel) pickLoc(folder bool, action string) {
 	if action == locExternal {
 		opts.Title = "选择外部备份目录"
 	}
-	if !folder {
+	if p.region == regionTW {
+		opts.Filters = []mygo.FileFilter{{Name: "台服简体化差异包", Extensions: []string{"twp"}}}
+	} else if !folder {
 		opts.Filters = []mygo.FileFilter{{Name: meta.pageTitle + "离线包 (ZIP)", Extensions: []string{"zip"}}}
 	}
 	paths, err := mygo.Dialog.Open(opts)
@@ -322,6 +329,10 @@ func selectionMatchesInstalled(region launcherRegion, selected []string, s jploc
 }
 
 func (p *panel) locView() {
+	if p.region == regionTW {
+		p.twTextView()
+		return
+	}
 	region := p.region
 	ui.ScrollView().Key("loc-scroll-"+string(region)).Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
 		importOpen, maintenanceOpen := ui.NewSignal(false), ui.NewSignal(false)
