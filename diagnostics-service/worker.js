@@ -12,21 +12,30 @@ import {
 import { verify } from "./zip.js";
 
 import { contribute, sampleValues } from "./hardware.js";
+import {
+  channels,
+  cleanupLimit,
+  grantBudget,
+  limitsFor,
+  spend,
+} from "./quota.js";
 const day = 86400;
+const channelFor = (family, header) =>
+  header ?? (family === "application.log" ? "daily" : "automatic");
 // Only a new combined opt-in can mint this capability. Never repurpose a
 // legacy diagnosis-only token, even for the same release and ZIP bytes.
-const ticket = (token, schema) =>
-  hash("NoyaBox/grant/" + (schema === 4 ? 7 : 6) + "/0/" + token);
+// Missing header preserves the existing capability format. A new token
+// cannot be moved into another pool by changing or removing the header.
+const ticket = (token, schema, channel) =>
+  hash(
+    "NoyaBox/grant/" +
+      (schema === 4 ? 7 : 6) +
+      "/0/" +
+      (channel ? channel + "/" : "") +
+      token,
+  );
 const confirmation = (id, receipt) =>
   hash("NoyaBox/removed/" + id + "/" + receipt);
-async function spend(db, kind, limit) {
-  return await db
-    .prepare(
-      "INSERT INTO budget VALUES(?,1) ON CONFLICT(slot) DO UPDATE SET used=used+1 WHERE used<? RETURNING used",
-    )
-    .bind(Math.floor(now() / day) + kind, limit)
-    .first();
-}
 async function hardware(req, e) {
   if (req.headers.has("Authorization")) return response(403);
   const payload = await fields(
@@ -51,7 +60,7 @@ async function hardware(req, e) {
   await contribute(e.DB, proof, (payload.day + 2) * day, values);
   return response(200, { state: "accepted" });
 }
-async function issue(req, e) {
+async function issue(req, e, header) {
   const input = await fields(
     req,
     "family,nonce,policy,release,schema,sha256,size,stats",
@@ -84,7 +93,17 @@ async function issue(req, e) {
     size > (schema === 4 ? 65536 : 16384)
   )
     return response(422);
-  if (!(await spend(e.DB, "grant", 1000))) return response(429);
+  const channel = channelFor(family, header);
+  if (
+    (channel === "daily") !== (family === "application.log") ||
+    (channel === "manual" && (policy !== 7 || schema !== 4))
+  )
+    return response(422);
+  const blocked = await grantBudget(e, channel, size);
+  if (blocked)
+    return blocked === 429
+      ? response(429, { state: "limited" })
+      : response(blocked);
   // New clients cannot propose an identifier. The PK is the arbiter even
   // during simultaneous grants. Never update a conflicting reservation.
   if (policy === 7) {
@@ -98,7 +117,7 @@ async function issue(req, e) {
       )
         .bind(
           id,
-          await ticket(upload, schema),
+          await ticket(upload, schema, header),
           await hash(receipt),
           family,
           release,
@@ -132,7 +151,7 @@ async function issue(req, e) {
   )
     .bind(
       id,
-      await ticket(upload, schema),
+      await ticket(upload, schema, header),
       await hash(receipt),
       family,
       release,
@@ -147,7 +166,7 @@ async function issue(req, e) {
   if (!created) return response(409);
   return response(201, { id, upload, receipt, ttl: 120 });
 }
-async function upload(req, e, token) {
+async function upload(req, e, token, header) {
   const db = e.DB;
   let schema = 4;
   const claim = async () =>
@@ -155,7 +174,7 @@ async function upload(req, e, token) {
       .prepare(
         "UPDATE reports SET state='checking',upload=NULL,purge=? WHERE upload=? AND state='issued' AND object_key GLOB 'v5/*' AND expires>? AND release=? RETURNING *",
       )
-      .bind(now() + 300, await ticket(token, schema), now(), e.RELEASE)
+      .bind(now() + 300, await ticket(token, schema, header), now(), e.RELEASE)
       .first();
   let record = await claim();
   if (!record) {
@@ -172,9 +191,12 @@ async function upload(req, e, token) {
     .run();
   let stored = false;
   try {
-    if (family === "application.log" && !(await spend(db, "daily", 125)))
-      return response(429);
-    if (!(await spend(db, "body", 250))) return response(429);
+    const channel = channelFor(family, header);
+    const limits = limitsFor(e, channel),
+      today = Math.floor(now() / day);
+    if (!limits) return response(503);
+    if (!(await spend(db, channel + ".reports", limits.reports, 1, today)))
+      return response(429, { state: "limited" });
     let data;
     try {
       const body = await read(req, size);
@@ -184,6 +206,16 @@ async function upload(req, e, token) {
     } catch {
       return response(422);
     }
+    if (
+      !(await spend(
+        db,
+        channel + ".bytes",
+        limits.bytes,
+        data.byteLength,
+        today,
+      ))
+    )
+      return response(429, { state: "limited" });
     const expiry = now() + 30 * day;
     // A deletion can win during any await. Never publish bytes before the CAS.
     const started = await db
@@ -359,6 +391,12 @@ export default {
         });
       }
       const body = route === "/v2/reports";
+      const header = req.headers.get("Noyabox-Channel");
+      if (
+        header !== null &&
+        (!Object.hasOwn(channels, header) || (!body && route !== "/v2/grants"))
+      )
+        return response(422);
       if (
         req.headers.get("Content-Type") !==
         (body ? "application/zip" : "application/json")
@@ -373,15 +411,14 @@ export default {
               ? route
               : route === "/v2/hardware"
                 ? "optin"
-                : route === "/v2/grants"
-                  ? "grants"
-                  : "reports",
+                : (route === "/v2/grants" ? "grants:" : "reports:") +
+                  (header ?? "legacy"),
           })
         ).success
       )
         return response(429);
       if (route === "/v2/hardware") return await hardware(req, e);
-      if (route === "/v2/grants") return await issue(req, e);
+      if (route === "/v2/grants") return await issue(req, e, header);
       const auth = /^Bearer ([0-9a-f]{64})$/.exec(
         req.headers.get("Authorization") || "",
       );
@@ -389,7 +426,7 @@ export default {
       const token = auth[1];
       if (manageRoute)
         return await manage(req, e, await hash(token), route === "/v2/delete");
-      if (body) return await upload(req, e, token);
+      if (body) return await upload(req, e, token, header);
       return response(404);
     } catch {
       return response(400);
@@ -410,19 +447,24 @@ export default {
         .prepare("DELETE FROM budget WHERE slot<?")
         .bind(String(Math.floor(t / day) - 1)),
     ]);
+    // Claim once per tick. A failed deletion is retried on a later tick
+    // instead of occupying every slot in the same pass.
     const rows = await db
       .prepare(
-        "UPDATE reports SET state='deleting',upload=NULL,purge=? WHERE id IN (SELECT id FROM reports WHERE (purge<=? AND state IN ('checking','storing','ready','deleting')) OR (state='ready' AND expires<=?) ORDER BY purge LIMIT 12) RETURNING *",
+        `UPDATE reports SET state='deleting',upload=NULL,purge=? WHERE id IN (SELECT id FROM reports WHERE (purge<=? AND state IN ('checking','storing','ready','deleting')) OR (state='ready' AND expires<=?) ORDER BY purge LIMIT ${cleanupLimit}) RETURNING *`,
       )
       .bind(t, t, t)
       .all();
     let failed = false;
-    for (const r of rows.results) {
-      try {
-        await purge(e, r);
-      } catch {
+    // Stay within the per-invocation connection limit.
+    for (let i = 0; i < rows.results.length; i += 4) {
+      const results = await Promise.allSettled(
+        rows.results.slice(i, i + 4).map((row) => purge(e, row)),
+      );
+      if (
+        results.some((result) => result.status === "rejected" || !result.value)
+      )
         failed = true;
-      }
     }
     if (
       await db

@@ -47,25 +47,33 @@ func (m *Manager) allowedOnce(id string) bool {
 		return false
 	}
 	for _, q := range m.state.Items {
-		if q.Local == id {
+		if q.Local == id && !q.retryManually() {
 			return false
 		}
 	}
 	return true
 }
 
+func (q entry) retryManually() bool {
+	return q.Limited && !q.Manual && q.State == "rejected" && q.ID == "" && q.Receipt == "" && q.Body == nil
+}
+
 var ErrQueueFull = errors.New("diagnostic queue full")
 
 // Manual uploads require a fresh preview and confirmation for each event.
 // Bound simultaneous pending bodies independently of automatic sampling.
-func (m *Manager) manualSpace() bool {
+func (m *Manager) manualSpace(id string) bool {
 	pending := 0
+	replacing := false
 	for _, q := range m.state.Items {
+		if q.Local == id && q.retryManually() {
+			replacing = true
+		}
 		if q.Manual && q.Body != nil {
 			pending++
 		}
 	}
-	return pending < 3 && len(m.state.Items) < maxEntries
+	return pending < 3 && (replacing || len(m.state.Items) < maxEntries)
 }
 
 func (m *Manager) Prepare(ctx context.Context, s Snapshot) (Submission, error) {
@@ -91,11 +99,21 @@ func (m *Manager) ConfirmOnce(sub Submission) error {
 	if sub.generation != m.generation || !localRef.MatchString(id) || !m.allowedOnce(id) {
 		return ErrInvalid
 	}
-	if !m.manualSpace() {
+	if !m.manualSpace(id) {
 		return ErrQueueFull
 	}
 	now := time.Now().Unix()
-	m.state.Items = append(m.state.Items, entry{Manual: true, Schema: 4, RetentionDays: remoteDays, Release: m.release, Local: id, Origin: m.base, Created: now, Next: now, State: "pending", Kind: sub.event.Kind, Body: data})
+	next := entry{Manual: true, Schema: 4, RetentionDays: remoteDays, Release: m.release, Local: id, Origin: m.base, Created: now, Next: now, State: "pending", Kind: sub.event.Kind, Body: data}
+	for i, q := range m.state.Items {
+		if q.Local == id && q.retryManually() {
+			m.state.Items[i] = next
+			if err = m.persist(); err != nil {
+				m.state.Items[i] = q
+			}
+			return err
+		}
+	}
+	m.state.Items = append(m.state.Items, next)
 	if err = m.persist(); err != nil {
 		m.state.Items = m.state.Items[:len(m.state.Items)-1]
 	}

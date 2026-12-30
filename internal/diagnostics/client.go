@@ -26,7 +26,7 @@ var httpClient = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-func (m *Manager) request(ctx context.Context, route, key string, body []byte) (reply, int) {
+func (m *Manager) request(ctx context.Context, route, key, channel string, body []byte) (reply, int) {
 	req, err := http.NewRequestWithContext(ctx, "POST", m.base+"/v2/"+route, bytes.NewReader(body))
 	if err != nil {
 		return reply{}, 400
@@ -38,6 +38,9 @@ func (m *Manager) request(ctx context.Context, route, key string, body []byte) (
 	if key != "" {
 		req.Header.Set("Authorization", "Bearer "+key)
 	}
+	if channel != "" {
+		req.Header.Set("Noyabox-Channel", channel)
+	}
 	req.Header.Set("User-Agent", "NoyaBox-Diagnostics/2")
 	res, err := httpClient.Do(req)
 	if err != nil {
@@ -45,10 +48,25 @@ func (m *Manager) request(ctx context.Context, route, key string, body []byte) (
 	}
 	defer res.Body.Close()
 	var r reply
-	if res.StatusCode/100 == 2 && json.NewDecoder(io.LimitReader(res.Body, 1024)).Decode(&r) != nil {
-		return reply{}, 0
+	if res.StatusCode/100 == 2 || res.StatusCode == http.StatusTooManyRequests {
+		if json.NewDecoder(io.LimitReader(res.Body, 1024)).Decode(&r) != nil {
+			if res.StatusCode == http.StatusTooManyRequests {
+				return reply{}, res.StatusCode
+			}
+			return reply{}, 0
+		}
 	}
 	return r, res.StatusCode
+}
+
+func (q entry) priority() int {
+	if q.Kind == DailyLog {
+		return 0
+	}
+	if q.Manual {
+		return 2
+	}
+	return 1
 }
 
 // Send one transition per tick. Persist the deletion credential BEFORE sending
@@ -70,7 +88,11 @@ func (m *Manager) send(now int64) bool {
 			break
 		}
 		if (m.on || q.Manual) && q.Body != nil && now-q.Created < day && now >= q.Created {
-			p, selected = q, i
+			// Keep deletions first. A newer background event must not
+			// displace a player-confirmed report ready for transmission.
+			if selected < 0 || q.priority() >= p.priority() {
+				p, selected = q, i
+			}
 		}
 	}
 	if p.Created == 0 {
@@ -110,7 +132,18 @@ func (m *Manager) send(now int64) bool {
 		}
 		body, _ = json.Marshal(object{"schema": schema, "policy": policy, "stats": 0, "release": m.release, "family": family, "size": len(p.Body), "sha256": fmt.Sprintf("%x", sha256.Sum256(p.Body))})
 	}
-	r, status := m.request(ctx, route, key, body)
+	channel := ""
+	if route == "grants" || route == "reports" {
+		switch {
+		case p.Kind == DailyLog:
+			channel = "daily"
+		case p.Manual:
+			channel = "manual"
+		default:
+			channel = "automatic"
+		}
+	}
+	r, status := m.request(ctx, route, key, channel, body)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for i, old := range m.state.Items {
@@ -153,6 +186,14 @@ func (m *Manager) send(now int64) bool {
 			p.State = "uncertain"
 			p.Body = nil
 			p.Upload = ""
+		case status == http.StatusTooManyRequests && r.State == "limited" && (route == "grants" || route == "reports"):
+			// Only the intake can confirm that it refused this upload before
+			// storage. A generic 429 or a lost reply still requires reconciliation.
+			p.State = "rejected"
+			p.Limited = true
+			p.Checking = false
+			p.Body = nil
+			p.ID, p.Upload, p.Receipt = "", "", ""
 		case status == 0 || status >= 500 || status == 429:
 			if route == "reports" {
 				p.Checking = true

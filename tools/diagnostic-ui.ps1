@@ -5,6 +5,31 @@ if ($env:NOYABOX_SYNTHETIC_RECEIVER -notmatch '^http://127\.0\.0\.1:[1-9][0-9]{0
     Invoke-MyGoButton key=settings
     Invoke-MyGoButton key=settings-about
     Invoke-MyGoButton key=diagnostics
+    if ($env:NOYABOX_QUOTA_FIXTURE -eq '1') {
+        # The isolated receiver has exhausted both background pools.
+        Invoke-MyGoButton key=reports-switch
+        Invoke-MyGoUI wait key=report-accept --settle --timeout 8s | Out-Null
+        Invoke-MyGoButton key=report-accept
+        Invoke-MyGoButton key=patch-fixture
+        Invoke-MyGoUI wait --text '未接收' --settle --timeout 16s | Out-Null
+        Invoke-MyGoUI wait key=report-once --settle --timeout 8s | Out-Null
+        Save-MyGoScreen quota-refused
+        Invoke-MyGoButton key=report-once
+        Invoke-MyGoUI wait --text '确认上传' --settle --timeout 12s | Out-Null
+        Save-MyGoScreen quota-preview
+        foreach ($name in 'quota-refused','quota-preview') {
+            if (Select-String -Quiet -LiteralPath "$run/$name.txt" -Pattern 'key=copy-issue|问题 ID\s+[a-f0-9]{32}') { throw 'ID before receipt' }
+        }
+        Invoke-MyGoButton key=report-confirm
+        Invoke-MyGoUI wait key=copy-issue --settle --timeout 16s | Out-Null
+        Save-MyGoScreen quota-received
+        $text = Get-Content -Raw "$run/quota-received.txt"
+        if ($text -notmatch '问题 ID\s+([a-f0-9]{32})' -or !$text.Contains('zip: not a valid zip file')) { throw 'Missing receipt after manual retry' }
+        Write-Output "QUOTA $($Matches[1])"
+        Invoke-MyGoButton key=report-cancel
+        Invoke-MyGoButton key=reports-switch
+        return
+    }
     Invoke-MyGoButton key=patch-fixture
     Invoke-MyGoUI wait key=report-once --settle --timeout 12s | Out-Null
     Save-MyGoScreen offline

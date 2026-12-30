@@ -35,6 +35,7 @@ const maxStateBytes = 640 << 10
 
 type entry struct {
 	Manual                     bool   `json:",omitempty"` // Identifies one-shot entries to discard at startup.
+	Limited                    bool   `json:",omitempty"` // Explicit server quota refusal, never an ambiguous upload.
 	Schema                     int    `json:",omitempty"`
 	RetentionDays              int64  `json:",omitempty"`
 	Release                    string `json:",omitempty"`

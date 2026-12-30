@@ -5,7 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"runtime"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -154,5 +157,93 @@ func TestManualWaitsForAutomaticDecision(t *testing.T) {
 	}
 	if m.CanSubmit(a) || !m.CanSubmit(b) || len(m.deciding) != 0 {
 		t.Fatal("deduped operation lost manual action")
+	}
+}
+
+func TestManualChannelPriority(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ch := r.Header.Get("Noyabox-Channel")
+		got = append(got, ch+r.URL.Path)
+		switch r.URL.Path {
+		case "/v2/delete":
+			json.NewEncoder(w).Encode(reply{ID: strings.Repeat("b", 32), State: "deleted"})
+		case "/v2/grants":
+			json.NewEncoder(w).Encode(reply{ID: strings.Repeat("a", 32), Upload: strings.Repeat("1", 64), Receipt: strings.Repeat("2", 64)})
+		case "/v2/reports":
+			if r.Header.Get("Authorization") != "Bearer "+strings.Repeat("1", 64) {
+				t.Error("lost credential")
+			}
+			w.WriteHeader(http.StatusUnprocessableEntity)
+		default:
+			t.Error("unexpected route")
+		}
+	}))
+	defer srv.Close()
+	a, b := manualFault(t, 5), manualFault(t, 32)
+	m := referenceManager(t, srv.URL, a)
+	if m.Set(true) != nil || m.ConfirmOnce(confirmed(t, m, a)) != nil {
+		t.Fatal("manual queue")
+	}
+	now := time.Now().Unix()
+	m.process(job{b, m.generation}, now)
+	m.state.Items = append(m.state.Items, entry{Created: now, Origin: m.base, State: "pending", Kind: DailyLog, Schema: 4, Body: []byte("daily")}, entry{Created: now, Origin: m.base, State: "deleting", ID: strings.Repeat("b", 32), Receipt: strings.Repeat("3", 64)})
+	for i := range 7 {
+		if !m.send(now + 65 + int64(i)*2) {
+			t.Fatal("nothing queued", i)
+		}
+	}
+	want := "/v2/delete manual/v2/grants manual/v2/reports automatic/v2/grants automatic/v2/reports daily/v2/grants daily/v2/reports"
+	if strings.Join(got, " ") != want {
+		t.Fatal(got)
+	}
+}
+
+func TestManualRetryAfterAutomaticRefusal(t *testing.T) {
+	for _, where := range []string{"grants", "reports", "ambiguous"} {
+		t.Run(where, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				ch := r.Header.Get("Noyabox-Channel")
+				if ch == "automatic" && (where == "grants" || r.URL.Path == "/v2/reports") {
+					w.WriteHeader(429)
+					if where != "ambiguous" {
+						json.NewEncoder(w).Encode(reply{State: "limited"})
+					}
+					return
+				}
+				if r.URL.Path == "/v2/grants" {
+					json.NewEncoder(w).Encode(reply{ID: strings.Repeat("a", 32), Upload: strings.Repeat("1", 64), Receipt: strings.Repeat("2", 64)})
+					return
+				}
+				if ch != "manual" || r.URL.Path != "/v2/reports" {
+					t.Error("unexpected retry")
+				}
+				json.NewEncoder(w).Encode(reply{ID: strings.Repeat("a", 32), State: "ready", Expires: time.Now().Unix() + day})
+			}))
+			defer srv.Close()
+			s := manualFault(t, 5)
+			m := referenceManager(t, srv.URL, s)
+			if m.Set(true) != nil {
+				t.Fatal("consent")
+			}
+			now := time.Now().Unix()
+			m.process(job{s, m.generation}, now)
+			if !m.send(now+65) || (where != "grants" && !m.send(now+67)) || m.Delivery(s.Event).ID != "" {
+				t.Fatal("refusal")
+			}
+			if where == "ambiguous" {
+				if m.CanSubmit(s) || !m.state.Items[0].Checking || m.state.Items[0].Receipt == "" {
+					t.Fatal("unknown outcome must reconcile")
+				}
+				return
+			}
+			if m.Delivery(s.Event).State != "rejected" || m.send(now+400) {
+				t.Fatal("automatic retry into manual quota")
+			}
+			sub := confirmed(t, m, s)
+			if m.ConfirmOnce(sub) != nil || m.ConfirmOnce(sub) == nil || len(m.state.Items) != 1 || !m.send(now+410) || m.Delivery(s.Event).ID != "" || !m.send(now+412) || m.Delivery(s.Event).ID != strings.Repeat("a", 32) {
+				t.Fatal("manual retry")
+			}
+		})
 	}
 }

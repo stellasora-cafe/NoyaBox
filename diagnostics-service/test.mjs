@@ -1,4 +1,5 @@
 import worker from "./worker.js";
+import { channels, cleanupLimit } from "./quota.js";
 import { openReport } from "./owner.mjs";
 import { Miniflare } from "miniflare";
 import { readFileSync, mkdtempSync, rmSync, readdirSync } from "node:fs";
@@ -166,13 +167,14 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
   );
   const ingress = await mf.getWorker("ingest"),
     admin = await mf.getWorker("admin");
-  async function post(route, b, key = "") {
+  async function post(route, b, key = "", channel) {
     const zip = route === "reports";
     return ingress.fetch("https://input.invalid/v2/" + route, {
       method: "POST",
       headers: {
         "Content-Type": zip ? "application/zip" : "application/json",
         ...(key ? { Authorization: "Bearer " + key } : {}),
+        ...(channel ? { "Noyabox-Channel": channel } : {}),
       },
       body: zip ? b : JSON.stringify(b),
     });
@@ -892,6 +894,7 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
         route.slice(4),
         route === "/v2/reports" ? body : JSON.parse(body),
         req.headers.authorization?.slice(7),
+        req.headers["noyabox-channel"],
       );
       const ack = await response.json();
       if (route === "/v2/reports") {
@@ -949,7 +952,12 @@ test("Workers with real local D1, R2, mocked Access JWKS and ephemeral keys", as
     rmSync(dir, { recursive: true });
   }
   assert.equal(await samples(), 1);
-  await db.prepare("UPDATE budget SET used=2000").run();
+  await db
+    .prepare(
+      "UPDATE budget SET used=CASE WHEN slot LIKE '%optin' THEN 2000 ELSE ? END",
+    )
+    .bind(channels.automatic.grants)
+    .run();
   assert.equal((await post("hardware", hw)).status, 429);
   assert.equal((await issue(raw)).status, 429);
 });
@@ -1117,20 +1125,20 @@ test("cleanup index upgrades populated D1 without changing the purge batch", asy
       },
     },
   });
-  const run = (sql) => db.prepare(sql).bind(100, 100, 100).all();
+  const run = (sql) => db.prepare(sql).bind(900, 900, 900).all();
   // All four active states, the separate expires branch, and an unexpired ticket.
   async function batches() {
     await db.exec(
-      "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<14) INSERT INTO reports(id,receipt,state,expires,purge,object_key) SELECT 'job'||i,'test',CASE i%4 WHEN 0 THEN 'checking' WHEN 1 THEN 'ready' WHEN 2 THEN 'storing' ELSE 'deleting' END,999,i,'job'||i FROM n",
+      `WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<${cleanupLimit + 2}) INSERT INTO reports(id,receipt,state,expires,purge,object_key) SELECT 'job'||i,'test',CASE i%4 WHEN 0 THEN 'checking' WHEN 1 THEN 'ready' WHEN 2 THEN 'storing' ELSE 'deleting' END,999,i,'job'||i FROM n`,
     );
     await db.exec(
-      "INSERT INTO reports(id,receipt,state,expires,purge,object_key) VALUES('expiry','test','ready',100,102,'expiry'),('ticket','test','issued',101,101,'ticket')",
+      "INSERT INTO reports(id,receipt,state,expires,purge,object_key) VALUES('expiry','test','ready',900,902,'expiry'),('ticket','test','issued',901,901,'ticket')",
     );
     const result = [];
     for (let i = 0; i < 2; i++) {
       const rows = (await run(claim)).results;
       result.push(rows.map((r) => r.id).sort());
-      await db.exec("DELETE FROM reports WHERE state='deleting' AND purge=100");
+      await db.exec("DELETE FROM reports WHERE state='deleting' AND purge=900");
     }
     assert.equal(
       await db
@@ -1153,8 +1161,8 @@ test("cleanup index upgrades populated D1 without changing the purge batch", asy
   assert.equal(before.results.length, 0);
   const original = await batches();
   assert.deepEqual(original, [
-    Array.from({ length: 12 }, (_, i) => "job" + (i + 1)).sort(),
-    ["expiry", "job13", "job14"],
+    Array.from({ length: cleanupLimit }, (_, i) => "job" + (i + 1)).sort(),
+    ["expiry", "job" + (cleanupLimit + 1), "job" + (cleanupLimit + 2)].sort(),
   ]);
   await db.exec(migration);
   await db.exec(migration);
@@ -1249,4 +1257,369 @@ test("daily log uses a separate closed vocabulary and cannot smuggle local detai
     change(other["application.log"][0]);
     assert.throws(() => verifyStored(build(other)));
   }
+});
+
+// Measure the actual D1 statements, including indexes and scheduled cleanup.
+// Miniflare metadata is a regression signal, not a production invoice.
+async function quotaFixture(t) {
+  const mf = new Miniflare({
+    modules: true,
+    script: "export default {}",
+    d1Databases: ["DB"],
+    r2Buckets: ["REPORTS"],
+  });
+  t.after(() => mf.dispose());
+  const db = await mf.getD1Database("DB"),
+    bucket = await mf.getR2Bucket("REPORTS");
+  await db.exec(
+    readFileSync("schema.sql", "utf8")
+      .replaceAll("\n", " ")
+      .replaceAll(";", ";\n"),
+  );
+  const usage = { read: 0, written: 0 },
+    keys = [];
+  function count(result) {
+    usage.read += result.meta.rows_read;
+    usage.written += result.meta.rows_written;
+    return result;
+  }
+  function wrap(q) {
+    return {
+      q,
+      bind: (...args) => wrap(q.bind(...args)),
+      first: async () => count(await q.all()).results[0] ?? null,
+      all: async () => count(await q.all()),
+      run: async () => count(await q.run()),
+    };
+  }
+  const env = {
+    INGRESS: "input.invalid",
+    RELEASE: release,
+    ENABLED: "yes",
+    REPORTS: bucket,
+    LIMIT: {
+      limit: async ({ key }) => {
+        keys.push(key);
+        return { success: true };
+      },
+    },
+    DB: {
+      prepare: (sql) => wrap(db.prepare(sql)),
+      batch: async (rows) => (await db.batch(rows.map((r) => r.q))).map(count),
+    },
+  };
+  function post(route, channel, data, bearer) {
+    const zip = route === "reports";
+    return worker.fetch(
+      new Request("https://input.invalid/v2/" + route, {
+        method: "POST",
+        headers: {
+          "Content-Type": zip ? "application/zip" : "application/json",
+          ...(channel === undefined ? {} : { "Noyabox-Channel": channel }),
+          ...(bearer ? { Authorization: "Bearer " + bearer } : {}),
+        },
+        body: zip ? data : JSON.stringify(data),
+      }),
+      env,
+    );
+  }
+  const zipFor = (channel) => (channel === "daily" ? daily : detail);
+  const issue = async (channel, bytes = zipFor(channel), extra = {}) =>
+    post("grants", channel, {
+      family: bytes === daily ? "application.log" : family,
+      policy: 7,
+      stats: 0,
+      release,
+      schema: 4,
+      size: bytes.length,
+      sha256: await hash(bytes),
+      ...extra,
+    });
+  async function grant(...args) {
+    const r = await issue(...args);
+    assert.equal(r.status, 201);
+    return r.json();
+  }
+  const upload = (ch, g, bytes = zipFor(ch)) =>
+    post("reports", ch, bytes, g.upload);
+  return { db, bucket, usage, env, keys, post, issue, grant, upload, zipFor };
+}
+test("paid plan allowance covers expiry, unused tickets and full pools", async (t) => {
+  const { db, env, usage, grant, upload } = await quotaFixture(t);
+  const meter = () => {
+    const r = { ...usage };
+    usage.read = usage.written = 0;
+    return r;
+  };
+  const first = await grant("manual");
+  const issued = meter();
+  assert.equal((await upload("manual", first)).status, 201);
+  const accepted = meter();
+  await db.exec("UPDATE reports SET expires=0,purge=0");
+  await worker.scheduled(null, env);
+  const expired = meter();
+  await grant("manual");
+  await db.exec("UPDATE reports SET expires=0,purge=0");
+  await worker.scheduled(null, env);
+  const unused = meter();
+  assert.equal(await db.prepare("SELECT 1 FROM reports").first(), null);
+  const sum = (k) => Object.values(channels).reduce((n, p) => n + p[k], 0);
+  const maxReports = sum("reports"),
+    maxGrants = sum("grants");
+  const written =
+    32 *
+    ((issued.written + accepted.written + expired.written) * maxReports +
+      unused.written * (maxGrants - maxReports));
+  t.diagnostic(
+    JSON.stringify({
+      issued,
+      accepted,
+      expired,
+      unused,
+      written,
+      maxReports,
+      maxGrants,
+      sizes: [detail.length, crash.length, daily.length],
+    }),
+  );
+  assert.ok(issued.written > 0 && expired.written > 0);
+  assert.ok(written < 45_000_000);
+  assert.ok(maxReports * 32 <= 850_000);
+  assert.ok(sum("bytes") * 32 <= 8_600_000_000);
+  assert.ok((maxGrants + maxReports + 2000) * 32 < 2_100_000);
+  assert.ok(cleanupLimit * 288 > maxGrants);
+});
+
+test("capabilities bind to one pool and preserve legacy non-manual grants", async (t) => {
+  const { db, keys, post, grant, issue, upload, env } = await quotaFixture(t);
+  for (const [channel, data] of [
+    ["manual", daily],
+    ["automatic", daily],
+    ["daily", detail],
+    ["other", daily],
+    ["constructor", detail],
+  ]) {
+    assert.equal((await issue(channel, data)).status, 422);
+  }
+  assert.equal((await issue("manual", raw, { schema: 3 })).status, 422);
+  assert.equal(
+    (await issue("manual", raw, { schema: 3, policy: 6, nonce: random(32) }))
+      .status,
+    422,
+  );
+  assert.equal(await db.prepare("SELECT 1 FROM budget").first(), null);
+  for (const ch of ["manual", "automatic", "daily", undefined]) {
+    const g = await grant(ch);
+    assert.equal(keys.at(-1), "grants:" + (ch ?? "legacy"));
+    for (const other of ["manual", "automatic", "daily", undefined]) {
+      if (ch !== other) assert.equal((await upload(other, g)).status, 403);
+    }
+    assert.equal((await upload(ch, g)).status, 201);
+    assert.equal(keys.at(-1), "reports:" + (ch ?? "legacy"));
+    assert.equal((await upload(ch, g)).status, 403);
+    assert.equal(
+      (await post("status", ch, { id: g.id }, g.receipt)).status,
+      ch === undefined ? 200 : 422,
+    );
+  }
+  const legacy = await grant(undefined, daily);
+  assert.equal((await upload(undefined, legacy, daily)).status, 201);
+  for (const [ch, count] of [
+    ["daily", 2],
+    ["automatic", 2],
+    ["manual", 1],
+  ]) {
+    const { results } = await db
+      .prepare("SELECT slot,used FROM budget WHERE slot LIKE ?")
+      .bind("%" + ch + ".%")
+      .all();
+    const used = Object.fromEntries(
+      results.map((r) => [r.slot.split(".").at(-1), r.used]),
+    );
+    assert.deepEqual(used, {
+      grants: count,
+      reports: count,
+      bytes: count * (ch === "daily" ? daily : detail).length,
+    });
+  }
+  env.LIMIT.limit = async ({ key }) => ({
+    success: key !== "grants:daily" && key !== "reports:automatic",
+  });
+  assert.equal((await issue("daily")).status, 429);
+  const auto = await grant("automatic");
+  assert.equal((await upload("automatic", auto)).status, 429);
+  assert.equal((await upload("manual", await grant("manual"))).status, 201);
+});
+
+test("each UTC pool independently bounds concurrent tickets, attempts and actual ZIP bytes", async (t) => {
+  const { db, bucket, grant, issue, upload, zipFor, post } =
+    await quotaFixture(t);
+  const today = Math.floor(now() / 86400);
+  async function seed(ch, key, amount, date = today) {
+    await db
+      .prepare("INSERT OR REPLACE INTO budget VALUES (?,?)")
+      .bind(date + ch + "." + key, amount)
+      .run();
+  }
+  async function used(ch, key) {
+    return db
+      .prepare("SELECT used FROM budget WHERE slot=?")
+      .bind(today + ch + "." + key)
+      .first("used");
+  }
+  async function race(promises) {
+    const res = await Promise.all(promises);
+    assert.deepEqual(res.map((r) => r.status).sort(), [201, 429]);
+    assert.deepEqual(await res.find((r) => r.status === 429).json(), {
+      state: "limited",
+    });
+    return res.find((r) => r.ok).json();
+  }
+  let delivered = 0;
+  for (const ch of ["daily", "automatic", "manual"]) {
+    const limits = channels[ch];
+    for (const key of ["grants", "reports", "bytes"]) {
+      await db.exec("DELETE FROM budget");
+      await seed(ch, key, limits[key], today - 1);
+      const a = await grant(ch),
+        b = await grant(ch);
+      if (key === "grants") {
+        await seed(ch, key, limits.grants - 1);
+        const last = await race([issue(ch), issue(ch)]);
+        assert.equal((await upload(ch, last)).status, 201);
+      } else {
+        await seed(
+          ch,
+          key,
+          limits[key] - (key === "reports" ? 1 : zipFor(ch).length),
+        );
+        await race([upload(ch, a), upload(ch, b)]);
+      }
+      delivered++;
+      assert.equal(await used(ch, key), limits[key]);
+      const grants = await used(ch, "grants");
+      assert.equal((await issue(ch)).status, 429);
+      assert.equal(await used(ch, "grants"), grants);
+      assert.equal(
+        (await issue(undefined, zipFor(ch))).status,
+        ch === "manual" ? 201 : 429,
+      );
+      for (const other of Object.keys(channels)) {
+        if (other === ch) continue;
+        const g = await grant(other);
+        assert.equal((await upload(other, g)).status, 201);
+        assert.equal(
+          (await post("status", undefined, { id: g.id }, g.receipt)).status,
+          200,
+        );
+        delivered++;
+      }
+      assert.equal((await bucket.list()).objects.length, delivered);
+    }
+  }
+  // No borrowing even when both background pools are full.
+  await db.exec("DELETE FROM budget");
+  for (const ch of ["daily", "automatic"])
+    for (const k of ["grants", "reports", "bytes"])
+      await seed(ch, k, channels[ch][k]);
+  const manual = await grant("manual");
+  assert.equal((await upload("manual", manual)).status, 201);
+  assert.equal(
+    (await post("delete", undefined, { id: manual.id }, manual.receipt)).status,
+    200,
+  );
+  assert.equal(await used("manual", "bytes"), detail.length);
+  assert.equal((await bucket.list()).objects.length, delivered);
+});
+
+test("channel overrides can only reduce budgets, expiry stall blocks intake but not removal", async (t) => {
+  const { db, grant, env, issue, upload, post } = await quotaFixture(t);
+  const day = Math.floor(now() / 86400);
+  const beforePause = await grant("automatic");
+  env.DAILY_PERCENT = "0";
+  env.AUTOMATIC_PERCENT = "0";
+  for (const response of [
+    await issue("daily"),
+    await issue("automatic"),
+    await upload("automatic", beforePause),
+  ]) {
+    assert.equal(response.status, 429);
+    assert.deepEqual(await response.json(), { state: "limited" });
+  }
+  env.AUTOMATIC_PERCENT = "101";
+  assert.equal((await issue("automatic")).status, 503);
+  env.MANUAL_PERCENT = "1";
+  await db
+    .prepare("INSERT INTO budget VALUES(?,?)")
+    .bind(day + "manual.grants", channels.manual.grants / 100 - 1)
+    .run();
+  const ok = await grant("manual");
+  assert.equal((await issue("manual")).status, 429);
+  assert.equal((await upload("manual", ok)).status, 201);
+  env.MANUAL_PERCENT = "100";
+  await db.exec("UPDATE reports SET expires=1,purge=1 WHERE state='ready'");
+  assert.equal((await issue("manual")).status, 503);
+  assert.equal(
+    (await post("delete", undefined, { id: ok.id }, ok.receipt)).status,
+    200,
+  );
+  assert.equal((await issue("manual")).status, 201);
+});
+
+test("only verified ZIP bytes consume storage, and a smaller report can still fit", async (t) => {
+  const { db, grant, issue, upload, env } = await quotaFixture(t);
+  const day = Math.floor(now() / 86400);
+  const bad = await grant("manual");
+  assert.equal((await upload("manual", bad, daily)).status, 422);
+  assert.equal(
+    await db
+      .prepare("SELECT used FROM budget WHERE slot LIKE '%.bytes'")
+      .first(),
+    null,
+  );
+  assert.equal(
+    await db
+      .prepare("SELECT used FROM budget WHERE slot LIKE '%.reports'")
+      .first("used"),
+    1,
+  );
+  await db
+    .prepare("INSERT INTO budget VALUES(?,?)")
+    .bind(day + "manual.bytes", channels.manual.bytes - crash.length)
+    .run();
+  assert.equal((await issue("manual")).status, 429);
+  const small = await grant("manual", crash, { family: "operation.failure" });
+  assert.equal((await upload("manual", small, crash)).status, 201);
+  assert.equal(
+    await db
+      .prepare("SELECT used FROM budget WHERE slot LIKE '%.bytes'")
+      .first("used"),
+    channels.manual.bytes,
+  );
+  // A failed R2 removal cannot keep unrelated expired records in this batch.
+  await db.exec("UPDATE reports SET expires=1,purge=1");
+  const { object_key: key } = await db
+    .prepare("SELECT object_key FROM reports WHERE state='ready'")
+    .first();
+  await assert.rejects(
+    worker.scheduled(null, {
+      ...env,
+      REPORTS: {
+        delete: async (k) => {
+          if (k === key) throw Error("temporary failure");
+          await env.REPORTS.delete(k);
+        },
+        head: (k) => env.REPORTS.head(k),
+      },
+    }),
+    /cleanup incomplete/,
+  );
+  assert.equal(
+    await db.prepare("SELECT count(*) AS n FROM reports").first("n"),
+    1,
+  );
+  assert.ok(await env.REPORTS.head(key));
+  await worker.scheduled(null, env);
+  assert.equal(await db.prepare("SELECT 1 FROM reports").first(), null);
+  assert.equal(await env.REPORTS.head(key), null);
 });
