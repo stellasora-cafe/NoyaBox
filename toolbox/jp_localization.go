@@ -418,6 +418,7 @@ func runLocAction(ctx context.Context, m *jploc.Manager, region launcherRegion, 
 		if err != nil {
 			return "", err
 		}
+		evidence.Phase(ctx, "patch", "probe")
 		probe := m.ProbeClient.ProbePatch(ctx, dir)
 		evidence.Change(ctx, func(p *evidence.Patch) {
 			observeBuilds(p, status.Local, probe)
@@ -434,6 +435,7 @@ func runLocAction(ctx context.Context, m *jploc.Manager, region launcherRegion, 
 		}
 		if selected == nil {
 			if action == locAdaptive || action == locPreload {
+				evidence.Mark(ctx, "select", "unpublished")
 				return "", errors.New("暂无匹配当前游戏和客户端版本的基础包，请刷新状态")
 			}
 			latest, err := m.RemoteClient.Latest(ctx)
@@ -445,7 +447,7 @@ func runLocAction(ctx context.Context, m *jploc.Manager, region launcherRegion, 
 				p.Package = evidence.Public(latest.GameVersion, "", latest.ResVer)
 			})
 			if !staticPatchMatches(status.Local, latest, probe) {
-				evidence.Mark(ctx, "version", "mismatch")
+				evidence.Mark(ctx, "version", "unpublished")
 				return "", errors.New("当前游戏版本尚未适配，请稍后刷新状态")
 			}
 		} else {

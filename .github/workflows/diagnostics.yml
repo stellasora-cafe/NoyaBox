@@ -86,16 +86,17 @@ jobs:
             Save-MyGoScreen about-feedback
             Invoke-MyGoButton key=diagnostics
             Save-MyGoScreen settings-off
-            Invoke-MyGoButton key=reports-on
+            Invoke-MyGoButton key=reports-switch
             Save-MyGoScreen light-offer
             Invoke-MyGoButton key=report-accept
             Save-MyGoScreen settings-on
-            Invoke-MyGoButton key=reports-off
+            Invoke-MyGoButton key=reports-switch
             Invoke-MyGoButton key=report-fixture
-            Invoke-MyGoUI wait key=copy-issue --settle --timeout 8s
+            Invoke-MyGoUI wait key=copy-error --settle --timeout 8s
             Save-MyGoScreen fault-reference
-            Invoke-MyGoButton key=copy-issue
-            Invoke-MyGoUI wait --text '已复制' --timeout 8s --settle
+            if (Select-String -LiteralPath "$run/fault-reference.txt" -Quiet -SimpleMatch -Pattern '问题 ID','key=copy-issue') { throw "Local fault exposed an unconfirmed ID" }
+            Invoke-MyGoButton key=copy-error
+            Invoke-MyGoUI wait --text '错误已复制' --timeout 8s --settle
             Invoke-MyGoButton key=report-confirm
             Save-MyGoScreen report-export
             Invoke-MyGoButton key=report-confirm

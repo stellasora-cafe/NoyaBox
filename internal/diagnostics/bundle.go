@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Package diagnostics owns the only serializable report types. No error strings,
-// raw identifiers, paths, environment, tracker objects or settings files.
+// Package diagnostics serializes only bounded, sanitized operation evidence.
 package diagnostics
 
 import (
@@ -17,8 +16,8 @@ import (
 	"time"
 )
 
-const AgreementVersion = "1.6"
-const Policy = AgreementVersion + "/diagnostics-3/ref-1/30d/hardware-3/zip-1"
+const AgreementVersion = "1.7"
+const Policy = AgreementVersion + "/diagnostics-4/daily-1/ref-2/30d/hardware-3/zip-1"
 const grantPolicy = 6
 const remoteDays = 30
 const Unknown = "unknown"
@@ -59,6 +58,12 @@ const (
 	PatchWaiting
 	Pressure
 	Traffic
+	Crash
+	DailyLog
+	TransferHTTP
+	TransferNetwork
+	StageBusy
+	StageDenied
 )
 
 type rule struct {
@@ -96,6 +101,12 @@ var rules = []rule{
 	{"local", "availability", "waiting", 0, "暂时不能安装，请先完成游戏更新或等待适配。"},
 	{"network.pressure", "background", "repeated_pressure", 0, "后台请求频繁失败。请检查网络连接。"},
 	{"local", "network", "network_summary", 0, "仅统计工具箱最近的网络请求。"},
+	{"local", "panic", "panic", 0, "工具箱意外退出。请保留诊断包并重新打开工具箱。"},
+	{"application.log", "daily", "log", 0, "日常日志"},
+	{"game.transfer", "fetch", "http_error", 0, "下载服务未能返回所需文件。"},
+	{"game.transfer", "fetch", "network", 0, "下载连接失败，请检查网络。"},
+	{"game.transfer", "write", "sharing_violation", 32, "下载文件被占用，请关闭使用它的程序后重试。"},
+	{"game.transfer", "write", "access_denied", 5, "无法写入下载文件，请检查目录权限。"},
 }
 
 func (k Kind) Rule() rule {
@@ -118,9 +129,12 @@ func (k Kind) volume() string {
 }
 
 type Event struct {
-	IssueRelease                                        string          `json:"issue_release,omitempty"`
-	IssueID                                             string          `json:"issue_id,omitempty"`
-	Patch                                               *evidence.Patch `json:"patch,omitempty"`
+	Record                                              *evidence.Record `json:"record,omitempty"`
+	Advice                                              string           `json:"advice,omitempty"`
+	IssueRelease                                        string           `json:"issue_release,omitempty"`
+	Local                                               string           `json:"local,omitempty"`
+	IssueID                                             string           `json:"issue_id,omitempty"`
+	Patch                                               *evidence.Patch  `json:"patch,omitempty"`
 	At                                                  int64
 	Kind                                                Kind
 	Region, Op, Limit, Resume, Source, Retries, Elapsed string
@@ -128,11 +142,23 @@ type Event struct {
 
 func one(v, allowed string) bool { return slices.Contains(strings.Fields(allowed), v) }
 func (e Event) Valid() bool {
-	if e.IssueID != "" && !ValidReference(e.IssueID) || e.IssueRelease != "" && !releaseRE.MatchString(e.IssueRelease) {
+	if e.Local != "" && !localRef.MatchString(e.Local) || e.IssueID != "" && !ValidReference(e.IssueID) || e.IssueRelease != "" && !releaseRE.MatchString(e.IssueRelease) {
 		return false
 	}
-	if int(e.Kind) >= len(rules) || !one(e.Elapsed, "lt250ms b250ms_1s b1_5s b5_15s b15_60s ge60s unknown") {
+	if e.Kind == DailyLog || e.Kind > DailyLog && e.schema() != 4 || int(e.Kind) >= len(rules) || !one(e.Elapsed, "lt250ms b250ms_1s b1_5s b5_15s b15_60s ge60s unknown") {
 		return false
+	}
+	if e.Record != nil && (!e.Record.Valid() || e.Advice != "" && evidence.Clean(e.Advice) != e.Advice) {
+		return false
+	}
+	if e.Record == nil && e.Advice != "" {
+		return false
+	}
+	if e.Kind == Startup && e.Record != nil {
+		return e.Op == "startup" && e.Region == "" && e.Record.Fault != nil && e.Patch == nil
+	}
+	if e.Kind == Crash {
+		return e.Record != nil && e.Record.Fault != nil && one(e.Op, "install update repair launch patch check apply other sync startup verify") && (e.Region == "" || one(e.Region, "cn bili tw jp intl kr"))
 	}
 	if e.Kind >= PatchBlocked && e.Kind <= PatchWaiting {
 		p := e.Patch
@@ -175,7 +201,7 @@ func (e Event) Valid() bool {
 	if e.Kind.Rule().Family == "game.transfer" {
 		return one(e.Op, "install update repair") && one(e.Limit, "off 1 5 10 25 50 mixed unknown") && one(e.Resume, "none accepted206 restart200 bad_range complete_part mixed unknown") && (e.Kind != BadRange || e.Resume == "bad_range") && one(e.Source, "primary backup both unknown") && one(e.Retries, "0 1 2_3 4_plus unknown")
 	}
-	return one(e.Op, "install update repair launch patch sync display startup other") && e.Resume+e.Limit+e.Retries+e.Source == ""
+	return (one(e.Op, "install update repair launch patch sync display startup other verify") || e.Record != nil && one(e.Op, "check apply")) && e.Resume+e.Limit+e.Retries+e.Source == ""
 }
 func Duration(d time.Duration) string {
 	for i, b := range []time.Duration{250 * time.Millisecond, time.Second, 5 * time.Second, 15 * time.Second, time.Minute} {
@@ -196,7 +222,11 @@ func (b Bundle) Preview() string {
 	var out bytes.Buffer
 	for _, d := range b {
 		out.WriteString(d.Name + "\n")
-		_ = json.Indent(&out, d.Content, "", "  ")
+		if d.Name == "summary.txt" {
+			out.Write(d.Content)
+		} else {
+			_ = json.Indent(&out, d.Content, "", "  ")
+		}
 		out.WriteString("\n\n")
 	}
 	return out.String()
@@ -217,7 +247,7 @@ func (b Bundle) ZIP() ([]byte, error) {
 	if err := z.Close(); err != nil {
 		return nil, err
 	}
-	if out.Len() > 16384 {
+	if out.Len() > maxZIP {
 		return nil, ErrInvalid
 	}
 	return out.Bytes(), nil
@@ -259,7 +289,6 @@ func (b *Bundle) add(name string, x any) error {
 }
 
 type Snapshot struct {
-	nonce     string
 	Network   []evidence.Stats
 	Event     Event
 	Release   string
@@ -269,11 +298,12 @@ type Snapshot struct {
 }
 
 func (s Snapshot) Manual(uid string, hardware bool) (Bundle, error) {
+	s.Event.IssueID = "" // Only Manager.Export can attach a confirmed reference.
 	return s.make(false, uid, hardware, 1)
 }
 func (s Snapshot) make(auto bool, uid string, hardware bool, count int) (Bundle, error) {
 	e := s.Event
-	if !e.Valid() || auto && (!e.Kind.Remote() || !hardware || uid != "" || !releaseRE.MatchString(s.Release)) {
+	if !e.Valid() || auto && (!e.remote() || !hardware || uid != "" || !releaseRE.MatchString(s.Release)) {
 		return nil, ErrInvalid
 	}
 	if !auto && e.IssueRelease != "" {
@@ -281,6 +311,12 @@ func (s Snapshot) make(auto bool, uid string, hardware bool, count int) (Bundle,
 	}
 	if !releaseRE.MatchString(s.Release) {
 		s.Release = Unknown
+	}
+	if e.schema() == 4 {
+		if uid != "" {
+			return nil, ErrInvalid
+		}
+		return s.detailed(auto, hardware, count)
 	}
 	r := e.Kind.Rule()
 	names := []string{"fault.json", "system.json", "launcher.json", "timeline.json"}
@@ -339,9 +375,7 @@ func (s Snapshot) make(auto bool, uid string, hardware bool, count int) (Bundle,
 		cfg["retries"] = e.Retries
 	}
 	timeline := []object{}
-	if e.Kind == ReplaceBusy || e.Kind == ReplaceDenied {
-		timeline = append(timeline, object{"phase": "readback", "state": "ok", "elapsed": Unknown})
-	}
+
 	state := "failed"
 	if e.Kind == PatchWaiting {
 		state = "skipped"
@@ -370,18 +404,18 @@ func Number(n int) string { return strconv.Itoa(n) }
 
 // Take cancels before showing an automatic package. The displayed bytes can
 // never silently resume sending while the player is inspecting them.
-func (m *Manager) Take(created int64) Bundle {
-	data := m.Preview(created)
-	if len(data) == 0 || len(data) > 16384 || m.Act(created, false) != nil {
+func (m *Manager) Take(created int64, local ...string) Bundle {
+	data := m.Preview(created, local...)
+	if len(data) == 0 || len(data) > maxZIP || m.Act(created, false, local...) != nil {
 		return nil
 	}
 	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
-	if err != nil || len(z.File) != 5 {
+	if err != nil || len(z.File) != 5 && len(z.File) != 6 && len(z.File) != 2 {
 		return nil
 	}
 	var b Bundle
 	for _, f := range z.File {
-		if f.Method != zip.Store || f.UncompressedSize64 > 8192 {
+		if f.Method != zip.Store || f.UncompressedSize64 > 32768 {
 			return nil
 		}
 		offset, err := f.DataOffset()

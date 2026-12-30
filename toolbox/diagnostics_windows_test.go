@@ -27,8 +27,8 @@ func TestDiagnosticConsent(t *testing.T) {
 	view := ui.NewTester(p.view, launcherMinWidth, launcherMinHeight)
 	clickDashboard(t, view, "设置")
 	clickDashboard(t, view, "本地诊断")
-	clickDashboard(t, view, "了解并开启")
-	if !view.HasText("了解详情") || !view.HasText("隐私政策") || view.HasText("第三方服务") || strings.Contains(strings.Join(view.Texts(), ""), d.Disclosure) || !view.HasText(offerSummary) || !strings.Contains(offerSummary, "特定故障") || !strings.Contains(offerSummary, "首次开启即发送一次硬件摘要，用于匿名统计") || !strings.Contains(offerSummary, "随时在设置中关闭") {
+	clickDashboard(t, view, "帮助改进尘沙工具箱")
+	if !view.HasText("了解详情") || !view.HasText("隐私政策") || view.HasText("第三方服务") || strings.Contains(strings.Join(view.Texts(), ""), d.Disclosure) || !view.HasText(offerSummary) || !strings.Contains(offerSummary, "每日发送新增日志，出错时自动上报") || !strings.Contains(offerSummary, "首次开启即发送一次硬件摘要，用于匿名统计") || !strings.Contains(offerSummary, "随时在设置中关闭") {
 		t.Fatal("missing summary")
 	}
 	checkReportLanguage(t, view)
@@ -71,7 +71,7 @@ func TestDiagnosticConsent(t *testing.T) {
 	}
 	assertOn(false)
 	captureDiagnostic(t, view, "-off")
-	clickDashboard(t, view, "了解并开启")
+	clickDashboard(t, view, "帮助改进尘沙工具箱")
 	clickDashboard(t, view, "开启诊断（推荐）")
 	assertOn(true)
 	checkReportLanguage(t, view)
@@ -79,7 +79,7 @@ func TestDiagnosticConsent(t *testing.T) {
 	if view.HasText("删除已上传数据") || view.HasText("停止统计并清空待发") || !strings.Contains(strings.Join(view.Texts(), ""), "匿名硬件统计长期保留") {
 		t.Fatal("unexpected separate statistics control or missing notice")
 	}
-	clickDashboard(t, view, "关闭并清空待发")
+	clickDashboard(t, view, "帮助改进尘沙工具箱")
 	assertOn(false)
 	checkBindings(t, view)
 }
@@ -87,7 +87,7 @@ func TestDiagnosticConsent(t *testing.T) {
 func TestDiagnosticUpgradeDecision(t *testing.T) {
 	for _, tc := range []struct{ previous, choice string }{
 		{"1.0", "decline"}, {"1.0", "accept"}, {"1.0", "exit"}, {"1.0", "offline"},
-		{"1.4", "decline"}, {"1.5", "decline"}, {"1.5", "accept"}, {"1.6", "decline"}, {"", "decline"},
+		{"1.4", "decline"}, {"1.5", "decline"}, {"1.5", "accept"}, {"1.6", "decline"}, {"1.6", "accept"}, {"1.6", "offline"}, {"1.7", "decline"}, {"", "decline"},
 	} {
 		choice := tc.choice
 		t.Run(tc.previous+"/"+choice, func(t *testing.T) {
@@ -123,7 +123,7 @@ func TestDiagnosticUpgradeDecision(t *testing.T) {
 			}
 			v := ui.NewTester(func() { p.launcherConsent(ready, p.initReports, func() {}, p.view) }, launcherMinWidth, launcherMinHeight)
 			defer v.Close()
-			if ready != (tc.previous == "1.6") || v.HasText("欢迎使用尘沙工具箱") != (tc.previous == "") ||
+			if ready != (tc.previous == "1.7") || v.HasText("欢迎使用尘沙工具箱") != (tc.previous == "") ||
 				v.HasText("工具箱协议更新") != (!ready && tc.previous != "") {
 				t.Fatal("wrong startup dialog", v.Texts())
 			}
@@ -146,6 +146,12 @@ func TestDiagnosticUpgradeDecision(t *testing.T) {
 			p.tryOffer()
 			v.Advance(time.Second)
 			if choice == "offline" {
+				// One failed availability probe suppresses the automatic offer until restart.
+				availabilityStub = func() bool { return true }
+				p.tryOffer()
+				if !p.checkedPrompt {
+					t.Fatal("probe did not run")
+				}
 				if p.prompt != "" || !p.reports.ShouldAsk() {
 					t.Fatal("asked offline")
 				}
@@ -232,7 +238,7 @@ func TestDiagnosticRenewalWindow(t *testing.T) {
 	v := ui.NewTester(func() { p.launcherConsent(HasToolboxConsent(p.dataDirectory), func() {}, func() {}, p.view) }, launcherMinWidth, launcherMinHeight)
 	defer v.Close()
 	v.Advance(time.Second)
-	if !v.HasText("工具箱协议更新") || !v.HasText("v1.6") || v.HasText("欢迎使用尘沙工具箱") || v.HasText("开启诊断（推荐）") {
+	if !v.HasText("工具箱协议更新") || !v.HasText("v1.7") || v.HasText("欢迎使用尘沙工具箱") || v.HasText("开启诊断（推荐）") {
 		t.Fatal("expected updated terms only")
 	}
 	checkReportLanguage(t, v)

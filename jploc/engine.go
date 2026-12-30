@@ -14,8 +14,8 @@ import (
 	"time"
 )
 
-func (m *Manager) localizationFileError(issues []string, missingExternal int) error {
-	sort.Strings(issues)
+func (m *Manager) localizationFileError(issues []error, missingExternal int) error {
+	sort.SliceStable(issues, func(i, j int) bool { return issues[i].Error() < issues[j].Error() })
 	summary := fmt.Sprintf("%d 个文件未通过校验", len(issues))
 	if missingExternal == len(issues) {
 		summary = fmt.Sprintf("%d 个外部%s文件缺少备份", missingExternal, m.effectiveProfile().patchName())
@@ -24,9 +24,9 @@ func (m *Manager) localizationFileError(issues []string, missingExternal int) er
 	if m.effectiveProfile().GameTag == "StellaSora_JP" {
 		page = "日服汉化"
 	} else if m.effectiveProfile().GameTag == "StellaSora_TW" {
-		return fmt.Errorf("%s。请保留原版备份，在「台服简体化」中核对本地文件。\n%s", summary, strings.Join(issues, "\n"))
+		page = "台服简体化"
 	}
-	return fmt.Errorf("%s。请查看「%s」，或在设置中选择「修复游戏」。\n%s", summary, page, strings.Join(issues, "\n"))
+	return evidence.Group(fmt.Sprintf("%s。请查看「%s」。", summary, page), issues...)
 }
 
 type change struct{ path, source, before, after, undo, stage string }
@@ -202,7 +202,7 @@ func verifyHash(path, expected string) error {
 		return err
 	}
 	if h != expected {
-		return fmt.Errorf("文件已变更 %s", path)
+		return evidence.WithFile(errors.New("文件已变更"), evidence.SHA("", expected, h))
 	}
 	return nil
 }
@@ -218,8 +218,13 @@ func (m *Manager) transaction(ctx context.Context, dir string, changes []change,
 	defer func() {
 		if persisted {
 			if err != nil {
+				err = evidence.Capture(err)
+				rollback := evidence.Span(ctx, "patch", "rollback")
 				if recoverErr := m.recoverPending(dir); recoverErr != nil {
-					err = errors.Join(err, recoverErr)
+					rollback(evidence.Step{Level: "ERROR", Result: "failed", Detail: recoverErr.Error()})
+					err = errors.Join(err, evidence.Capture(recoverErr))
+				} else {
+					rollback(evidence.Step{Level: "INFO", Result: "ok"})
 				}
 			}
 			return
@@ -265,15 +270,16 @@ func (m *Manager) transaction(ctx context.Context, dir string, changes []change,
 		}
 		if m.beforeReplace != nil {
 			if err = m.beforeReplace(i); err != nil {
-				return err
+				return evidence.WithFile(err, evidence.File{Path: tx.Files[i].Path})
 			}
 		}
 		if err = verifyHash(c.path, c.before); err != nil {
-			return err
+			return evidence.WithFile(err, evidence.File{Path: tx.Files[i].Path})
 		}
 		if err = replaceResource(c.stage, c.path); err != nil {
-			return err
+			return evidence.WithFile(err, evidence.File{Path: tx.Files[i].Path})
 		}
+		evidence.Note(ctx, evidence.Step{Phase: "write", Result: "ok", File: &evidence.File{Path: tx.Files[i].Path}, Metrics: map[string]int64{"written": int64(i + 1)}})
 	}
 	if err = save(); err != nil {
 		return err
@@ -423,8 +429,9 @@ func (m *Manager) apply(ctx context.Context, req ApplyRequest, fresh bool) (*App
 	}
 	var observed evidence.Patch
 	var committed [6][2]int
+	evidence.Mark(ctx, "original", "changed_original")
 	reason := "changed_original"
-	var issues []string
+	var issues []error
 	missingExternal := 0
 	backup := backupManifest{GameDir: dir, GameTag: m.effectiveProfile().channelTag(), Files: map[string]string{}}
 	for _, p := range paths {
@@ -447,14 +454,14 @@ func (m *Manager) apply(ctx context.Context, req ApplyRequest, fresh bool) (*App
 				missingExternal++
 				reason = "no_backup"
 				observed.Count(idx, 1, 1)
-				issues = append(issues, p+" 缺少原文件备份")
+				issues = append(issues, evidence.WithFile(errors.New("缺少原文件备份"), evidence.File{Path: p}))
 			}
 			continue
 		}
 		if err != nil {
 			observed.Count(idx, 1, 1)
 			reason = "missing_original"
-			issues = append(issues, p+" "+err.Error())
+			issues = append(issues, evidence.WithFile(err, evidence.File{Path: p}))
 			continue
 		}
 		if !wanted[p] {
@@ -462,14 +469,14 @@ func (m *Manager) apply(ctx context.Context, req ApplyRequest, fresh bool) (*App
 				continue
 			}
 			if h != prev.PatchedSHA256 {
-				issues = append(issues, p+" 外部修改")
+				issues = append(issues, evidence.WithFile(errors.New("原件被修改"), evidence.SHA(p, prev.PatchedSHA256, h)))
 				continue
 			}
 			b, err := m.verifiedBackup(dir, prev)
 			if err != nil {
 				reason = "no_backup"
 				observed.Count(idx, 1, 1)
-				issues = append(issues, p+" "+err.Error())
+				issues = append(issues, evidence.WithFile(err, evidence.File{Path: p}))
 				continue
 			}
 			if idx >= 0 && idx < 6 {
@@ -486,7 +493,7 @@ func (m *Manager) apply(ctx context.Context, req ApplyRequest, fresh bool) (*App
 			if _, err = m.verifiedBackup(dir, prev); err != nil {
 				reason = "no_backup"
 				observed.Count(idx, 1, 1)
-				issues = append(issues, p+" "+err.Error())
+				issues = append(issues, evidence.WithFile(err, evidence.File{Path: p}))
 				continue
 			}
 			row.BackupTxID = prev.BackupTxID
@@ -496,7 +503,7 @@ func (m *Manager) apply(ctx context.Context, req ApplyRequest, fresh bool) (*App
 				reason = "no_backup"
 				observed.Count(idx, 1, 1)
 			}
-			issues = append(issues, p+" 原文件哈希不符或缺少可验证的备份")
+			issues = append(issues, evidence.WithFile(errors.New("原文件哈希不符或缺少可验证的备份"), evidence.SHA(p, f.OriginalSHA256, h)))
 			continue
 		}
 		next.Files[p] = row
@@ -559,7 +566,10 @@ func (m *Manager) apply(ctx context.Context, req ApplyRequest, fresh bool) (*App
 			}
 			actual, err := fileHash(dest)
 			if err != nil || actual != h {
-				return nil, fmt.Errorf("备份校验失败 %s", p)
+				if err == nil {
+					err = errors.New("备份校验失败")
+				}
+				return nil, evidence.WithFile(err, evidence.SHA(p, h, actual))
 			}
 		}
 		if e = writeJSONFor(filepath.Join(backupDir, "backup_manifest.json"), backup, m.effectiveProfile().StagePrefix); e != nil {
@@ -635,7 +645,7 @@ func (m *Manager) restore(ctx context.Context, dir string, s InstallStatus) (*Re
 		return nil, e
 	}
 	var changes []change
-	var issues []string
+	var issues []error
 	var restored [6]int
 	slots := m.Modules()
 	missingExternal := 0
@@ -644,7 +654,7 @@ func (m *Manager) restore(ctx context.Context, dir string, s InstallStatus) (*Re
 		if !tracked {
 			if status == "patched" {
 				missingExternal++
-				issues = append(issues, p+" 缺少备份")
+				issues = append(issues, evidence.WithFile(errors.New("缺少备份"), evidence.File{Path: p}))
 			}
 			continue
 		}
@@ -652,12 +662,12 @@ func (m *Manager) restore(ctx context.Context, dir string, s InstallStatus) (*Re
 			continue
 		}
 		if status != "patched" {
-			issues = append(issues, p+" "+status)
+			issues = append(issues, evidence.WithFile(errors.New(status), evidence.File{Path: p}))
 			continue
 		}
 		b, err := m.verifiedBackup(dir, f)
 		if err != nil {
-			issues = append(issues, p+" "+err.Error())
+			issues = append(issues, evidence.WithFile(err, evidence.File{Path: p}))
 			continue
 		}
 		changes = append(changes, change{path: filepath.Join(dir, p), source: b, before: f.PatchedSHA256, after: f.OriginalSHA256})

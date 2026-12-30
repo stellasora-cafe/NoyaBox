@@ -11,6 +11,10 @@ import (
 func TestIssueLinkBoundary(t *testing.T) {
 	s := d.Snapshot{Directory: "CANARY", Release: "v2.3.4", Event: d.Event{Kind: d.Account, Region: "CANARY", Op: "CANARY", Retries: "CANARY"}}
 	s.Identify()
+	if s.Event.IssueID != "" {
+		t.Fatal("client minted an ID")
+	}
+	s.Event.IssueID = strings.Repeat("c", 32)
 	link := issueURL(s.Event, "CANARY")
 	u, err := url.Parse(link)
 	if err != nil || u.Scheme != "https" || u.Host != "github.com" || u.Path != "/stellasora-cafe/NoyaBox/issues/new" || u.Fragment != "" || len(u.Query()) != 2 {

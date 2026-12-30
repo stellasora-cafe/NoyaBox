@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"io"
 	"os"
 	"path/filepath"
@@ -43,6 +44,7 @@ type InstallStatus struct {
 	Modules                          map[string]bool
 	HasPatchedFiles, BackupComplete  bool
 	catalogChecked                   bool
+	verificationErr                  error
 	patchedCount, missingBackupCount int
 }
 type Manager struct {
@@ -284,11 +286,11 @@ func (m *Manager) verifiedBackupIn(backupDir, gameDir, path, sha string) (string
 		return "", e
 	}
 	if !sameDir(gameDir, j.GameDir) || j.Files[path] != sha || j.GameTag != "" && !strings.EqualFold(j.GameTag, m.effectiveProfile().channelTag()) {
-		return "", fmt.Errorf("备份校验失败 %s", path)
+		return "", evidence.WithFile(errors.New("备份清单校验失败"), evidence.SHA(path, sha, j.Files[path]))
 	}
 	p := filepath.Join(backupDir, "files", filepath.FromSlash(path))
 	if e = verifyHash(p, sha); e != nil {
-		return "", fmt.Errorf("备份校验失败 %s: %w", path, e)
+		return "", evidence.WithFile(fmt.Errorf("备份校验失败: %w", e), evidence.File{Path: path})
 	}
 	return p, nil
 }
@@ -394,7 +396,7 @@ func (m *Manager) inspect(dir string) (s InstallStatus, err error) {
 			h, e = fileHash(dest)
 		}
 		if e != nil && !os.IsNotExist(e) {
-			return s, e
+			return s, evidence.WithFile(e, evidence.File{Path: p})
 		}
 		st := "modified_unknown"
 		record, managed := s.State.Files[p]
@@ -410,7 +412,13 @@ func (m *Manager) inspect(dir string) (s InstallStatus, err error) {
 		}
 		backupVerified := false
 		if managed {
+			if h != record.PatchedSHA256 && s.verificationErr == nil {
+				s.verificationErr = evidence.WithFile(fmt.Errorf("安装后验证失败 %s", st), evidence.SHA(p, record.PatchedSHA256, h))
+			}
 			if _, e = m.verifiedBackup(dir, record); e != nil {
+				if s.verificationErr == nil {
+					s.verificationErr = evidence.WithFile(fmt.Errorf("备份检查失败 %w", e), evidence.File{Path: p})
+				}
 				s.BackupComplete = false
 			} else {
 				backupVerified = record.PatchedSHA256 == h

@@ -3,10 +3,12 @@ package evidence
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"sync"
 	"time"
 )
@@ -26,6 +28,15 @@ const (
 var labels = [classes]string{"startup", "news", "artwork", "update", "patch", "download"}
 
 type classKey struct{}
+type downloadSourceKey struct{}
+
+// WithDownloadSource labels the manifest slot without retaining the URL.
+func WithDownloadSource(ctx context.Context, slot int) context.Context {
+	if From(ctx) == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, downloadSourceKey{}, slot+1)
+}
 
 func WithClass(ctx context.Context, c Class) context.Context {
 	return context.WithValue(ctx, classKey{}, c)
@@ -200,7 +211,60 @@ func Do(client *http.Client, r *http.Request, c Class) (*http.Response, error) {
 	if label, ok := r.Context().Value(classKey{}).(Class); ok && label < classes {
 		c = label
 	}
-	return Traffic.do(client, r, c)
+	ctx := r.Context()
+	if From(ctx) == nil {
+		return Traffic.do(client, r, c)
+	}
+	done := Span(ctx, "network", "transport")
+	var lock sync.Mutex
+	start := time.Now()
+	phase := map[string]time.Time{}
+	metrics := map[string]int64{}
+	mark := func(k string) { lock.Lock(); defer lock.Unlock(); phase[k] = time.Now() }
+	finish := func(k string) {
+		lock.Lock()
+		defer lock.Unlock()
+		if t, ok := phase[k]; ok {
+			metrics[k] = time.Since(t).Milliseconds()
+		}
+	}
+	phase["first_byte_ms"] = start
+	if r.Header.Get("Range") != "" {
+		metrics["range"] = 1
+	}
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		DNSStart: func(httptrace.DNSStartInfo) { mark("dns_ms") }, DNSDone: func(httptrace.DNSDoneInfo) { finish("dns_ms") },
+		ConnectStart: func(string, string) { mark("connect_ms") }, ConnectDone: func(string, string, error) { finish("connect_ms") },
+		TLSHandshakeStart: func() { mark("tls_ms") }, TLSHandshakeDone: func(tls.ConnectionState, error) { finish("tls_ms") },
+		GotFirstResponseByte: func() { finish("first_byte_ms") },
+	})
+	res, err := Traffic.do(client, r.WithContext(ctx), c)
+	lock.Lock()
+	observed := make(map[string]int64, len(metrics)+1)
+	for k, n := range metrics {
+		observed[k] = n
+	}
+	lock.Unlock()
+	result := "ok"
+	code := 0
+	if res != nil {
+		code = res.StatusCode
+		observed["status"] = int64(code)
+	}
+	if err != nil || code >= 400 {
+		result = "failed"
+	}
+	detail := HTTP(code, err)
+	if slot, ok := ctx.Value(downloadSourceKey{}).(int); ok && slot > 0 {
+		observed["attempt"] = int64(slot)
+		if slot == 1 {
+			detail = "primary " + detail
+		} else {
+			detail = "backup " + detail
+		}
+	}
+	done(Step{Result: result, Detail: detail, Metrics: observed})
+	return res, Capture(err)
 }
 func (m *Meter) do(client *http.Client, r *http.Request, c Class) (*http.Response, error) {
 	m.mu.Lock()

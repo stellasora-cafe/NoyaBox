@@ -125,7 +125,7 @@ try {
         $launchOptions.Environment = @{ APPDATA = (Split-Path $profileDir) }
     }
     if ($TrayOnly) {
-        Set-Content "$run/noyabox-consent.txt" -NoNewline -Value '1.6'
+        Set-Content "$run/noyabox-consent.txt" -NoNewline -Value '1.7'
         $launchOptions.ArgumentList = @('--camp-tray')
     }
     $openWindow = {
@@ -175,7 +175,7 @@ try {
             Save-MyGoScreen welcome
         }
         Invoke-MyGoButton key=agreement-accept
-        if ($UpgradeFromV100 -and ((Get-Content "$profileDir/noyabox-consent.txt" -Raw) -cne '1.6' -or
+        if ($UpgradeFromV100 -and ((Get-Content "$profileDir/noyabox-consent.txt" -Raw) -cne '1.7' -or
             (Get-Content "$profileDir/stella-download-limit" -Raw) -cne '10')) { throw 'Incorrect upgraded profile' }
     }
     if ($DiagnosticOffer) {

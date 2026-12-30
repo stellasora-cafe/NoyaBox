@@ -52,6 +52,9 @@ func TestOnlyMatchingServiceOffersNewPurpose(t *testing.T) {
 		{"6", "30", "3", "duplicate"}, {"6", "30", "2", "zip-1"}, {"6", "30", "3", "zip-1"}, {"6", "30", "3", ""}, {"6", "7", "3", "zip-1"},
 	} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Noyabox-Report-Schema", "4")
+			w.Header().Set("Noyabox-Report-Policy", "7")
+			w.Header().Set("Noyabox-Daily-Log", "1")
 			w.Header().Set("Noyabox-Policy", h[0])
 			w.Header().Set("Noyabox-Retention-Days", h[1])
 			w.Header().Set("Noyabox-Hardware", h[2])

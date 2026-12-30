@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 )
 
 type launcherAppearance struct {
@@ -22,15 +23,19 @@ type launcherAppearance struct {
 
 const appearanceFile = "stella-appearance.json"
 
-func readAppearance(dir string) (v launcherAppearance) {
+func readAppearance(dir string) launcherAppearance { v, _ := loadAppearance(dir); return v }
+func loadAppearance(dir string) (v launcherAppearance, err error) {
 	raw, err := os.ReadFile(filepath.Join(dir, appearanceFile))
-	if err != nil || json.Unmarshal(raw, &v) != nil {
-		return launcherAppearance{}
+	if err == nil {
+		err = json.Unmarshal(raw, &v)
+	}
+	if err != nil {
+		return launcherAppearance{}, evidence.Capture(err)
 	}
 	if !v.Home.valid() {
 		v.Home = ""
 	}
-	return v
+	return v, nil
 }
 
 func (a launcherAppearance) startRegion(dir, explicit string) launcherRegion {
@@ -42,7 +47,11 @@ func (a launcherAppearance) startRegion(dir, explicit string) launcherRegion {
 
 func (p *panel) saveAppearance() {
 	raw, err := json.Marshal(p.appearance)
-	if err != nil || os.WriteFile(filepath.Join(p.dataDirectory, appearanceFile), raw, 0600) != nil {
+	if err == nil {
+		err = os.WriteFile(filepath.Join(p.dataDirectory, appearanceFile), raw, 0600)
+	}
+	if err != nil {
+		p.reports.Note("config", "failed", err.Error())
 		p.status = "无法保存界面偏好，本次仍可使用。"
 	}
 	p.publish()

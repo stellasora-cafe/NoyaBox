@@ -3,6 +3,7 @@ package tracker
 import (
 	"context"
 	"errors"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"strings"
 	"time"
 )
@@ -170,6 +171,8 @@ func (e *engine) capture(ctx context.Context, pid int, progress func(string)) (C
 			return out, err
 		}
 	}
+	evidence.Phase(ctx, "tracker", "read")
+	evidence.Note(ctx, evidence.Step{Detail: "游戏会话"})
 	progress("正在读取招募记录")
 	data, err := session.History(ctx, profile)
 	if err != nil {
@@ -182,17 +185,20 @@ func (e *engine) capture(ctx context.Context, pid int, progress func(string)) (C
 	if before.UID != after.UID {
 		return out, errors.New("游戏账号已切换，已停止保存")
 	}
+	evidence.Phase(ctx, "tracker", "database")
 	out, err = transactionResult(ctx, e.store, func(tx *storageTx) (CaptureResult, error) { return tx.commitCapture(pid, after, data) })
 	if err != nil {
 		return out, err
 	}
 	e.invalidate()
 	e.changed()
+	evidence.Note(ctx, evidence.Step{Metrics: map[string]int64{"records": int64(out.Pulls)}})
 	resources, err := e.syncResources(ctx, pid, progress)
 	if err == nil && resources.Failed > 0 {
 		err = errors.New("部分资源未能补全")
 	}
 	if err != nil {
+		evidence.Note(ctx, evidence.Step{Level: "WARN", Result: "partial", Detail: err.Error()})
 		warning := "本地归档已保存；资源补全未完成：" + safeMessage(err.Error())
 		out.Warnings = append(out.Warnings, warning)
 		progress(warning)

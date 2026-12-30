@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"os"
 	"path/filepath"
 	"strings"
@@ -391,14 +392,31 @@ func runTracker[T any](s *trackerController, label string, call func(context.Con
 	s.status = label + "…"
 	s.task = tracker.Task{}
 	s.p.publish()
-	ctx := s.session.Context
+	op := s.p.beginReport("")
+	op.snap.Event.Op = "sync"
+	ctx, t := s.p.reports.Begin(s.session.Context, "sync", op.snap.Event.Region, evidence.Patch{})
+	op.trace = t
+	phase := "tracker"
+	switch label {
+	case "导出记录", "生成分享文件", "备份归档":
+		phase = "export"
+	case "导入记录":
+		phase = "import"
+	case "抓取记录":
+		phase = "capture"
+	}
+	evidence.Phase(ctx, "tracker", phase)
+	evidence.Note(ctx, evidence.Step{Detail: label})
 	go func() {
+		defer s.p.reports.Guard(t, "sync", op.snap.Event.Region)
 		result, err := call(ctx)
+		err = evidence.Capture(err)
 		s.p.render(ctx, func() {
 			s.busy = false
 			s.status = label + "完成"
+			op.finish(s.p, err, nil)
 			if err != nil {
-				s.status = err.Error()
+				s.status = evidence.Clean(err.Error())
 			} else if apply != nil {
 				s.status = apply(result)
 			}

@@ -2,30 +2,34 @@
 package diagnostics
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
+	"regexp"
 )
-
-// The first 128 bits are the existing public report ID. Only the client
-// creating the failure can supply the independent random preimage at grant
-// time. It never enters the event log, public URL, or either ZIP.
-func reference(nonce string) string {
-	digest := sha256.Sum256([]byte("NoyaBox/issue/v1/" + nonce))
-	return hex.EncodeToString(digest[:16])
-}
 
 func ValidReference(id string) bool { return reportID.MatchString(id) }
 
+var localRef = regexp.MustCompile("^[0-9a-f]{16}$")
+
+// Associate the queue with local history. This is never a report ID.
 func (s *Snapshot) Identify() {
-	if s.Event.IssueID != "" {
+	if s.Event.Local != "" || s.Event.IssueID != "" {
 		return
 	}
-	var seed [32]byte
-	rand.Read(seed[:])
-	s.nonce = hex.EncodeToString(seed[:])
-	s.Event.IssueID = reference(s.nonce)
+	if s.Event.Record != nil {
+		s.Event.Local = s.Event.Record.ID
+	} else {
+		s.Event.Local = evidence.ID()
+	}
 	if releaseRE.MatchString(s.Release) {
 		s.Event.IssueRelease = s.Release
 	}
+}
+func (m *Manager) Delivery(e Event) Item {
+	_, _, _, items := m.Status()
+	for _, item := range items {
+		if e.Local != "" && item.Local == e.Local || e.IssueID != "" && item.ID == e.IssueID {
+			return item
+		}
+	}
+	return Item{}
 }

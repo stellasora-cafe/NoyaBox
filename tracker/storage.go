@@ -21,6 +21,7 @@ type store struct {
 	gate chan struct{}
 }
 type storageTx struct {
+	ctx context.Context
 	*store
 	state accountIndex
 }
@@ -107,7 +108,7 @@ func (s *store) transaction(ctx context.Context, fn func(*storageTx) error) erro
 			return err
 		}
 	}
-	tx := &storageTx{store: s}
+	tx := &storageTx{store: s, ctx: ctx}
 	if err = tx.loadAccounts(); err != nil {
 		return err
 	}

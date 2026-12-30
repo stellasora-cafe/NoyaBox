@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
+	"unicode/utf16"
 	"unsafe"
 )
 
@@ -68,6 +69,9 @@ func platform(v object, s Snapshot) {
 			cpu["cores"] = cores
 			cpu["threads"] = threads
 		}
+	}
+	if s.Event.schema() == 4 {
+		v["environment"] = environment(s.Directory)
 	}
 	readRAM(v)
 	if vol, ok := v["volume"].(object); ok {
@@ -301,4 +305,69 @@ func samplePlatform() object {
 		graphics(v, false)
 	}
 	return v
+}
+
+func environment(dir string) object {
+	env := object{"available_mib": "failed", "elevated": "failed", "locale": "failed", "language": "failed", "directory": "not_applicable", "revision": "failed"}
+	var mem struct {
+		Length, Load                                                     uint32
+		Total, Available, Page, FreePage, Virtual, FreeVirtual, Extended uint64
+	}
+	mem.Length = uint32(unsafe.Sizeof(mem))
+	if ok, _, _ := kernel.NewProc("GlobalMemoryStatusEx").Call(uintptr(unsafe.Pointer(&mem))); ok != 0 {
+		env["available_mib"] = mem.Available >> 20
+	}
+	if key, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\Microsoft\Windows NT\CurrentVersion`, registry.QUERY_VALUE); err == nil {
+		if rev, _, err := key.GetIntegerValue("UBR"); err == nil && rev < 1000000 {
+			env["revision"] = rev
+		}
+		_ = key.Close()
+	}
+	var elevated, returned uint32
+	if windows.GetTokenInformation(windows.GetCurrentProcessToken(), windows.TokenElevation, (*byte)(unsafe.Pointer(&elevated)), 4, &returned) == nil {
+		env["elevated"] = int(elevated)
+	}
+	for field, api := range map[string]string{"locale": "GetSystemDefaultLCID", "language": "GetUserDefaultUILanguage"} {
+		if code, _, _ := kernel.NewProc(api).Call(); code > 0 && code < 1<<24 {
+			env[field] = uint32(code)
+		}
+	}
+	if dir == "" {
+		return env
+	}
+	if !filepath.IsAbs(dir) || strings.HasPrefix(dir, `\\`) {
+		env["directory"] = "unsupported"
+		return env
+	}
+	d := object{"length": min(32767, len(utf16.Encode([]rune(dir)))), "special": 0, "protected": 0, "read": "failed", "write": "failed"}
+	for _, ch := range dir {
+		if ch > 127 || strings.ContainsRune(" ()[]!#%", ch) {
+			d["special"] = 1
+			break
+		}
+	}
+	for _, key := range []string{"SystemRoot", "ProgramFiles", "ProgramFiles(x86)"} {
+		if prefix := os.Getenv(key); prefix != "" && strings.HasPrefix(strings.ToLower(filepath.Clean(dir)+"\\"), strings.ToLower(filepath.Clean(prefix)+"\\")) {
+			d["protected"] = 1
+		}
+	}
+	path, err := windows.UTF16PtrFromString(dir)
+	if err == nil {
+		for k, access := range map[string]uint32{"read": windows.FILE_LIST_DIRECTORY, "write": windows.FILE_WRITE_DATA} {
+			h, e := windows.CreateFile(path, access, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
+			if e == nil {
+				d[k] = "allowed"
+				_ = windows.CloseHandle(h)
+			} else if e == windows.ERROR_ACCESS_DENIED {
+				d[k] = "denied"
+			} else if e == windows.ERROR_PATH_NOT_FOUND || e == windows.ERROR_FILE_NOT_FOUND {
+				d[k] = "missing"
+			}
+		}
+	}
+	vol := object{"role": "game", "fs": Unknown, "drive": Unknown, "free_gib": Unknown, "capacity_gib": Unknown}
+	volume(vol, dir)
+	d["volume"] = vol
+	env["directory"] = d
+	return env
 }

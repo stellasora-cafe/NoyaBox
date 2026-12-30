@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"io"
 	"os"
 	"path/filepath"
@@ -171,7 +172,7 @@ func stageFor(dest string, r io.Reader, sha, prefix string) (string, error) {
 	_, e = io.Copy(io.MultiWriter(f, h), r)
 	e = errors.Join(e, f.Close())
 	if e == nil && sha != "" && hex.EncodeToString(h.Sum(nil)) != sha {
-		e = fmt.Errorf("SHA-256 校验失败 %s", dest)
+		e = evidence.WithFile(fmt.Errorf("SHA-256 校验失败"), evidence.SHA("", sha, hex.EncodeToString(h.Sum(nil))))
 	}
 	if e != nil {
 		os.Remove(f.Name())

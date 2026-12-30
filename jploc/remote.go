@@ -204,7 +204,7 @@ func (c RemoteClient) download(ctx context.Context, data, base string, f File) e
 			continue
 		default:
 			resp.Body.Close()
-			return fmt.Errorf("blob HTTP %s", resp.Status)
+			return evidence.WithFile(evidence.Status(fmt.Errorf("资源下载失败 HTTP %d", resp.StatusCode), resp.StatusCode), evidence.File{Path: f.Path})
 		}
 		out, e := os.OpenFile(part, flags, 0600)
 		if e != nil {
@@ -234,7 +234,10 @@ func (c RemoteClient) download(ctx context.Context, data, base string, f File) e
 		if s.Size() != f.PatchedSize || h != f.PatchedSHA256 {
 			os.Remove(part)
 			os.Remove(tag)
-			return fmt.Errorf("blob SHA-256 或大小不匹配 %s", f.Path)
+			file := evidence.SHA(f.Path, f.PatchedSHA256, h)
+			file.ExpectedBytes = evidence.Size(f.PatchedSize)
+			file.ActualBytes = evidence.Size(s.Size())
+			return evidence.WithFile(errors.New("资源 SHA-256 或大小不匹配"), file)
 		}
 		os.Remove(tag)
 		return os.Rename(part, dest)

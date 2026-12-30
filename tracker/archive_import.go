@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"io"
 	"os"
 	"path/filepath"
@@ -115,7 +116,8 @@ func collectArchiveGroups(raw json.RawMessage, out *[]historyGroup) error {
 func sanitizeGachaCategories(raw json.RawMessage) (history, error) {
 	node := bytes.TrimSpace(raw)
 	if !json.Valid(node) {
-		return nil, errors.New("无效的 JSON")
+		var raw json.RawMessage
+		return nil, fmt.Errorf("无效的 JSON：%w", json.Unmarshal(node, &raw))
 	}
 	for range 6 {
 		if node[0] != '{' {
@@ -318,6 +320,8 @@ func (tx *storageTx) importFile(path string) (ImportedFile, error) {
 	var uid string
 	var incoming history
 	ext := strings.ToLower(filepath.Ext(path))
+	evidence.Phase(tx.ctx, "tracker", "parse")
+	evidence.Note(tx.ctx, evidence.Step{Detail: ext})
 	switch ext {
 	case ".csv":
 		incoming, err = parseArchiveCSV(b)
@@ -330,8 +334,13 @@ func (tx *storageTx) importFile(path string) (ImportedFile, error) {
 		return out, errors.New("请选择 JSON 或 CSV 文件")
 	}
 	if err != nil {
-		return out, err
+		var parse *json.SyntaxError
+		if errors.As(err, &parse) {
+			evidence.Note(tx.ctx, evidence.Step{Level: "WARN", Result: "failed", Metrics: map[string]int64{"offset": parse.Offset}})
+		}
+		return out, evidence.Capture(err)
 	}
+	evidence.Phase(tx.ctx, "tracker", "database")
 	if err = tx.minimizeDraws(incoming); err != nil {
 		return out, err
 	}
@@ -378,6 +387,8 @@ func (tx *storageTx) importFile(path string) (ImportedFile, error) {
 	}
 	groups, pulls := archiveCounts(merged)
 	oldGroups, oldPulls := archiveCounts(old)
+	_, imported := archiveCounts(incoming)
+	evidence.Note(tx.ctx, evidence.Step{Metrics: map[string]int64{"records": int64(pulls), "duplicates": int64(max(0, imported+oldPulls-pulls))}})
 	return ImportedFile{Name: filepath.Base(path), UID: uid, AddedGroups: groups - oldGroups, AddedPulls: pulls - oldPulls}, nil
 }
 func (tx *storageTx) importFiles(paths []string) (ImportResult, error) {
@@ -385,16 +396,19 @@ func (tx *storageTx) importFiles(paths []string) (ImportResult, error) {
 	if len(paths) < 1 || len(paths) > 100 {
 		return out, errors.New("请选择 1 至 100 个文件")
 	}
+	var failures []error
 	for _, path := range paths {
 		f, err := tx.importFile(path)
 		if err != nil {
+			failures = append(failures, evidence.Capture(err))
+			evidence.Note(tx.ctx, evidence.Step{Level: "WARN", Result: "failed", Detail: err.Error()})
 			out.Failures = append(out.Failures, filepath.Base(path)+": "+err.Error())
 			continue
 		}
 		out.Files = append(out.Files, f)
 	}
 	if len(out.Files) == 0 {
-		return out, errors.New(strings.Join(out.Failures, "；"))
+		return out, evidence.Group("招募记录未能导入", failures...)
 	}
 	return out, nil
 }

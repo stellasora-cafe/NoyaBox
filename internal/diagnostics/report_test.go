@@ -84,10 +84,10 @@ func TestGateQueueReceipt(t *testing.T) {
 				Stats  *int
 				Policy int
 			}
-			if json.NewDecoder(r.Body).Decode(&in) != nil || !token.MatchString(in.Nonce) || in.Stats == nil || *in.Stats != 0 || in.Policy != 6 {
+			if json.NewDecoder(r.Body).Decode(&in) != nil || in.Nonce != "" || in.Stats == nil || *in.Stats != 0 || in.Policy != 7 {
 				t.Error("no binding")
 			}
-			id = reference(in.Nonce)
+
 			out.ID = id
 			out.Upload = upload
 			out.Receipt = receipt

@@ -40,12 +40,19 @@ func (c updateClient) check(ctx context.Context, interactive bool, downloading f
 	client := *c.client
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	probe, cancel := context.WithTimeout(ctx, 10*time.Second)
-	feed, ok := fetchToolboxRelease(probe, &client, toolboxUpdateMirrorURL)
+	var feed toolboxRelease
+	feedErr := readToolboxJSON(probe, &client, toolboxUpdateMirrorURL, &feed)
 	cancel()
 	if ctx.Err() != nil {
 		return none, "", ""
 	}
-	if !ok || feed.NoyaBox == nil {
+	if feedErr != nil || feed.NoyaBox == nil {
+		if feedErr != nil {
+			evidence.Note(ctx, evidence.Step{Level: "WARN", Result: "failed", Detail: feedErr.Error()})
+			if !interactive && c.failure != nil {
+				c.failure(feedErr)
+			}
+		}
 		if interactive {
 			status, link := checkToolboxUpdate(ctx, c.local, &client, "", toolboxGitHubReleaseURL)
 			return none, status, link
@@ -55,7 +62,7 @@ func (c updateClient) check(ctx context.Context, interactive bool, downloading f
 	r := *feed.NoyaBox
 	if err := r.Verify(c.key); err != nil {
 		if c.failure != nil {
-			c.failure(diagnosed{kindSignature, err})
+			c.failure(diagnosed{kindSignature, evidence.Capture(err)})
 		}
 		return none, "工具箱：更新信息未通过验证。", ""
 	}
@@ -64,6 +71,7 @@ func (c updateClient) check(ctx context.Context, interactive bool, downloading f
 		return none, status, page
 	}
 	downloading(r.Tag)
+	evidence.Phase(ctx, "app", "download")
 	if err := c.download(ctx, &client, r); err != nil {
 		if c.failure != nil && ctx.Err() == nil {
 			c.failure(err)
@@ -80,7 +88,10 @@ func copyVerified(dst io.Writer, src io.Reader, r updatefeed.Release) error {
 		return err
 	}
 	if n != r.Size || hex.EncodeToString(h.Sum(nil)) != r.SHA256 {
-		return diagnosed{kindUpdateHash, errors.New("更新文件校验失败")}
+		file := evidence.SHA("noyabox-update.bin", r.SHA256, hex.EncodeToString(h.Sum(nil)))
+		file.ExpectedBytes = evidence.Size(r.Size)
+		file.ActualBytes = evidence.Size(n)
+		return diagnosed{kindUpdateHash, evidence.WithFile(errors.New("更新文件校验失败"), file)}
 	}
 	return nil
 }
@@ -106,9 +117,12 @@ func (c updateClient) download(ctx context.Context, client *http.Client, r updat
 	if err := r.Verify(c.key); err != nil {
 		return err
 	}
+	evidence.Phase(ctx, "app", "cache")
 	if verifiedFile(io.Discard, c.cache(), r) == nil {
+		evidence.Note(ctx, evidence.Step{Detail: "更新缓存命中"})
 		return ctx.Err()
 	}
+	evidence.Phase(ctx, "app", "download")
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, r.DownloadURL, nil)
 	if err != nil {
 		return err
@@ -120,7 +134,7 @@ func (c updateClient) download(ctx context.Context, client *http.Client, r updat
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK || res.ContentLength >= 0 && res.ContentLength != r.Size {
-		return errors.New("无法下载完整更新")
+		return evidence.WithFile(evidence.Status(fmt.Errorf("无法下载完整更新 HTTP %d", res.StatusCode), res.StatusCode), evidence.File{ExpectedBytes: evidence.Size(r.Size), ActualBytes: evidence.Size(res.ContentLength)})
 	}
 	tmp, err := os.CreateTemp(c.dir, ".noyabox-download-*")
 	if err != nil {
@@ -128,6 +142,7 @@ func (c updateClient) download(ctx context.Context, client *http.Client, r updat
 	}
 	defer os.Remove(tmp.Name())
 	out := downloadWriter{ctx: ctx, target: tmp, rate: &downloadRate{limiter: c.limiter}}
+	evidence.Phase(ctx, "app", "verify_file")
 	if err := errors.Join(copyVerified(out, res.Body, r), tmp.Sync(), tmp.Close(), ctx.Err()); err != nil {
 		return err
 	}
@@ -206,7 +221,7 @@ func (s updateSwap) commit() error {
 	}
 	if err := moveUpdateFile(s.staged, s.target); err != nil {
 		if restore := moveUpdateFile(old, s.target); restore != nil {
-			return diagnosed{kindRestore, fmt.Errorf("恢复失败，原程序保留在 %s：%w", old, restore)}
+			return diagnosed{kindRestore, errors.Join(evidence.Capture(err), fmt.Errorf("恢复失败，原程序保留在备份中：%w", evidence.Capture(restore)))}
 		}
 		return replaceFailure(err, true)
 	}

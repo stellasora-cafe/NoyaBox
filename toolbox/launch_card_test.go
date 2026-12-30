@@ -116,7 +116,7 @@ func TestHomeAnimationAndErrorDetails(t *testing.T) {
 	err := &os.PathError{Op: "open", Path: "LEAK_CANARY", Err: os.ErrPermission}
 	p.reports = &d.Manager{}
 	p.beginReport(launchGameAction).finish(p, err, nil)
-	id := p.current.Event.IssueID
+	local := p.current.Event.Local
 	p.status = err.Error()
 	p.actionOutcome(launchGameAction, err)
 	p.publish()
@@ -136,7 +136,7 @@ func TestHomeAnimationAndErrorDetails(t *testing.T) {
 	clickDashboard(t, v, "本地诊断")
 	p.exportDiagnostics()
 	v.Advance(420 * time.Millisecond)
-	if !d.ValidReference(id) || p.selected.Event.IssueID != id || !v.HasText("预览诊断包") {
+	if local == "" || p.selected.Event.Local != local || p.selected.Event.IssueID != "" || !v.HasText("预览诊断包") {
 		t.Fatal("diagnostic reference or preview lost")
 	}
 	checkBindings(t, v)

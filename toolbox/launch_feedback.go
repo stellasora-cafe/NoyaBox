@@ -4,7 +4,9 @@
 package toolbox
 
 import (
-	"context"
+	d "github.com/stellasora-cafe/noyabox/internal/diagnostics"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
+
 	"errors"
 	"io/fs"
 	"syscall"
@@ -23,6 +25,7 @@ type launchReceipt struct {
 
 type actionNotice struct {
 	title, detail string
+	failure       *d.Snapshot
 }
 
 func startsGame(action string) bool {
@@ -37,8 +40,13 @@ func (h actionHint) Error() string { return string(h) }
 func actionFailureDetail(action string, err error) string {
 	var hint actionHint
 	var failure diagnosed
+	if errors.As(err, &hint) {
+		return string(hint)
+	}
 	if errors.As(err, &failure) {
 		switch failure.kind {
+		case d.PartialRepair:
+			return "基础包已修复，热更新资源修复失败。请检查游戏版本后重试。"
 		case kindReadback:
 			return "下载的文件校验失败，请重新下载。"
 		case kindRange:
@@ -46,10 +54,14 @@ func actionFailureDetail(action string, err error) string {
 		}
 	}
 	switch {
-	case errors.As(err, &hint):
-		return string(hint)
 	case errors.Is(err, errInstallResidue):
 		return errInstallResidue.Error()
+	case errors.Is(err, syscall.Errno(206)):
+		return "文件路径过长，请选择更短的安装目录。"
+	case evidence.StatusCode(err) >= 500:
+		return "下载服务暂时不可用，请稍后重试。"
+	case evidence.StatusCode(err) == 404:
+		return "所需文件暂时不可用，请刷新版本后重试。"
 	case transportFailure(err):
 		return "请检查网络连接后重试。"
 	case errors.Is(err, syscall.Errno(112)):
@@ -65,7 +77,17 @@ func actionFailureDetail(action string, err error) string {
 	case startsGame(action), action == verifyGame:
 		return "请检查游戏目录，必要时修复游戏。"
 	case isLocAction(action):
-		return "请核对游戏版本和补丁状态后重试。"
+		var patch *evidence.PatchError
+		if errors.As(err, &patch) {
+			if waitingPatch(patch.Evidence) {
+				return evidence.Clean(err.Error())
+			}
+			if patch.Evidence.Reason == "lookup" || patch.Evidence.Reason == "read_failed" || patch.Evidence.Reason == "none" {
+				return "补丁操作未完成，请查看错误详情。"
+			}
+			return faultTip(d.Event{Kind: d.PatchFailure, Patch: &patch.Evidence})
+		}
+		return "补丁操作未完成，请查看错误详情。"
 	case action == uninstallGame, action == discardDownload:
 		return "请关闭游戏，检查安装目录后重试。"
 	default:
@@ -75,7 +97,7 @@ func actionFailureDetail(action string, err error) string {
 
 func (p *panel) actionOutcome(action string, err error) {
 	p.outcome = actionNotice{}
-	if errors.Is(err, context.Canceled) || p.launchDecision != nil || p.modified {
+	if evidence.IsCanceled(err) || p.launchDecision != nil || p.modified {
 		return
 	}
 	if err != nil {
@@ -106,23 +128,27 @@ func (p *panel) actionOutcome(action string, err error) {
 			title = "未能清除下载"
 		case isLocAction(action):
 			title = "补丁未能应用"
+			var patch *evidence.PatchError
+			if errors.As(err, &patch) && waitingPatch(patch.Evidence) {
+				title = "补丁暂不可用"
+			}
 		}
-		p.outcome = actionNotice{title, p.status}
+		p.outcome = actionNotice{title: title, detail: p.status}
 	case startsGame(action):
 		p.receipt = launchReceipt{p.region, p.directory}
 		if p.status != "" {
-			p.outcome = actionNotice{"启动提醒", p.status}
+			p.outcome = actionNotice{title: "启动提醒", detail: p.status}
 		}
 	case action == verifyGame:
-		p.outcome = actionNotice{"校验完成", p.status}
+		p.outcome = actionNotice{title: "校验完成", detail: p.status}
 	case action == shortcutGame:
 		p.outcome = actionNotice{title: "快捷方式已添加到桌面"}
 	case action == steamRegister:
-		p.outcome = actionNotice{"Steam 快捷方式已更新", p.status}
+		p.outcome = actionNotice{title: "Steam 快捷方式已更新", detail: p.status}
 	case action == updateGame:
-		p.outcome = actionNotice{"更新完成", p.status}
+		p.outcome = actionNotice{title: "更新完成", detail: p.status}
 	case action == uninstallGame:
-		p.outcome = actionNotice{"游戏已卸载", p.status}
+		p.outcome = actionNotice{title: "游戏已卸载", detail: p.status}
 	case action == discardDownload:
 		p.outcome = actionNotice{title: "已清除未完成的下载"}
 	}
@@ -182,7 +208,13 @@ func (p *panel) actionNoticeView(t *ui.Theme) {
 				ui.Text(n.title).Style(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(t.Text))
 				if n.detail != "" {
 					actionButton("查看详情").Key("notice-detail").OnClick(func() {
-						p.alertTitle, p.alertMessage = n.title, n.detail
+						if n.failure != nil {
+							p.selected = *n.failure
+							p.prompt = "fault"
+							p.reportVersion++
+						} else {
+							p.alertTitle, p.alertMessage = n.title, n.detail
+						}
 						p.outcome = actionNotice{}
 						p.publish()
 					})

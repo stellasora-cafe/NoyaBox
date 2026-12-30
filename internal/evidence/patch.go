@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Package evidence contains bounded observations of NoyaBox operations.
-// No error message, response, directory, file or resource identifier is a field.
+// Raw errors stay in memory. Only the bounded projection may be persisted.
 package evidence
 
 import (
 	"context"
-	"errors"
+
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 )
 
 type Build struct {
@@ -145,7 +144,7 @@ func (p Patch) Failed() bool {
 }
 
 // PatchError freezes the operation at the failing step. The original cause
-// is only for the existing local UI and errors.Is/As, never part of a bundle.
+// stays available for errors.Is/As and safe projection.
 type PatchError struct {
 	Evidence Patch
 	cause    error
@@ -154,25 +153,20 @@ type PatchError struct {
 func (e *PatchError) Error() string { return e.cause.Error() }
 func (e *PatchError) Unwrap() error { return e.cause }
 func WrapFailure(ctx context.Context, err error) error {
-	if err == nil || errors.Is(err, context.Canceled) {
+	if err == nil || IsCanceled(err) {
 		return err
 	}
 	t, _ := ctx.Value(contextKey{}).(*Trace)
 	if t == nil {
 		return err
 	}
-	return &PatchError{Evidence: t.Snapshot(), cause: err}
+	return &PatchError{Evidence: t.Snapshot(), cause: Capture(err)}
 }
 
 type contextKey struct{}
-type Trace struct {
-	mu   sync.Mutex
-	data Patch
-}
 
 func Track(ctx context.Context, p Patch) (context.Context, *Trace) {
-	t := &Trace{data: p}
-	return context.WithValue(ctx, contextKey{}, t), t
+	return Begin(ctx, p, nil)
 }
 func (t *Trace) Snapshot() Patch { t.mu.Lock(); defer t.mu.Unlock(); return t.data }
 func Change(ctx context.Context, edit func(*Patch)) {
@@ -182,10 +176,15 @@ func Change(ctx context.Context, edit func(*Patch)) {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	previous := t.data.Stage
 	edit(&t.data)
+	if previous != t.data.Stage || t.phase == "" {
+		t.advance("patch", t.data.Stage)
+	}
 }
 func Mark(ctx context.Context, stage, reason string) {
 	Change(ctx, func(p *Patch) { p.Stage = stage; p.Reason = reason })
+	Phase(ctx, "patch", stage)
 }
 func (p *Patch) Count(slot, field, n int) {
 	if field < 0 || field >= 5 {

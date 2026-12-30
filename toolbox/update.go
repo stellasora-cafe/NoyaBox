@@ -173,24 +173,36 @@ func fetchToolboxRelease(ctx context.Context, client *http.Client, address strin
 }
 
 func fetchToolboxJSON(ctx context.Context, client *http.Client, address string, dst any) bool {
+	return readToolboxJSON(ctx, client, address, dst) == nil
+}
+func readToolboxJSON(ctx context.Context, client *http.Client, address string, dst any) error {
 	u, err := url.Parse(address)
-	if err != nil || !allowedToolboxUpdateURL(u) {
-		return false
+	if err != nil {
+		return evidence.Capture(err)
+	}
+	if !allowedToolboxUpdateURL(u) {
+		return errors.New("更新地址无效")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
-		return false
+		return evidence.Capture(err)
 	}
 	res, err := toolboxUpdateHTTPClient(client).Do(req)
 	if err != nil {
-		return false
+		return err
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return false
+		return evidence.Status(errors.New("读取更新清单失败 "+strconv.Itoa(res.StatusCode)), res.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, (1<<20)+1))
-	return err == nil && len(body) <= 1<<20 && json.Unmarshal(body, dst) == nil
+	if err != nil {
+		return evidence.Capture(err)
+	}
+	if len(body) > 1<<20 {
+		return evidence.Capture(errors.New("更新清单过大"))
+	}
+	return evidence.Capture(json.Unmarshal(body, dst))
 }
 
 func toolboxReleaseStatus(local, tag string) (string, string) {

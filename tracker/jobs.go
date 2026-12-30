@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"io"
 	"os"
 	"path/filepath"
@@ -16,7 +17,12 @@ import (
 	"time"
 )
 
-type JobError struct{ Task Task }
+type JobError struct {
+	Task  Task
+	cause error
+}
+
+func (e *JobError) Unwrap() error { return e.cause }
 
 func (e *JobError) Error() string {
 	if e.Task.Error != "" {
@@ -40,6 +46,7 @@ func safeMessage(s string) string {
 }
 
 type jobEntry struct {
+	cause   error
 	task    Task
 	result  json.RawMessage
 	done    chan struct{}
@@ -139,6 +146,7 @@ func (j *jobManager) start(label string, exclusive bool, work func(func(string))
 		j.mu.Lock()
 		defer j.mu.Unlock()
 		if err != nil {
+			e.cause = evidence.Capture(err)
 			e.task.State = TaskFailed
 			if errors.Is(err, context.Canceled) {
 				e.task.State = TaskCancelled
@@ -240,7 +248,7 @@ func (j *jobManager) wait(ctx context.Context, id string, out any) error {
 	if e.task.State != TaskSucceeded {
 		t := e.task
 		t.Logs = slices.Clone(t.Logs)
-		return &JobError{t}
+		return &JobError{Task: t, cause: e.cause}
 	}
 	if out != nil {
 		if e.result == nil {

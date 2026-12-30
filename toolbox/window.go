@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	d "github.com/stellasora-cafe/noyabox/internal/diagnostics"
 	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"io"
 	"io/fs"
@@ -72,7 +73,17 @@ func OpenLauncherWithAlerts(parent context.Context, dataDirectory string, theme 
 func OpenResidentLauncher(parent context.Context, dataDirectory string, theme func(bool) *ui.Theme, launchOnOpen bool, region string, protected, hidden bool, migration *ProfileMigration) (*mygo.Window, func(string, bool, bool), func(string, string)) {
 	ctx, cancel := context.WithCancel(parent)
 	p := &panel{parent: ctx, dataDirectory: dataDirectory, theme: theme, animateUI: true}
-	p.appearance = readAppearance(dataDirectory)
+	startup, configTrace := evidence.Begin(ctx, evidence.Patch{}, nil)
+	evidence.Phase(startup, "app", "config")
+	appearance, configErr := loadAppearance(dataDirectory)
+	p.appearance = appearance
+	var configFailure *d.Snapshot
+	if configErr != nil && !os.IsNotExist(configErr) {
+		snap := localFailure(configTrace, configErr, "界面设置无法读取，已使用默认设置。")
+		configFailure = &snap
+	} else {
+		configTrace.Finish("ok", nil)
+	}
 	ready := migration == nil && HasToolboxConsent(dataDirectory)
 	if ready {
 		p.loadPreferences()
@@ -84,7 +95,15 @@ func OpenResidentLauncher(parent context.Context, dataDirectory string, theme fu
 			ready = true
 		}
 		p.initReports()
+		if configFailure != nil {
+			p.reports.Record(*configFailure, 0)
+		} else {
+			p.reports.Note("config", "ok", "配置已加载")
+		}
 		tray = p.installTray()
+		if tray != nil {
+			p.reports.Note("tray", "ok", "托盘已创建")
+		}
 		if tray == nil && hidden {
 			p.window.Show()
 		}
@@ -147,6 +166,12 @@ func OpenResidentLauncher(parent context.Context, dataDirectory string, theme fu
 	})
 	window.OnClosed(func() {
 		cancel()
+		if p.reports != nil {
+			select {
+			case <-p.reports.Done():
+			case <-time.After(600 * time.Millisecond):
+			}
+		}
 		if tray != nil {
 			tray.Destroy()
 		}
@@ -379,7 +404,10 @@ func (p *panel) refreshRegion(now time.Time, publish func(func())) {
 	if !entry.wallpaperLoading && now.Sub(entry.wallpaperAt) >= presentationTTL {
 		entry.wallpaperLoading = true
 		current, dataDirectory := entry.wallpaper, p.dataDirectory
+		ctx, trace := p.reports.Begin(ctx, "other", string(profile.id), evidence.Patch{})
+		evidence.Phase(ctx, "app", "artwork")
 		go func() {
+			defer p.reports.Guard(trace, "other", string(profile.id))
 			apply := func(wallpaper wallpaperPresentation) {
 				entry.wallpaper = wallpaper
 				if p.region == profile.id {
@@ -391,6 +419,11 @@ func (p *panel) refreshRegion(now time.Time, publish func(func())) {
 			})
 			publish(func() {
 				entry.wallpaperLoading = false
+				if ok {
+					trace.Finish("ok", nil)
+				} else {
+					trace.Finish("skipped", nil)
+				}
 				if ok {
 					entry.wallpaperAt = time.Now()
 				}
@@ -836,19 +869,22 @@ func (p *panel) runWithSource(action, source string) {
 	}
 	settings := p.patchSettingsFor(p.region)
 	report := p.beginReport(action)
+	report.snap.Directory = directory
+	var patch evidence.Patch
 	if p.region.supportsPatch() && (isLocAction(action) || action == repairGame) {
-		patch := evidence.NewPatch(string(p.region), settings.JPLocEnabledModules)
+		patch = evidence.NewPatch(string(p.region), settings.JPLocEnabledModules)
 		if isLocAction(action) && p.lastRepair.region == p.region && p.lastRepair.dir == directory && time.Since(p.lastRepair.at) < 30*time.Minute {
 			patch.Repair = p.lastRepair.result
 		}
-		ctx, report.trace = evidence.Track(ctx, patch)
 	}
+	ctx, report.trace = p.reports.Begin(ctx, report.snap.Event.Op, string(profile.id), patch)
 	checkMode := p.launchCheck
 	rate := &downloadRate{limiter: &p.limiter}
 	if transfer != nil {
 		go p.watchTransfer(ctx, rate, transfer)
 	}
 	go func() {
+		defer p.reports.Guard(report.trace, report.snap.Event.Op, string(profile.id))
 		var mu sync.Mutex
 		var last time.Time
 		var phase string
@@ -897,10 +933,16 @@ func (p *panel) runWithSource(action, source string) {
 			if transfer != nil && p.transfers[transfer.region] != transfer {
 				return
 			}
-			if ctx.Err() == nil && !errors.Is(err, context.Canceled) {
-				report.finish(p, err, rate)
+			var failure *d.Snapshot
+			if ctx.Err() == nil || err != nil && !evidence.IsCanceled(err) {
+				failure = report.finish(p, err, rate)
+			} else {
+				report.trace.Finish("cancelled", nil)
 			}
 			if transfer != nil && !p.finishTransfer(transfer, message, err) {
+				if entry := p.regionCache[transfer.region]; entry != nil && failure != nil {
+					entry.transferNotice.failure = failure
+				}
 				p.publish()
 				return
 			}
@@ -921,12 +963,12 @@ func (p *panel) runWithSource(action, source string) {
 			if p.modified {
 				p.regionCache[p.region].patchLaunchMode = mode
 			}
-			canceled := errors.Is(err, context.Canceled)
+			canceled := evidence.IsCanceled(err)
 			switch {
 			case canceled:
 				p.status = ""
 			case err != nil:
-				p.status = err.Error()
+				p.status = actionFailureDetail(action, err)
 			default:
 				p.status = message
 				if action == repairGame {
@@ -953,6 +995,9 @@ func (p *panel) runWithSource(action, source string) {
 			}
 			recordDetail := p.status
 			p.actionOutcome(workerAction, err)
+			if failure != nil && p.outcome.title != "" {
+				p.outcome.failure = failure
+			}
 			p.saveLocalState()
 			if canceled {
 				recordDetail = "操作已取消。"
@@ -975,6 +1020,8 @@ const remoteCheck = "remote"
 const executableCheck = "executable"
 
 func (profile regionProfile) runGameAction(ctx context.Context, params []string, directory, action, checkMode, mode, dataDir string, rate *downloadRate, progress func(string, int, int), settings locSettings, source string) (message string, resultErr error) {
+	defer func() { resultErr = evidence.Capture(resultErr) }()
+	evidence.Phase(ctx, "game", "directory")
 	if !filepath.IsAbs(directory) {
 		return "", errors.New("请先选择安装目录")
 	}
@@ -988,8 +1035,11 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 	if isLocAction(action) && !profile.id.allowsPatchAction(action) {
 		return "", errors.New("当前区服不支持补丁")
 	}
-	if (writeGame || action == launchGameAction || action == confirmPatchAction) && profile.gameRunning(directory) {
-		return "", actionHint("星塔旅人正在运行，请先关闭游戏。")
+	if writeGame || action == launchGameAction || action == confirmPatchAction {
+		evidence.Phase(ctx, "game", "running")
+		if profile.gameRunning(directory) {
+			return "", actionHint("星塔旅人正在运行，请先关闭游戏。")
+		}
 	}
 	if steamGlobalPath(directory) {
 		if action != launchGameAction {
@@ -1001,6 +1051,7 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
+		evidence.Phase(ctx, "game", "steam")
 		return "", openSteamApp("steam://rungameid/" + steamGlobalID)
 	}
 	if action == installGame {
@@ -1008,9 +1059,10 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 			return "", err
 		}
 	}
+	evidence.Phase(ctx, "game", "directory")
 	root, err := os.OpenRoot(directory)
 	if err != nil {
-		return "", err
+		return "", evidence.Capture(err)
 	}
 	defer root.Close()
 	if action == discardDownload {
@@ -1098,6 +1150,7 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 		if targetErr != nil && (!errors.Is(targetErr, errInstallResidue) || action != installGame || !strings.EqualFold(filepath.Base(directory), profile.tag)) {
 			return "", targetErr
 		}
+		evidence.Phase(ctx, "game", "manifest")
 		release, err := profile.latestRelease(ctx)
 		if err != nil {
 			return "", fmt.Errorf("读取%s版本失败：%w", profile.label, err)
@@ -1107,6 +1160,7 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 				return "", actionHint("B服本地版本较新，请稍后再试。")
 			}
 		}
+		evidence.Note(ctx, evidence.Step{Detail: evidence.Public(release.Version, "", "").Game, Metrics: map[string]int64{"files": int64(len(release.Files))}})
 		files := release.Files
 		if targetErr != nil {
 			if err := verifyInstallResidue(root, files); err != nil {
@@ -1168,7 +1222,9 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 			return "", err
 		}
 		if action == installGame {
-			_ = root.Remove(downloadManifest)
+			if cleanup := root.Remove(downloadManifest); cleanup != nil && !os.IsNotExist(cleanup) {
+				evidence.Note(ctx, evidence.Step{Phase: "cleanup", Level: "WARN", Result: "failed", Detail: cleanup.Error()})
+			}
 		}
 		summary := fmt.Sprintf("%s完成：基础包共校验 %d 个文件，下载修复 %d 个（%s）。", action, stats.CheckedFiles, stats.DownloadedFiles, formatBytes(stats.DownloadedBytes))
 		if action == repairGame && manager != nil {
@@ -1211,6 +1267,7 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 	if _, err := root.Stat(pendingName); !errors.Is(err, fs.ErrNotExist) {
 		return "", actionHint("请先完成安装或修复")
 	}
+	evidence.Phase(ctx, "game", "manifest")
 	m, err := profile.localManifest(root)
 	if err != nil {
 		return "", fmt.Errorf("读取本地清单失败，请先修复游戏：%w", err)
@@ -1219,6 +1276,7 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 		if info, err := root.Stat(profile.executable); err != nil || !info.Mode().IsRegular() {
 			return "", actionHint("找不到游戏启动程序，请先修复游戏")
 		}
+		evidence.Phase(ctx, "game", "steam")
 		return profile.steamAction(ctx, dataDir, directory, params, true, progress)
 	}
 	if action == shortcutGame {
@@ -1231,6 +1289,8 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 	if mode == "confirmed-update" {
 		checkMode = executableCheck
 	}
+	evidence.Note(ctx, evidence.Step{Detail: evidence.Public(m.Version, "", "").Game})
+	evidence.Phase(ctx, "game", "guard")
 	warning, err := protectLocLaunch(ctx, manager, profile.id, (mode == "protected" || settings.JPLocProtectedLaunch) && mode != "confirmed-update" && action != verifyGame, directory)
 	if err != nil {
 		return "", err
@@ -1253,6 +1313,7 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 		}
 	}
 	if action == verifyGame {
+		evidence.Phase(ctx, "game", "verify")
 		damaged, err := findDamaged(ctx, root, m.Files, true, func(done, total int) {
 			progress("正在校验游戏", done, total)
 		})
@@ -1277,6 +1338,7 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 	} else if profile.id == regionTW {
 		inspect = twLaunchInspector(ctx, dataDir)
 	}
+	evidence.Phase(ctx, "game", "verify")
 	if err := profile.verifyLaunchManifest(ctx, root, m, checkMode, directory, action == confirmPatchAction, inspect, func(done, total int) {
 		progress("正在校验游戏", done, total)
 	}); err != nil {
@@ -1286,8 +1348,10 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 		return "", err
 	}
 	if mode == "steam" && !LaunchedBySteam() {
+		evidence.Phase(ctx, "game", "steam")
 		return profile.steamAction(ctx, dataDir, directory, params, false, progress)
 	}
+	evidence.Phase(ctx, "game", "process")
 	if err := profile.launchGame(ctx, directory, params); err != nil {
 		return "", fmt.Errorf("无法启动游戏：%w", err)
 	}

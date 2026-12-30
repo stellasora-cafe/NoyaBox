@@ -69,7 +69,7 @@ func (m *Manager) send(now int64) bool {
 			p, selected = q, i
 			break
 		}
-		if m.on && q.Body != nil && now-q.Created < day && now >= q.Created {
+		if (m.on || q.once) && q.Body != nil && now-q.Created < day && now >= q.Created {
 			p, selected = q, i
 		}
 	}
@@ -104,13 +104,17 @@ func (m *Manager) send(now int64) bool {
 		body, _ = json.Marshal(object{"id": p.ID})
 	case p.Upload == "":
 		route = "grants"
-		body, _ = json.Marshal(object{"nonce": p.Nonce, "schema": 3, "policy": grantPolicy, "stats": 0, "release": m.release, "family": p.Kind.Rule().Family, "size": len(p.Body), "sha256": fmt.Sprintf("%x", sha256.Sum256(p.Body))})
+		schema, policy, family := p.Schema, 7, p.Kind.Rule().Family
+		if schema == 4 && family == "local" {
+			family = "operation.failure"
+		}
+		body, _ = json.Marshal(object{"schema": schema, "policy": policy, "stats": 0, "release": m.release, "family": family, "size": len(p.Body), "sha256": fmt.Sprintf("%x", sha256.Sum256(p.Body))})
 	}
 	r, status := m.request(ctx, route, key, body)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for i, old := range m.state.Items {
-		if old.Created != p.Created || old.State != p.State || epoch != m.generation || ctx.Err() != nil {
+		if old.Created != p.Created || old.Local != p.Local || old.State != p.State || epoch != m.generation || ctx.Err() != nil {
 			continue
 		}
 		ok := status/100 == 2
@@ -123,9 +127,9 @@ func (m *Manager) send(now int64) bool {
 			} else {
 				p.Next = now + 300
 			}
-		case route == "grants" && ok && r.ID == p.ID && reportID.MatchString(r.ID) && token.MatchString(r.Upload) && token.MatchString(r.Receipt):
-			p.Upload, p.Receipt = r.Upload, r.Receipt
-			p.Nonce = ""
+		case route == "grants" && ok && p.ID == "" && reportID.MatchString(r.ID) && token.MatchString(r.Upload) && token.MatchString(r.Receipt):
+			p.ID, p.Upload, p.Receipt = r.ID, r.Upload, r.Receipt
+
 		case route != "grants" && ok && r.State == "ready" && r.ID == p.ID && p.ID != "":
 			p.State = "uncertain"
 			// Do not manufacture a new deadline for a malformed receipt or
@@ -165,14 +169,12 @@ func (m *Manager) send(now int64) bool {
 			p.Body = nil
 			p.Upload = ""
 		}
-		if p.Body == nil {
-			p.Nonce = ""
-		}
+
 		m.state.Items[i] = p
 		if m.persist() != nil && route == "grants" {
 			m.state.Items[i] = old
 			m.state.Items[i].State = "failed"
-			m.state.Items[i].Nonce = ""
+
 			m.state.Items[i].Body = nil
 		}
 		return true
