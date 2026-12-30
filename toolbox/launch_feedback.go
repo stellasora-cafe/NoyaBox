@@ -38,6 +38,10 @@ type actionHint string
 func (h actionHint) Error() string { return string(h) }
 
 func actionFailureDetail(action string, err error) string {
+	var decision *launchDecision
+	if errors.As(err, &decision) {
+		return decision.detail
+	}
 	var hint actionHint
 	var failure diagnosed
 	if errors.As(err, &hint) {

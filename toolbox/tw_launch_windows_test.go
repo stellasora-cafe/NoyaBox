@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	d "github.com/stellasora-cafe/noyabox/internal/diagnostics"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"github.com/stellasora-cafe/noyabox/jploc"
 )
 
@@ -99,11 +101,33 @@ func TestTWLaunchEntryPoints(t *testing.T) {
 	if tryHeadlessSteamLaunch(ctx, data, "tw", false, deps) || launched {
 		t.Fatal("headless bypass")
 	}
+	p := twTestPanel(t)
+	run, cancel := context.WithCancel(ctx)
+	p.reports = d.Open(run, data, "v1.0.2", false, nil)
+	defer func() { cancel(); <-p.reports.Done() }()
 	for _, mode := range []string{"direct", "protected", "confirmed-update", "steam"} {
-		_, err := twProfile.runGameAction(ctx, nil, dir, launchGameAction, executableCheck, mode, data, nil, func(string, int, int) {}, locSettings{}, "")
+		op := p.beginReport(launchGameAction)
+		current, trace := p.reports.Begin(ctx, "launch", "tw", evidence.Patch{})
+		op.trace = trace
+		_, err := twProfile.runGameAction(current, nil, dir, launchGameAction, executableCheck, mode, data, nil, func(string, int, int) {}, locSettings{}, "")
 		var decision *launchDecision
 		if !errors.As(err, &decision) || decision.kind != decisionCheckTW {
 			t.Fatalf("%s: %v", mode, err)
+		}
+		snap := op.finish(p, err, &downloadRate{})
+		if snap == nil || snap.Event.Kind != d.Launch || snap.Event.Record == nil || snap.Event.Record.Fault == nil || len(snap.Event.Record.Fault.Causes) < 2 || p.prompt != "" || !errors.Is(err, decision.cause) {
+			t.Fatalf("lost guard evidence or overlapping prompts: %s %v %+v", mode, err, snap)
+		}
+		steps := snap.Event.Record.Steps
+		guard := false
+		for _, step := range steps {
+			if step.Module == "game" && step.Phase == "guard" && step.Result == "start" {
+				guard = true
+			}
+		}
+		failed := steps[len(steps)-2]
+		if !guard || failed.Module != "patch" || failed.Phase != "hotfix" || failed.Result != "failed" || steps[len(steps)-1].Result != "failed" {
+			t.Fatalf("%+v", steps)
 		}
 	}
 	if _, err := runTWTextAction(ctx, data, dir, locRestoreForUpdate, "", nil, nil); err == nil {

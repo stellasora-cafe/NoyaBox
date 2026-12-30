@@ -1329,6 +1329,7 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 	if profile.id == regionTW {
 		// All launch modes, including a new click after restoration, must
 		// check the actual current installation before process handoff.
+		evidence.Phase(ctx, "game", "guard")
 		warning, err = protectTWLaunch(ctx, dataDir, directory)
 		if err != nil {
 			return "", err

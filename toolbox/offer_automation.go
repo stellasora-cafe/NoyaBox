@@ -15,6 +15,7 @@ func init() {
 	d.Endpoint = "https://test.invalid"
 	d.Disclosure = reviewedNotice
 	availabilityStub = func() bool { return true }
+	useFixtureTransport = os.Getenv("NOYABOX_RETRY_OFFER") == "1"
 	openIssuePage = func(string) error { return nil }
 	if os.Getenv("NOYABOX_NATIVE_CRASH") == "1" {
 		syntheticCrash = func(p *panel) {

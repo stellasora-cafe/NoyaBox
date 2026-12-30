@@ -11,8 +11,8 @@ import (
 	d "github.com/stellasora-cafe/noyabox/internal/diagnostics"
 )
 
-const feedbackRoute = "工具箱问题请向星塔咖啡厅反馈，勿联系游戏官方。"
-const feedbackTip = "请附问题 ID 向星塔咖啡厅反馈（Issue 或 QQ 群），勿联系游戏官方。"
+const feedbackRoute = "工具箱问题请向星塔咖啡厅反馈。"
+const feedbackTip = "请附问题 ID 向星塔咖啡厅反馈（Issue 或 QQ 群）。"
 
 const offerSummary = "首次开启即发送一次硬件摘要，用于匿名统计。每日发送新增日志，出错时自动上报，崩溃后补报，可随时在设置中关闭。"
 

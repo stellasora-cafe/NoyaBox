@@ -87,7 +87,7 @@ func TestDiagnosticConsent(t *testing.T) {
 func TestDiagnosticUpgradeDecision(t *testing.T) {
 	for _, tc := range []struct{ previous, choice string }{
 		{"1.0", "decline"}, {"1.0", "accept"}, {"1.0", "exit"}, {"1.0", "offline"},
-		{"1.4", "decline"}, {"1.5", "decline"}, {"1.5", "accept"}, {"1.6", "decline"}, {"1.6", "accept"}, {"1.6", "offline"}, {"1.7", "decline"}, {"", "decline"},
+		{"1.4", "decline"}, {"1.5", "decline"}, {"1.5", "accept"}, {"1.6", "decline"}, {"1.6", "accept"}, {"1.6", "offline"}, {"1.6", "retry"}, {"1.7", "decline"}, {"", "decline"},
 	} {
 		choice := tc.choice
 		t.Run(tc.previous+"/"+choice, func(t *testing.T) {
@@ -102,7 +102,11 @@ func TestDiagnosticUpgradeDecision(t *testing.T) {
 			if noyabox.DevBuild {
 				d.Endpoint = "https://test.invalid"
 			}
-			availabilityStub = func() bool { return choice != "offline" }
+			calls := 0
+			availabilityStub = func() bool {
+				calls++
+				return choice != "offline" && (choice != "retry" || calls > 1)
+			}
 			p := dashboardPanel(t)
 			if tc.previous != "" {
 				if err := os.WriteFile(p.dataDirectory+"/noyabox-consent.txt", []byte(tc.previous), 0600); err != nil {
@@ -145,9 +149,37 @@ func TestDiagnosticUpgradeDecision(t *testing.T) {
 			}
 			p.tryOffer()
 			v.Advance(time.Second)
+			if choice == "retry" || choice == "offline" {
+				p.tryOffer()
+				if calls != 1 || p.prompt != "" || !p.reports.ShouldAsk() {
+					t.Fatal("early recheck")
+				}
+				for i, delay := range []time.Duration{6 * time.Second, 30 * time.Second, 2 * time.Minute} {
+					if wait := time.Until(p.offerRetryAt); wait > delay || wait < delay-3*time.Second {
+						t.Fatal("backoff", wait)
+					}
+					p.offerRetryAt = time.Now().Add(-time.Second)
+					p.settingsOpen = true
+					p.tryOffer()
+					p.settingsOpen = false
+					if calls != i+1 {
+						t.Fatal("rechecked during settings")
+					}
+					p.tryOffer()
+					if calls != i+2 {
+						t.Fatal("missing retry")
+					}
+					if choice == "retry" {
+						break
+					}
+				}
+				p.tryOffer()
+				if calls > 4 || !p.offerRetryAt.IsZero() {
+					t.Fatal("unbounded retries")
+				}
+			}
+			v.Advance(time.Second)
 			if choice == "offline" {
-				// One failed availability probe suppresses the automatic offer until restart.
-				availabilityStub = func() bool { return true }
 				p.tryOffer()
 				if !p.checkedPrompt {
 					t.Fatal("probe did not run")
@@ -159,7 +191,7 @@ func TestDiagnosticUpgradeDecision(t *testing.T) {
 				if p.prompt != "consent" || !p.updateBlocked() || !v.HasText("帮助改进尘沙工具箱") {
 					t.Fatal("offer missing or update not deferred", p.prompt)
 				}
-				if choice == "decline" {
+				if choice == "decline" || choice == "retry" {
 					clickDashboard(t, v, "暂不开启")
 				}
 				if choice == "accept" {

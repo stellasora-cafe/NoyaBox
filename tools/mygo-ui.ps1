@@ -1,6 +1,6 @@
 #Requires -Version 7.0
 [CmdletBinding()]
-param([scriptblock]$Scenario, [switch]$Light, [switch]$Compact, [switch]$TrayOnly, [switch]$DiagnosticOffer, [switch]$UpgradeFromV100,
+param([scriptblock]$Scenario, [switch]$Light, [switch]$Compact, [switch]$TrayOnly, [switch]$DiagnosticOffer, [switch]$UpgradeFromV100, [switch]$UpgradeFromV101,
     [ValidateSet('Manual','Automatic','Decline')][string]$CrashRecovery,
     [ValidateSet('Copy','Fresh')][string]$Migration,
     [ValidateSet('Empty','Single','Pair','All','PausedJP')][string]$Installed = 'Pair')
@@ -8,7 +8,9 @@ $ErrorActionPreference = 'Stop'
 Push-Location (Split-Path $PSScriptRoot)
 $id = 'noyabox-' + [guid]::NewGuid().ToString('N').Substring(0,12)
 $run = Join-Path $PWD "build/$id"
-$profileDir = if ($Migration -or $UpgradeFromV100) { Join-Path $run 'AppData/noyabox' } else { $run }
+if ($UpgradeFromV100 -and $UpgradeFromV101) { throw 'Select one prior version' }
+$upgrade = $UpgradeFromV100 -or $UpgradeFromV101
+$profileDir = if ($Migration -or $upgrade) { Join-Path $run 'AppData/noyabox' } else { $run }
 $socket = Join-Path ([IO.Path]::GetTempPath()) "$id.sock"
 $previousSocket = $env:MYGO_AUTOMATION
 $previousBackground = $env:MYGO_DEV_BACKGROUND
@@ -64,9 +66,9 @@ try {
     $env:CGO_ENABLED = '0'
     $exe = "$run/noyabox-dev-build.exe"
     $tags = 'devbuild,mygo_automation'
-    if ($Migration -or $UpgradeFromV100) {
+    if ($Migration -or $upgrade) {
         if ($TrayOnly -or $PSVersionTable.PSVersion -lt [version]'7.4') { throw 'Profile tests require PowerShell 7.4+ and a visible launcher' }
-        if ($Migration -and $UpgradeFromV100) { throw 'Use a single profile fixture' }
+        if ($Migration -and $upgrade) { throw 'Use a single profile fixture' }
         $tags = 'profile_test,mygo_automation'
     }
     if ($DiagnosticOffer) { $tags += ',synthetic_offer' }
@@ -116,12 +118,16 @@ try {
         Copy-Item -Path "$run/stella-*" -Destination $legacy
         $launchOptions.Environment = @{ APPDATA = $fakeAppData }
     }
-    if ($UpgradeFromV100) {
-        # Use the ordinary %APPDATA% profile path with the exact v1.0.0 marker.
+    if ($upgrade) {
+        # Use the ordinary %APPDATA% profile path with the released agreement marker.
         $null = New-Item -ItemType Directory -Path $profileDir -Force
         Copy-Item "$run/stella-*" -Destination $profileDir -Recurse
         if ($Compact) { Copy-Item "$run/window-state.json" -Destination $profileDir }
-        Set-Content "$profileDir/noyabox-consent.txt" -NoNewline -Encoding utf8NoBOM -Value '1.0'
+        Set-Content "$profileDir/noyabox-consent.txt" -NoNewline -Encoding utf8NoBOM -Value $(if ($UpgradeFromV101) { '1.6' } else { '1.0' })
+        if ($UpgradeFromV101) {
+            @{Scope='1.6/diagnostics-3/ref-1/30d/hardware-3/zip-1/fixture';Choice='enabled';Release='v1.0.1'} | ConvertTo-Json -Compress | Set-Content "$profileDir/noyabox-diagnostic-choice.json" -NoNewline
+            Set-Content "$profileDir/noyabox-diagnostic-consent" -Value 'expired-test-grant' -NoNewline
+        }
         Set-Content "$profileDir/stella-download-limit" -NoNewline -Encoding utf8NoBOM -Value '10'
         $launchOptions.Environment = @{ APPDATA = (Split-Path $profileDir) }
     }
@@ -168,21 +174,26 @@ try {
         Invoke-MyGoButton key=dismiss
     } else {
         Invoke-MyGoUI wait key=noyabox-terms --settle --timeout 5s | Out-Null
-        if ($UpgradeFromV100) {
+        if ($upgrade) {
             Invoke-MyGoUI wait --text '工具箱协议更新' --settle --timeout 5s | Out-Null
             Save-MyGoScreen renewal
             if (Select-String -LiteralPath "$run/renewal.txt" -SimpleMatch -Quiet -Pattern '欢迎使用尘沙工具箱','key=report-accept') { throw 'Unexpected onboarding or early offer' }
         } else {
             Save-MyGoScreen welcome
         }
+        $offerClock = [Diagnostics.Stopwatch]::StartNew()
         Invoke-MyGoButton key=agreement-accept
-        if ($UpgradeFromV100 -and ((Get-Content "$profileDir/noyabox-consent.txt" -Raw) -cne '1.7' -or
+        if ($upgrade -and ((Get-Content "$profileDir/noyabox-consent.txt" -Raw) -cne '1.7' -or
             (Get-Content "$profileDir/stella-download-limit" -Raw) -cne '10')) { throw 'Incorrect upgraded profile' }
     }
     if ($DiagnosticOffer) {
         Invoke-MyGoUI wait key=report-decline --settle --timeout 40s | Out-Null
+        if ($UpgradeFromV101 -and $env:NOYABOX_RETRY_OFFER -eq '1') {
+            if ($offerClock.Elapsed.TotalSeconds -lt 10) { throw 'Missing first HEAD timeout or retry delay' }
+            Write-Host "Recovered after $($offerClock.ElapsedMilliseconds) ms"
+        }
         if (Test-Path "$profileDir/noyabox-diagnostic-consent") { throw 'Agreement granted telemetry' }
-        if ($UpgradeFromV100) { Save-MyGoScreen upgrade-offer } else { Save-MyGoScreen startup-offer }
+        if ($upgrade) { Save-MyGoScreen upgrade-offer } else { Save-MyGoScreen startup-offer }
         Invoke-MyGoButton key=report-details
         Save-MyGoScreen offer-details
         Invoke-MyGoButton key=report-back

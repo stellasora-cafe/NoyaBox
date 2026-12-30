@@ -56,6 +56,8 @@ type diagnosticEvent struct{ Action string }
 type reportUI struct {
 	submission                                d.Submission
 	checkedPrompt, checkingPrompt, offerReady bool
+	offerRetryAt                              time.Time
+	offerFailures                             int
 	overlayBusy                               func() bool
 	lastMinute                                int64
 	lastRepair                                repairObservation
@@ -188,7 +190,7 @@ func (p *panel) beginReport(action string) operation {
 func (o operation) finish(p *panel, err error, rate *downloadRate) *d.Snapshot {
 	var decision *launchDecision
 	var modified modifiedAssetsError
-	if p.reports == nil || evidence.IsCanceled(err) || errors.As(err, &decision) || errors.As(err, &modified) {
+	if p.reports == nil || evidence.IsCanceled(err) || (errors.As(err, &decision) && decision.cause == nil) || errors.As(err, &modified) {
 		if o.trace != nil {
 			result := "skipped"
 			if evidence.IsCanceled(err) {
@@ -322,7 +324,7 @@ func (o operation) finish(p *panel, err error, rate *downloadRate) *d.Snapshot {
 	if err != nil && e.Kind != d.PatchWaiting {
 		o.snap.Identify()
 		p.current = o.snap
-		if !p.shown && !p.reports.Preferences().NoPrompt && p.prompt == "" && p.alertTitle == "" && !p.confirmingWrite && p.launchDecision == nil && p.window != nil && p.window.IsVisible() && !p.window.IsMinimized() && (!p.region.valid() || e.Region == "" || e.Region == string(p.region)) {
+		if decision == nil && !p.shown && !p.reports.Preferences().NoPrompt && p.prompt == "" && p.alertTitle == "" && !p.confirmingWrite && p.launchDecision == nil && p.window != nil && p.window.IsVisible() && !p.window.IsMinimized() && (!p.region.valid() || e.Region == "" || e.Region == string(p.region)) {
 			p.shown = true
 			p.selected = o.snap
 			p.prompt = "fault"
