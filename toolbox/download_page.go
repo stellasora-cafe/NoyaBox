@@ -44,13 +44,15 @@ func (p *panel) downloadLocked() bool {
 	return v.locked.Get() || v.games.Get().waiting
 }
 
+var openGameFolder = mygo.Dialog.Open
+
 func (p *panel) folderDialog(title, start string, accept func(string) error) {
 	if !p.canSwitchRegion() || p.launchRequested {
 		return
 	}
 	ctx := p.regionCtx
-	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: title, Parent: p.window, Directory: true, DefaultPath: start})
-	if ctx != p.regionCtx || p.window.IsDestroyed() || !p.canSwitchRegion() || p.launchRequested {
+	paths, err := openGameFolder(mygo.OpenDialogOptions{Title: title, Parent: p.window, Directory: true, DefaultPath: start})
+	if ctx != p.regionCtx || p.window != nil && p.window.IsDestroyed() || !p.canSwitchRegion() || p.launchRequested {
 		return
 	}
 	if err == nil && len(paths) > 0 {
@@ -112,11 +114,14 @@ func (p *panel) importDirectory(path string) error {
 	var directory string
 	for _, r := range launcherRegions {
 		dir, err := r.profile().selectedDirectory(path)
+		if errors.Is(err, errTwoGlobalInstalls) {
+			return err
+		}
 		if err != nil {
 			continue
 		}
 		local := r.profile().inspectLocal(dir)
-		if local.version == "" && local.pending == "" {
+		if !local.steam && local.version == "" && local.pending == "" {
 			continue
 		}
 		if match != "" {
@@ -125,6 +130,9 @@ func (p *panel) importDirectory(path string) error {
 		match, directory = r, dir
 	}
 	if match == "" {
+		if steamGlobalPath(path) || steamCommon(filepath.Clean(path)) {
+			return errors.New("未找到 Steam 版国际服游戏，请在 Steam 中检查安装后重试。")
+		}
 		return errors.New("未找到可导入的游戏。请选择包含游戏配置和清单的目录，B服请选择包含 xtlr.exe 的 StellaSora Game 目录。")
 	}
 	if err := p.transferConflict(match, directory); err != nil {
@@ -157,11 +165,13 @@ func (v *viewSignals) packageStatus(r launcherRegion) string {
 	switch {
 	case c.transfer != "":
 		return v.transferCaption(r)
+	case c.running && c.steam:
+		return "运行中   ·   " + steamEdition
 	case c.running:
 		return "运行中   ·   " + c.version
 	case c.pending != "":
 		return pausedCaption(c.pending)
-	case c.version != "":
+	case c.steam || c.version != "":
 		return versionLine(c)
 	case c.installed:
 		return "待修复"

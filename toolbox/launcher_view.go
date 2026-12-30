@@ -190,6 +190,8 @@ func (p *panel) dockControls(t *ui.Theme) {
 
 func versionLine(g clientInfo) string {
 	switch {
+	case g.steam:
+		return steamEdition
 	case g.version != "" && newerVersion(g.latest, g.version):
 		return g.version + "  →  " + g.latest
 	case g.version != "":

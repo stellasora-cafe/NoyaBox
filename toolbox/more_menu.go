@@ -39,10 +39,10 @@ func (p *panel) moreItems(menu *actionMenu) {
 	menu.item(iconGlobe, "星塔旅人"+p.regionLabel()+"官网", false, func() { _ = mygo.Shell.OpenExternal(p.profile().site) })
 	menu.separator()
 	menu.item(iconPlay, directGame, unavailable, func() { p.confirmWrite(directGame) })
-	menu.item(iconSteam, steamGame, unavailable, func() { p.confirmWrite(steamGame) })
+	menu.item(iconSteam, steamGame, unavailable && !p.steam, func() { p.confirmWrite(steamGame) })
 	menu.item(iconAdd, steamRegister, unavailable, func() { p.confirmWrite(steamRegister) })
 	menu.separator()
 	menu.item(iconVerify, verifyGame, unavailable, func() { p.run(verifyGame) })
-	menu.item(iconRepair, repairGame, !p.installed || p.pending != "", func() { p.confirmWrite(repairGame) })
+	menu.item(iconRepair, repairGame, !p.installed || p.steam || p.pending != "", func() { p.confirmWrite(repairGame) })
 	menu.item(iconTrash, uninstallGame, ui.Untrack(p.signals.uninstallDisabled), func() { p.confirmWrite(uninstallGame) }).Key("more-uninstall")
 }

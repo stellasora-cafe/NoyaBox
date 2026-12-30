@@ -53,10 +53,10 @@ func (p *panel) skin() *ui.Theme { return p.theme(p.appearance.Dark) }
 type gamePaths [len(launcherRegions)]string
 
 type clientInfo struct {
-	directory, version, pending, latest   string
-	transfer                              string
-	installed, modified, running, started bool
-	locationRevision                      uint64
+	directory, version, pending, latest          string
+	transfer                                     string
+	installed, modified, running, started, steam bool
+	locationRevision                             uint64
 }
 
 func (c clientInfo) local() bool {
@@ -95,14 +95,14 @@ func (g gameOverview) multiple() bool {
 }
 
 func (p *panel) games() gameOverview {
-	g := gameOverview{current: clientInfo{directory: p.directory, version: p.version, pending: p.pending, latest: p.latest, installed: p.installed, modified: p.modified}, waiting: p.launchRequested}
+	g := gameOverview{current: clientInfo{directory: p.directory, version: p.version, pending: p.pending, latest: p.latest, installed: p.installed, steam: p.steam, modified: p.modified}, waiting: p.launchRequested}
 	for i, r := range launcherRegions {
 		var c clientInfo
 		if r == p.region {
 			c = g.current
 		} else if e := p.regionCache[r]; e != nil {
 			l := e.local
-			c = clientInfo{directory: l.directory, version: l.version, pending: l.pending, latest: e.remote.Version, installed: l.installed, modified: l.modified}
+			c = clientInfo{directory: l.directory, version: l.version, pending: l.pending, latest: e.remote.Version, installed: l.installed, steam: l.steam, modified: l.modified}
 		}
 		if e := p.regionCache[r]; e != nil {
 			c.locationRevision = e.locationRevision
@@ -134,7 +134,8 @@ func (p *panel) preferLocalGame() {
 }
 
 func (c clientInfo) ready() bool {
-	return c.transfer == "" && c.version != "" && c.pending == "" && !c.modified && !c.running && !newerVersion(c.latest, c.version)
+	return c.transfer == "" && c.pending == "" && !c.modified && !c.running &&
+		(c.steam || c.version != "" && !newerVersion(c.latest, c.version))
 }
 
 func (p *panel) selectLocalGame(target launcherRegion, launch bool) {
@@ -154,7 +155,7 @@ func (p *panel) selectLocalGame(target launcherRegion, launch bool) {
 
 func (p *panel) gameDirectories() (dirs gamePaths) {
 	for i, c := range p.games().clients {
-		if c.version != "" {
+		if c.steam || c.version != "" {
 			dirs[i] = c.directory
 		}
 	}
