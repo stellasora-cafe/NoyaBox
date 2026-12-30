@@ -327,6 +327,32 @@ function checkResource(file) {
 function checkDetail(docs, m, f, steps, cfg) {
   const version = (v) => (!v || v === "unknown" ? "未记录" : v);
   checkText(f.advice);
+  const crash = f.code === "panic";
+  check(
+    (f.stage === "panic") === crash &&
+      (steps.at(-1)?.result === "panic") === crash &&
+      (crash || !["sync", "startup"].includes(cfg.op)),
+  );
+  if (crash) {
+    check(
+      m.family === "operation.failure" &&
+        !f.patch &&
+        steps.at(-1).level === "FATAL" &&
+        steps.every(
+          (s) =>
+            !s.detail &&
+            (!(cfg.op === "sync" || s.module === "tracker") || !s.file),
+        ) &&
+        f.error.causes.every(
+          (c) =>
+            (cfg.op !== "sync" || !c.file) &&
+            (c.message === "[redacted]" ||
+              (c.errno && c.type === "syscall.Errno") ||
+              (c.type.startsWith("runtime.") &&
+                c.message.startsWith("runtime error: "))),
+        ),
+    );
+  }
   check(enc.encode(JSON.stringify(f.error)).length <= 22528);
   if (m.family === "game.transfer")
     check(

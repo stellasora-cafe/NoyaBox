@@ -58,3 +58,31 @@ func TestSummaryNearestCause(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestSyntheticCrash(t *testing.T) {
+	s := fixture(t)
+	ctx, trace := evidence.Begin(t.Context(), evidence.Patch{}, nil)
+	evidence.Phase(ctx, "tracker", "parse")
+	file := evidence.File{Path: "archive/private.json"}
+	evidence.Note(ctx, evidence.Step{Detail: "PRIVATE_CONTENT", File: &file})
+	err := evidence.WithFile(errors.Join(errors.New("PRIVATE_PANIC"), syscall.Errno(5)), file)
+	record := trace.Finish("panic", err)
+	s.Event = Event{Kind: Crash, Op: "sync", Region: "cn", Record: &record, Elapsed: Unknown}
+	s.Identify()
+	auto, err := s.make(true, "", true, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := auto.ZIP()
+	if err != nil || bytes.Contains(raw, []byte("PRIVATE")) || bytes.Contains(raw, []byte("private.json")) || !bytes.Contains(raw, []byte("detail_test.go")) || !bytes.Contains(raw, []byte(`"errno":5`)) {
+		t.Fatal("unsafe or incomplete crash", err)
+	}
+	if !strings.Contains(s.Event.Failure(), "PRIVATE_PANIC") || !strings.Contains(s.Event.Failure(), "private.json") {
+		t.Fatal("projection mutated local record")
+	}
+	if name := os.Getenv("NOYABOX_CRASH_ZIP"); name != "" {
+		if err = os.WriteFile(name, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

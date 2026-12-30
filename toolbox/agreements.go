@@ -79,7 +79,7 @@ func (p *panel) launcherConsent(accepted bool, start, quit, launcher func()) {
 func (p *panel) agreementDialog(a agreement, proceed, decline func()) {
 	t, ctx := p.skin(), ui.Current()
 	const localDiagnostics = "本机日志保留 7 天，可导出或清除。"
-	const optionalReports = "自动上报故障和每日日志需单独同意。"
+	const optionalReports = "自动上报故障、崩溃和每日日志需单独同意。"
 	title, yes, no := "欢迎使用尘沙工具箱", "同意并继续", "不同意并退出"
 	lines := []string{
 		"打开后，工具箱会查找电脑上的《星塔旅人》，联网更新游戏资讯。工具箱新版会在后台下载并校验，等你点击「重启更新」后安装。",
@@ -102,7 +102,7 @@ func (p *panel) agreementDialog(a agreement, proceed, decline func()) {
 		switch a.savedVersion(p.dataDirectory) {
 		case "1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6":
 			title = "工具箱协议更新"
-			lines = []string{localDiagnostics, optionalReports + ""}
+			lines = []string{localDiagnostics, optionalReports}
 		}
 	}
 	problem := ui.NewSignal("")

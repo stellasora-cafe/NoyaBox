@@ -95,6 +95,7 @@ func OpenResidentLauncher(parent context.Context, dataDirectory string, theme fu
 			ready = true
 		}
 		p.initReports()
+		defer p.reports.Guard(nil, "startup", "")
 		if configFailure != nil {
 			p.reports.Record(*configFailure, 0)
 		} else {

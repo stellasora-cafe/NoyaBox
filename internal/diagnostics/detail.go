@@ -23,8 +23,10 @@ func (e Event) remote() bool {
 	if e.Kind.Remote() {
 		return true
 	}
-	// No account, tracker, UI text or arbitrary panic values on the wire.
-	return e.schema() == 4 && one(e.Op, "install update repair launch patch verify check apply") && e.Kind != Crash && e.Kind != PatchWaiting
+	if e.Kind == Crash {
+		return e.schema() == 4 && e.Record.ID == e.Local && e.IssueID == ""
+	}
+	return e.schema() == 4 && one(e.Op, "install update repair launch patch verify check apply") && e.Kind != PatchWaiting
 }
 func (e Event) Failure() string {
 	if e.schema() != 4 {

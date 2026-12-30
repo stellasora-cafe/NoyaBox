@@ -1,6 +1,7 @@
 #Requires -Version 7.0
 [CmdletBinding()]
 param([scriptblock]$Scenario, [switch]$Light, [switch]$Compact, [switch]$TrayOnly, [switch]$DiagnosticOffer, [switch]$UpgradeFromV100,
+    [ValidateSet('Manual','Automatic','Decline')][string]$CrashRecovery,
     [ValidateSet('Copy','Fresh')][string]$Migration,
     [ValidateSet('Empty','Single','Pair','All','PausedJP')][string]$Installed = 'Pair')
 $ErrorActionPreference = 'Stop'
@@ -185,13 +186,69 @@ try {
         Invoke-MyGoButton key=report-details
         Save-MyGoScreen offer-details
         Invoke-MyGoButton key=report-back
-        Invoke-MyGoButton key=report-decline
-        if (Test-Path "$profileDir/noyabox-diagnostic-consent") { throw 'Refusal created approval' }
+        if ($CrashRecovery -eq 'Automatic') {
+            Invoke-MyGoButton key=report-accept
+            if (!(Test-Path "$profileDir/noyabox-diagnostic-consent")) { throw 'Missing test grant' }
+        } else {
+            Invoke-MyGoButton key=report-decline
+            if (Test-Path "$profileDir/noyabox-diagnostic-consent") { throw 'Refusal created approval' }
+        }
         Invoke-MyGoUI wait --gone key=report-accept --settle --timeout 3s | Out-Null
     }
     Invoke-MyGoUI wait key=settings --settle --timeout 2s | Out-Null
     Save-MyGoScreen launcher
-    if ($Scenario) { & $Scenario }
+    if ($CrashRecovery) {
+        if (!$DiagnosticOffer -or $env:NOYABOX_NATIVE_CRASH -ne '1' -or $env:NOYABOX_SYNTHETIC_RECEIVER -notmatch '^http://127[.]0[.]0[.]1:[1-9][0-9]{0,4}$') { throw 'Requires isolated crash fixture' }
+        Invoke-MyGoButton key=settings
+        Invoke-MyGoButton key=settings-about
+        Invoke-MyGoButton key=diagnostics
+        Invoke-MyGoButton key=crash-fixture
+        if (!$app.WaitForExit(10000) -or $app.ExitCode -ne 2 -or !(Test-Path "$profileDir/noyabox-crash.bin")) { throw 'Expected protected crash and actual panic exit' }
+        Invoke-MyGoUI close
+        $connected = $false
+        $socket = Join-Path ([IO.Path]::GetTempPath()) "$id-restart.sock"
+        . $openWindow 'restart.log'
+        Invoke-MyGoUI wait --text '工具箱上次意外退出' --settle --timeout 40s | Out-Null
+        if (Test-Path "$profileDir/noyabox-crash.bin") { throw 'Crash not consumed on restart' }
+        if ($CrashRecovery -ne 'Automatic') {
+            Save-MyGoScreen crash-question
+            $text = Get-Content -Raw "$run/crash-question.txt"
+            if ($text -match '问题 ID|copy-issue|report-accept' -or !$text.Contains('要上传这次崩溃报告吗') -or !$text.Contains('key=report-once')) { throw 'Unexpected crash question' }
+        }
+        if ($CrashRecovery -eq 'Decline') {
+            Invoke-MyGoButton key=report-cancel
+            Invoke-MyGoUI wait --gone key=report-once --settle --timeout 4s | Out-Null
+            Invoke-MyGoUI tray --id noyabox '退出工具箱' | Out-Null
+            if (!$app.WaitForExit(5000)) { throw 'Expected normal exit' }
+            Invoke-MyGoUI close
+            $connected = $false
+            $socket = Join-Path ([IO.Path]::GetTempPath()) "$id-declined.sock"
+            . $openWindow 'declined.log'
+            Invoke-MyGoUI wait key=settings --settle --timeout 8s | Out-Null
+            Start-Sleep -Seconds 5
+            Save-MyGoScreen crash-declined
+            if (Select-String -Quiet -LiteralPath "$run/crash-declined.txt" -Pattern 'report-once|report-accept|copy-issue|工具箱上次意外退出') { throw 'Repeated crash prompt' }
+            Write-Output 'CRASH Decline'
+        } else {
+            if ($CrashRecovery -eq 'Manual') {
+                Invoke-MyGoButton key=report-once
+                Invoke-MyGoUI wait --text '确认上传' --settle --timeout 12s | Out-Null
+                Save-MyGoScreen crash-preview
+                if (Select-String -Quiet -LiteralPath "$run/crash-preview.txt" -Pattern '问题 ID|copy-issue|DO_NOT_SEND|自动报告|首次开启即发送') { throw 'Bad preview' }
+                Invoke-MyGoButton key=report-confirm
+            }
+            Invoke-MyGoUI wait key=copy-issue --settle --timeout 15s | Out-Null
+            Save-MyGoScreen crash-received
+            $text = Get-Content -Raw "$run/crash-received.txt"
+            if ($text -notmatch '问题 ID\s+([a-f0-9]{32})' -or !$text.Contains('index out of range') -or $text.Contains('key=report-once')) { throw 'Missing crash receipt' }
+            Write-Output "CRASH $CrashRecovery $($Matches[1])"
+            Invoke-MyGoButton key=copy-issue
+            Invoke-MyGoUI wait --text '已复制' --settle --timeout 5s | Out-Null
+            Invoke-MyGoButton key=report-cancel
+        }
+        if ((Test-Path "$profileDir/noyabox-diagnostic-consent") -ne ($CrashRecovery -eq 'Automatic')) { throw 'Changed telemetry choice' }
+    }
+    elseif ($Scenario) { & $Scenario }
     elseif ($Migration) {
         Invoke-MyGoUI tray --id noyabox '退出工具箱' | Out-Null
         if (!$app.WaitForExit(5000)) { throw 'Profile test did not exit' }

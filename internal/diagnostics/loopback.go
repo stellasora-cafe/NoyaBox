@@ -26,8 +26,6 @@ func Loopback(ctx context.Context, s Snapshot, stateDir, out, endpoint string) e
 	s.Identify()
 	now := time.Now().Unix()
 	m := Manager{ctx: ctx, base: endpoint, dir: stateDir, release: s.Release, on: true, generation: 1, secure: func(b []byte, _ bool) ([]byte, error) { return b, nil }}
-	// Crash values stay local in real sessions. Exercise the same projected
-	// format here only with an explicitly injected, synthetic panic.
 	if filepath.Base(out) == "21" {
 		m.on = false
 		sub, err := m.Prepare(ctx, s)
@@ -40,16 +38,6 @@ func Loopback(ctx context.Context, s Snapshot, stateDir, out, endpoint string) e
 		if m.on || m.Delivery(s.Event).ID != "" {
 			return ErrInvalid
 		}
-	} else if s.Event.Kind == Crash {
-		b, err := s.detailed(true, true, 1)
-		if err != nil {
-			return err
-		}
-		data, err := b.ZIP()
-		if err != nil {
-			return err
-		}
-		m.state.Items = []entry{{Local: s.Event.Local, Origin: endpoint, Release: s.Release, Created: now, Body: data, Schema: 4, Kind: Crash, State: "pending", RetentionDays: 30}}
 	} else {
 		m.process(job{s, 1}, now)
 	}

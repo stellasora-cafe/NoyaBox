@@ -120,7 +120,12 @@ func previewLabel(value string) string {
 	case "manual":
 		return "手动导出"
 	case "auto":
-		return "自动报告"
+		// The same wire format is used for confirmed one-time uploads.
+		return "脱敏报告"
+	case "operation.failure":
+		return "操作异常"
+	case "panic":
+		return "程序崩溃"
 	case "ok":
 		return "正常"
 	case "unknown":

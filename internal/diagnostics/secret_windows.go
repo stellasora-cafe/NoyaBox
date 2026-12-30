@@ -8,7 +8,7 @@ import (
 
 // DPAPI binds the token to this Windows user. No plaintext fallback.
 func protect(input []byte, encrypt bool) ([]byte, error) {
-	if len(input) == 0 || len(input) > 131072 {
+	if len(input) == 0 || len(input) > maxStateBytes {
 		return nil, errors.New("文件无效")
 	}
 	src := windows.DataBlob{Size: uint32(len(input)), Data: &input[0]}

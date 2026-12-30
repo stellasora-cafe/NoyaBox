@@ -28,6 +28,7 @@ const historyFile = "noyabox-events.json"
 const stateFile = "noyabox-reports.bin"
 const grantFile = "noyabox-diagnostic-consent"
 const day = 86400
+const maxStateBytes = 384 << 10
 
 type entry struct {
 	once                       bool   // Never restore permission to upload after restart.
@@ -69,6 +70,8 @@ type job struct {
 }
 type Manager struct {
 	journal            *journal
+	recovered          *Snapshot
+	recovering         string
 	mu                 sync.Mutex
 	dir, base, release string
 	state              persistent
@@ -129,6 +132,10 @@ func save(dir, name string, data []byte) error {
 	return r.Rename(tmp, name)
 }
 func Open(ctx context.Context, dir, release string, enabledBuild bool, notify func()) *Manager {
+	return OpenApplication(ctx, dir, release, enabledBuild, false, notify)
+}
+
+func OpenApplication(ctx context.Context, dir, release string, enabledBuild, installed bool, notify func()) *Manager {
 	m := &Manager{dir: dir, release: release, secure: protect, ctx: ctx, notify: notify, done: make(chan struct{}), events: make(chan job, 128), generation: 1}
 	u, err := url.Parse(Endpoint)
 	if enabledBuild && releaseRE.MatchString(release) && err == nil && u.Hostname() != "" && u.User == nil && u.Scheme == "https" && Endpoint == "https://"+u.Host && strings.TrimSpace(Disclosure) != "" {
@@ -148,7 +155,7 @@ func Open(ctx context.Context, dir, release string, enabledBuild bool, notify fu
 			}
 		}
 	}
-	if raw, e := m.secure(read(dir, stateFile, 384<<10), false); e == nil {
+	if raw, e := m.secure(read(dir, stateFile, maxStateBytes), false); e == nil {
 		var p persistent
 		if json.Unmarshal(raw, &p) == nil && len(p.Items) <= maxEntries {
 			m.state = p
@@ -171,6 +178,7 @@ func Open(ctx context.Context, dir, release string, enabledBuild bool, notify fu
 		m.dailyConsent(true, 0)
 	}
 	m.startSession()
+	m.restoreCrash(installed)
 	m.dirty = true
 	m.trim(time.Now().Unix())
 	go m.loop()
@@ -220,6 +228,7 @@ func (m *Manager) Configure(next Preferences) error {
 	}
 	m.prefs = next
 	if next.NoLog {
+		m.recovered = nil
 		m.logs = nil
 		return save(m.dir, historyFile, []byte("[]"))
 	}
@@ -230,6 +239,7 @@ func (m *Manager) Clear() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.logs = nil
+	m.recovered = nil
 	m.dirty = true
 	m.journal.reset(m.prefs.NoLog)
 }
@@ -254,7 +264,7 @@ func (m *Manager) persist() error {
 		return err
 	}
 	data, err := m.secure(b, true)
-	if err != nil || len(data) > 384<<10 {
+	if err != nil || len(data) > maxStateBytes {
 		return ErrInvalid
 	}
 	return save(m.dir, stateFile, data)
@@ -438,10 +448,16 @@ func (m *Manager) process(j job, now int64) {
 		j.Snap.Identify()
 	}
 	e := j.Snap.Event
-	e.At = now
+	// A recovered crash is already in history with its original timestamp.
+	recovered := e.Kind == Crash && e.At != 0
+	if !recovered {
+		e.At = now
+	} else {
+		defer m.finishRecovery(e.Local, j.Epoch)
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if !m.prefs.NoLog {
+	if !recovered && !m.prefs.NoLog {
 		m.logs = append(m.logs, e)
 	}
 	m.dirty = true
@@ -463,6 +479,16 @@ func (m *Manager) process(j job, now int64) {
 		for _, c := range e.Record.Fault.Causes {
 			if c.Errno > 0 || c.HTTP > 0 {
 				key += "/" + Number(int(c.Errno)) + "/" + Number(c.HTTP)
+				break
+			}
+		}
+	}
+	if e.Kind == Crash {
+		// Different failing frames in the same operation are independent faults.
+		for _, c := range e.Record.Fault.Causes {
+			if len(c.Stack) > 0 {
+				sum := sha256.Sum256([]byte(c.Type + "/" + c.Stack[0]))
+				key += "/" + hex.EncodeToString(sum[:8])
 				break
 			}
 		}

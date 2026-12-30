@@ -14,20 +14,26 @@ import (
 const feedbackRoute = "工具箱问题请向星塔咖啡厅反馈，勿联系游戏官方。"
 const feedbackTip = "请附问题 ID 向星塔咖啡厅反馈（Issue 或 QQ 群），勿联系游戏官方。"
 
-const offerSummary = "首次开启即发送一次硬件摘要，用于匿名统计。每日发送新增日志，出错时自动上报，可随时在设置中关闭。"
+const offerSummary = "首次开启即发送一次硬件摘要，用于匿名统计。每日发送新增日志，出错时自动上报，崩溃后补报，可随时在设置中关闭。"
 
 const privacyDetail = `• 处理器系列、显卡型号、内存和显存分档
-• 每日日志　时间、操作、结果
-• 故障　系统、硬件及驱动、区服、版本、网络和补丁摘要、错误链、调用栈、资源相对路径及校验值
-
-授权维护者可借助第三方服务排障。
-均保留 30 天，匿名硬件统计长期保留。
-
+• 日志含操作时间和结果
+• 故障　系统、硬件及驱动、区服、版本、网络和补丁摘要、错误链、调用栈、资源路径和校验值
+崩溃报告下次启动时发送
+授权维护者可用第三方服务排障。
+保留 30 天，匿名硬件统计长期保留。
 关闭或申请删除　设置 → 本地诊断`
 
 // Bind consent to the reviewed release. Never shorten a custom notice.
-const reviewedNotice = "首次开启即发送一次硬件摘要用于匿名统计，每日发送新增操作日志，特定故障时发送脱敏报告。授权维护者可借助第三方服务排障。可随时关闭或申请删除报告。" + shortNotice
+const reviewedNotice = "首次开启即发送一次硬件摘要用于匿名统计，每日发送新增操作日志，特定故障时发送脱敏报告，崩溃报告在下次启动时发送。授权维护者可借助第三方服务排障。可随时关闭或申请删除报告。" + shortNotice
 const shortNotice = "星塔咖啡厅玩家团队 · hello@stellasora.cafe · 亚太存储，可能跨境"
+
+func singleReportNotice(notice string) string {
+	if notice == reviewedNotice {
+		return "授权维护者可借助第三方服务排障。可在「本地诊断」中申请删除。" + shortNotice
+	}
+	return notice
+}
 
 func reportDetails(notice string) string {
 	if notice == reviewedNotice {
@@ -60,6 +66,7 @@ func issueURL(e d.Event, release string) string {
 }
 
 var openIssuePage = mygo.Shell.OpenExternal
+var syntheticCrash func(*panel)
 var syntheticPatch func(*panel)
 var syntheticFailure func(*panel) // Assigned only in the isolated GUI smoke test.
 

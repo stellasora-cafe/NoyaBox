@@ -114,6 +114,9 @@ func TestDiagnosticPlainLanguage(t *testing.T) {
 			t.Errorf("missing %q", word)
 		}
 	}
+	if strings.Contains(singleReportNotice(reviewedNotice), "首次开启") || !strings.Contains(singleReportNotice(reviewedNotice), shortNotice) || singleReportNotice("其他发行告知") != "其他发行告知" || !strings.Contains(reportDetails(reviewedNotice), "崩溃报告下次启动时发送") {
+		t.Fatal("incorrect recovery or single-upload notice")
+	}
 	if !strings.Contains(reportDetails("其他发行告知"), "其他发行告知") || strings.Contains(reportDetails(reviewedNotice), reviewedNotice) {
 		t.Fatal("incorrect release notice mapping")
 	}

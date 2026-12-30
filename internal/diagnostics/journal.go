@@ -83,6 +83,7 @@ func (j *journal) reset(off bool) {
 			}
 		}
 		_ = root.Remove(crashFile)
+		_ = root.Remove(protectedCrash)
 	}
 }
 func (j *journal) flush() {
@@ -228,16 +229,7 @@ func (m *Manager) startSession() {
 		m.local("INFO", "startup", "ok", "诊断会话开始")
 		return
 	}
-	if b := read(m.dir, crashFile, 64<<10); len(b) > 0 {
-		var e Event
-		if json.Unmarshal(b, &e) == nil && e.Kind == Crash && e.Valid() && e.At > time.Now().Unix()-7*day {
-			m.logs = append(m.logs, e)
-		}
-		if root, err := os.OpenRoot(m.dir); err == nil {
-			_ = root.Remove(crashFile)
-			_ = root.Close()
-		}
-	} else if len(read(m.dir, sessionFile, 32)) == 16 {
+	if len(read(m.dir, sessionFile, 32)) == 16 {
 		m.local("WARN", "startup", "observed", "上次会话缺少正常关闭记录")
 	}
 	_ = save(m.dir, sessionFile, []byte(j.session))
@@ -271,7 +263,15 @@ func (m *Manager) Guard(t *evidence.Trace, op, region string) {
 	}
 }
 func (m *Manager) crash(t *evidence.Trace, op, region string, err error) {
-	if m.Preferences().NoLog {
+	m.mu.Lock()
+	m.recovering = "" // A new handoff supersedes any interrupted recovery.
+	enabled, local := m.on, !m.prefs.NoLog
+	scope := ""
+	if enabled {
+		scope = m.state.Policy
+	}
+	m.mu.Unlock()
+	if !enabled && !local {
 		return
 	}
 	if t == nil {
@@ -281,8 +281,7 @@ func (m *Manager) crash(t *evidence.Trace, op, region string, err error) {
 	s := Snapshot{Release: m.release, Event: Event{Kind: Crash, Advice: Crash.Rule().Tip, Op: op, Region: region, Elapsed: Unknown, At: time.Now().Unix(), Record: &r}}
 	s.Identify()
 	if s.Event.Valid() {
-		b, _ := json.Marshal(s.Event)
-		_ = save(m.dir, crashFile, b)
+		m.saveCrash(s.Event, scope, local)
 	}
 	m.journal.push(logRow{Trace: r.ID, Action: op, Region: region, Step: r.Steps[len(r.Steps)-1], Fault: r.Fault})
 	m.journal.flush()

@@ -17,7 +17,7 @@ import (
 )
 
 const AgreementVersion = "1.7"
-const Policy = AgreementVersion + "/diagnostics-4/daily-1/ref-2/30d/hardware-3/zip-1"
+const Policy = AgreementVersion + "/diagnostics-4/daily-1/crash-1/ref-2/30d/hardware-3/zip-1"
 const grantPolicy = 6
 const remoteDays = 30
 const Unknown = "unknown"
@@ -101,7 +101,7 @@ var rules = []rule{
 	{"local", "availability", "waiting", 0, "暂时不能安装，请先完成游戏更新或等待适配。"},
 	{"network.pressure", "background", "repeated_pressure", 0, "后台请求频繁失败。请检查网络连接。"},
 	{"local", "network", "network_summary", 0, "仅统计工具箱最近的网络请求。"},
-	{"local", "panic", "panic", 0, "工具箱意外退出。请保留诊断包并重新打开工具箱。"},
+	{"local", "panic", "panic", 0, "上次使用时，工具箱意外退出。"},
 	{"application.log", "daily", "log", 0, "日常日志"},
 	{"game.transfer", "fetch", "http_error", 0, "下载服务未能返回所需文件。"},
 	{"game.transfer", "fetch", "network", 0, "下载连接失败，请检查网络。"},
@@ -158,7 +158,7 @@ func (e Event) Valid() bool {
 		return e.Op == "startup" && e.Region == "" && e.Record.Fault != nil && e.Patch == nil
 	}
 	if e.Kind == Crash {
-		return e.Record != nil && e.Record.Fault != nil && one(e.Op, "install update repair launch patch check apply other sync startup verify") && (e.Region == "" || one(e.Region, "cn bili tw jp intl kr"))
+		return e.Record != nil && e.Record.Fault != nil && e.Record.Steps[len(e.Record.Steps)-1].Result == "panic" && e.Patch == nil && e.Source+e.Retries+e.Limit+e.Resume == "" && one(e.Op, "install update repair launch patch check apply other sync startup verify") && (e.Region == "" || one(e.Region, "cn bili tw jp intl kr"))
 	}
 	if e.Kind >= PatchBlocked && e.Kind <= PatchWaiting {
 		p := e.Patch
@@ -313,6 +313,9 @@ func (s Snapshot) make(auto bool, uid string, hardware bool, count int) (Bundle,
 		s.Release = Unknown
 	}
 	if e.schema() == 4 {
+		if auto && e.Kind == Crash {
+			s.Event = crashForUpload(e)
+		}
 		if uid != "" {
 			return nil, ErrInvalid
 		}

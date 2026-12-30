@@ -57,7 +57,20 @@ func (p *panel) offerBusy() bool {
 	return p.installingUpdate || p.toolboxChecking || p.scanning || p.updateBlocked() || p.alertTitle != "" || p.regionsOpen || p.locLoading || p.restarting || p.overlayBusy != nil && p.overlayBusy()
 }
 func (p *panel) tryOffer() {
-	if p.reports == nil || p.checkingPrompt || p.checkedPrompt && !p.offerReady || p.offerBusy() || p.tools || p.diagnostics || p.settingsOpen {
+	if p.reports == nil || p.checkingPrompt || p.offerBusy() || p.tools || p.diagnostics || p.settingsOpen {
+		return
+	}
+	if crash := p.reports.TakeCrash(); crash != nil {
+		p.checkedPrompt, p.offerReady = true, false
+		p.current = *crash
+		if !p.reports.Preferences().NoPrompt {
+			p.selected = *crash
+			p.prompt = "fault"
+			p.reportChange()
+		}
+		return
+	}
+	if p.checkedPrompt && !p.offerReady {
 		return
 	}
 	if p.offerReady {

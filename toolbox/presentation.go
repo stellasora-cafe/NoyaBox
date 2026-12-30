@@ -278,6 +278,7 @@ func bannerActive(now, start, end int64) bool {
 func (p *panel) render(ctx context.Context, update func()) {
 	p.window.Update(func() {
 		if ctx.Err() == nil && !p.window.IsDestroyed() {
+			defer p.reports.Guard(nil, "other", string(p.region))
 			update()
 			p.publish()
 		}

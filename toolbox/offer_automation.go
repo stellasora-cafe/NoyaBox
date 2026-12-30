@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+	"time"
 )
 
 func init() {
@@ -15,6 +16,19 @@ func init() {
 	d.Disclosure = reviewedNotice
 	availabilityStub = func() bool { return true }
 	openIssuePage = func(string) error { return nil }
+	if os.Getenv("NOYABOX_NATIVE_CRASH") == "1" {
+		syntheticCrash = func(p *panel) {
+			ctx, trace := p.reports.Begin(p.parent, "install", "cn", evidence.Patch{})
+			go func() {
+				defer p.reports.Guard(trace, "install", "cn")
+				// Let the automation button release finish before exiting the process.
+				time.Sleep(time.Second)
+				evidence.Phase(ctx, "game", "manifest")
+				evidence.Note(ctx, evidence.Step{Detail: "DO_NOT_SEND", Metrics: map[string]int64{"files": 0}})
+				syntheticCrashManifest(nil)
+			}()
+		}
+	}
 	// Second press exercises the local-only mismatch branch.
 	syntheticPatch = func(p *panel) {
 		if p.region != regionCN {
@@ -50,3 +64,6 @@ func init() {
 		p.reportChange()
 	}
 }
+
+//go:noinline
+func syntheticCrashManifest(rows []int) int { return rows[1] }

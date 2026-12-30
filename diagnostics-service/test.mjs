@@ -22,7 +22,7 @@ execFileSync(
     "test",
     "-count=1",
     "-run",
-    "^TestSynthetic(ZIP|Contract|Extended|Detail|Daily)$",
+    "^TestSynthetic(ZIP|Contract|Extended|Detail|Daily|Crash)$",
     "./internal/diagnostics",
   ],
   {
@@ -32,17 +32,22 @@ execFileSync(
       NOYABOX_CONTRACT_DIR: temp,
       NOYABOX_TEST_ZIP: target,
       NOYABOX_DETAIL_ZIP: join(temp, "detail.zip"),
+      NOYABOX_CRASH_ZIP: join(temp, "crash.zip"),
       NOYABOX_DAILY_ZIP: join(temp, "daily.zip"),
     },
   },
 );
+const crash = readFileSync(join(temp, "crash.zip"));
 const daily = readFileSync(join(temp, "daily.zip"));
 const raw = readFileSync(target),
   detail = readFileSync(join(temp, "detail.zip"));
 const cases = readdirSync(temp)
   .filter(
     (name) =>
-      name !== "fixture.zip" && name !== "detail.zip" && name !== "daily.zip",
+      name !== "fixture.zip" &&
+      name !== "detail.zip" &&
+      name !== "daily.zip" &&
+      name !== "crash.zip",
   )
   .map((name) => [name, readFileSync(join(temp, name))]);
 rmSync(temp, { recursive: true });
@@ -1195,6 +1200,31 @@ test("schema 4 validates a large bounded Go trace, refuses credentials, traversa
     const bytes = Buffer.from(detail);
     bytes[offset] ^= 1;
     assert.throws(() => verifyStored(bytes));
+  }
+});
+
+test("recovered Go panic requires a consistent fatal outcome without private trace data", () => {
+  const files = verifyStored(crash);
+  assert.deepEqual(
+    Buffer.from(verify(crash, release, "operation.failure", 4)),
+    crash,
+  );
+  assert.equal(files["launcher.json"].op, "sync");
+  assert.equal(files["fault.json"].error.causes.at(-1).errno, 5);
+  assert.ok(!crash.includes(Buffer.from("PRIVATE")));
+  for (const change of [
+    (d) => (d["fault.json"].stage = "operation"),
+    (d) => (d["fault.json"].code = "unknown"),
+    (d) => (d["timeline.json"].at(-1).result = "failed"),
+    (d) => (d["timeline.json"].at(-1).level = "ERROR"),
+    (d) => (d["timeline.json"][1].detail = "account data"),
+    (d) => (d["timeline.json"][1].file = { path: "private.json" }),
+    (d) => (d["fault.json"].error.causes[0].message = "raw panic"),
+    (d) => (d["fault.json"].error.causes[0].file = { path: "private.json" }),
+  ]) {
+    const docs = structuredClone(files);
+    change(docs);
+    assert.throws(() => verifyStored(build(docs)));
   }
 });
 

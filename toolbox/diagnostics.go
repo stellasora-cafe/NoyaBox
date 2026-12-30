@@ -140,7 +140,7 @@ func (p *panel) initReports() {
 	if availabilityStub != nil && d.Endpoint == "https://test.invalid" {
 		version, configured = "v0.0.2", true
 	}
-	p.reports = d.Open(ctx, p.dataDirectory, version, configured && toolboxAgreement.version == d.AgreementVersion, func() {
+	p.reports = d.OpenApplication(ctx, p.dataDirectory, version, configured && toolboxAgreement.version == d.AgreementVersion, installedToolbox(), func() {
 		p.render(ctx, func() {
 			p.reportVersion++
 			_, _, _, items := p.reports.Status()
@@ -480,6 +480,7 @@ func (p *panel) reportDialog() {
 		}
 		title, body, label := "故障诊断", "", ""
 		var yes func()
+		askCrash := mode == "fault" && p.selected.Event.Kind == d.Crash && p.reports.CanSubmit(p.selected)
 		switch mode {
 		case "consent", "disclosure":
 			title = "帮助改进尘沙工具箱"
@@ -519,6 +520,13 @@ func (p *panel) reportDialog() {
 				if r.Win32 > 0 && e.Record == nil {
 					body += fmt.Sprintf("（Windows %d）", r.Win32)
 				}
+				if e.Kind == d.Crash {
+					title = "工具箱上次意外退出"
+					body = e.Failure()
+					if askCrash {
+						body = "要上传这次崩溃报告吗？可以先查看内容。\n\n" + body
+					}
+				}
 				if mode == "fault" {
 					label = "导出诊断包"
 					yes = func() { p.prompt = "export"; p.reportChange() }
@@ -531,13 +539,13 @@ func (p *panel) reportDialog() {
 					if mode != "export" {
 						body += "\n\n请附问题 ID，通过 Issue 或 QQ 群反馈。"
 					}
-				} else if mode != "export" {
+				} else if mode != "export" && !askCrash {
 					body += "\n\n" + deliveryLabel(item.State) + "\n请通过 Issue 或 QQ 群反馈，可附脱敏错误信息。"
 				}
 			}
 		case "submit":
 			title = "仅上传本次报告"
-			body = "确认后向维护者发送以下内容，保留 30 天。不会开启自动上报或发送匿名统计。\n" + d.Disclosure + "\n\n" + reportPreview(p.submission.Preview())
+			body = "确认后只发送以下内容，保留 30 天。不会开启自动上报或发送匿名统计。\n" + singleReportNotice(d.Disclosure) + "\n\n" + reportPreview(p.submission.Preview())
 			label = "确认上传"
 			yes = func() {
 				if err := p.reports.ConfirmOnce(p.submission); err != nil {
@@ -584,7 +592,9 @@ func (p *panel) reportDialog() {
 				if (mode == "fault" || mode == "reference" || mode == "export") && (p.selected.Event.Local != "" || d.ValidReference(p.selected.Event.IssueID)) {
 					ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Align(s.Center), s.Gap(8)).Children(func() {
 						p.issueActions(p.selected.Event, p.selected.Release)
-						if (mode == "fault" || mode == "export") && p.reports.CanSubmit(p.selected) {
+						if askCrash {
+							actionButton("导出诊断包").Key("crash-export").OnClick(yes)
+						} else if (mode == "fault" || mode == "export") && p.reports.CanSubmit(p.selected) {
 							actionButton("仅上传本次").Key("report-once").OnClick(p.prepareSubmission)
 						}
 					})
@@ -616,6 +626,11 @@ func (p *panel) reportDialog() {
 							p.closeReport()
 						})
 						primaryButton(label).Key("report-accept").OnClick(yes)
+						return
+					}
+					if askCrash {
+						actionButton("暂不上传").Key("report-cancel").OnClick(p.closeReport)
+						primaryButton("查看并上传").Key("report-once").OnClick(p.prepareSubmission)
 						return
 					}
 					actionButton("关闭").Key("report-cancel").OnClick(p.closeReport)
@@ -654,6 +669,9 @@ func (p *panel) diagnosticsView() {
 					ui.Text(detail).Style(s.Width(s.Fill), s.FontSize(13))
 					if syntheticPatch != nil {
 						actionButton("模拟离线包").Key("patch-fixture").OnClick(func() { syntheticPatch(p) })
+					}
+					if syntheticCrash != nil {
+						actionButton("模拟崩溃").Key("crash-fixture").OnClick(func() { syntheticCrash(p) })
 					}
 					if syntheticFailure != nil {
 						actionButton("模拟故障").Key("report-fixture").OnClick(func() { syntheticFailure(p) })
