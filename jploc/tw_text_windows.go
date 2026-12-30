@@ -23,14 +23,17 @@ type TWTextResult struct {
 	Targets, Patched, Changed  int
 	Managed                    bool
 	BackupWarning              string `json:",omitempty"`
+	transactionID              string
+	missingBackups             int
 }
 
 func (r TWTextResult) Installed() bool { return r.Managed && r.Targets > 0 && r.Patched == r.Targets }
 
 type twSession struct {
-	lock twLock
-	m    *Manager
-	dir  string
+	lock       twLock
+	m          *Manager
+	dir        string
+	restoreFor string
 }
 
 func newTWSession(lock twLock, dataDir, dir string) (*twSession, error) {
@@ -162,6 +165,7 @@ func (s *twSession) inspect(ctx context.Context, hot twHotfix, launchOnly bool) 
 		return result, st, err
 	}
 	st.State = state
+	result.transactionID = state.TransactionID
 	result.Managed = state.GameDir != ""
 	if result.Managed && (!sameDir(s.dir, state.GameDir) || state.ReleaseID != r.ID ||
 		state.ResVer != r.Res || state.GameVersion != r.Game || len(state.Files) != len(r.Files)) {
@@ -207,6 +211,7 @@ func (s *twSession) inspect(ctx context.Context, hot twHotfix, launchOnly bool) 
 				// exact current build can launch with a warning, and we must
 				// still verify every other live target before allowing it.
 				if launchOnly && !hot.hint {
+					result.missingBackups++
 					st.BackupComplete = false
 					st.Files[f.Path] = "patched"
 					result.BackupWarning = "台服简体化文件完整，原版备份缺失或损坏。请在更新前找回备份。"
@@ -311,7 +316,7 @@ func (s *twSession) run(ctx context.Context, action, packagePath string) (TWText
 	if err != nil {
 		return empty, err
 	}
-	if err = s.pending(ctx, write, hot); err != nil {
+	if err = s.pending(ctx, write && s.restoreFor == "", hot); err != nil {
 		return empty, err
 	}
 	current, st, err := s.inspect(ctx, hot, action == "guard")
@@ -361,6 +366,9 @@ func (s *twSession) run(ctx context.Context, action, packagePath string) (TWText
 		}
 		changed = r.Changed
 	case "restore":
+		if s.restoreFor != "" && (hot.hint || !current.Installed() || current.transactionID != s.restoreFor) {
+			return current, errors.New("台服简体化状态已变化，请重新启动检查")
+		}
 		if !current.Managed {
 			return current, nil
 		}

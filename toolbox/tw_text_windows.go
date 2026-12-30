@@ -15,13 +15,13 @@ import (
 const locTWInstall = "安装台服简体化"
 const locTWVerify = "校验台服简体化"
 
-// Taiwan has a dedicated page. Do not opt it into the JP/CN remote
-// probe, adaptive feeds, settings, Steam shortcuts or configurable modules.
+// Taiwan has its own upstream and local transaction. Keep it separate
+// from the JP/CN adaptive feeds, settings and configurable modules.
 func (r launcherRegion) hasPatchPage() bool { return r == regionTW || r.supportsPatch() }
 
 func (r launcherRegion) allowsPatchAction(action string) bool {
 	if r == regionTW {
-		return action == locTWInstall || action == locImport || action == locRestore || action == locTWVerify
+		return action == locTWInstall || action == locImport || action == locRestore || action == locRestoreForUpdate || action == locTWVerify
 	}
 	return r.supportsPatch() && action != locTWVerify && action != locTWInstall && isLocAction(action)
 }
@@ -46,7 +46,7 @@ func runTWTextAction(ctx context.Context, dataDir, dir, action, source string, r
 		command, phase = "apply", "正在核对原件并安装台服简体化"
 	case locTWVerify:
 		command, phase = "verify", "正在校验台服简体化与本地备份"
-	case locRestore:
+	case locRestore, locRestoreForUpdate:
 		command, phase = "restore", "正在核对备份并还原台服原版"
 	default:
 		return "", errors.New("台服仅支持导入简体化差异包、校验或还原")
@@ -54,12 +54,21 @@ func runTWTextAction(ctx context.Context, dataDir, dir, action, source string, r
 	if progress != nil {
 		progress(phase, 0, 1)
 	}
-	result, err := jploc.RunTWText(ctx, dataDir, dir, command, source)
+	var result jploc.TWTextResult
+	var err error
+	if action == locRestoreForUpdate {
+		result, err = jploc.RestoreTWForUpdate(ctx, dataDir, dir, source)
+	} else {
+		result, err = jploc.RunTWText(ctx, dataDir, dir, command, source)
+	}
 	if err != nil {
 		return "", err
 	}
 	if progress != nil {
 		progress(phase, 1, 1)
+	}
+	if action == locRestoreForUpdate {
+		return "请启动游戏完成资源更新。更新后，请等简体化支持新版本再安装。", nil
 	}
 	if action == locRestore {
 		return fmt.Sprintf("已确认台服原版。本次还原 %d 个文件。", result.Changed), nil
@@ -67,9 +76,18 @@ func runTWTextAction(ctx context.Context, dataDir, dir, action, source string, r
 	return fmt.Sprintf("台服简体化校验通过，已核对 %d 个目标文件及原版备份。本次改写 %d 个文件。", result.Targets, result.Changed), nil
 }
 
+func protectTWLaunch(ctx context.Context, dataDir, dir string) (string, error) {
+	d, err := jploc.PrepareTWLaunch(ctx, dataDir, dir)
+	return locLaunchDecision(ctx, regionTW, d, err)
+}
+
 func twLaunchInspector(ctx context.Context, dataDir string) func(string) (jploc.InstallStatus, error) {
 	return func(dir string) (jploc.InstallStatus, error) {
-		return jploc.TWLaunchTextFiles(ctx, dataDir, dir)
+		status, err := jploc.TWLaunchTextFiles(ctx, dataDir, dir)
+		if err != nil {
+			_, err = locLaunchDecision(ctx, regionTW, nil, err)
+		}
+		return status, err
 	}
 }
 
@@ -166,7 +184,7 @@ func (p *panel) twStatusCard(v patchState) {
 		}
 		hint := "请先退出游戏。安装时会下载简体化差异包并备份原件，也可以导入本地 .twp 文件。"
 		if installed {
-			hint = "请保留原版备份。更新、修复或卸载游戏前，请先还原台服原版。"
+			hint = "从工具箱启动时会检查台服热更。请保留备份，更新、修复或卸载前先还原原版。"
 		} else if s.localErr != nil && s.tw.Managed {
 			hint = "如果游戏已自行热更，可选择还原。工具会保留已更新的文件，遇到冲突会停止。"
 		} else if s.localErr != nil {

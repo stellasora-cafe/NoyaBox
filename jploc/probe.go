@@ -25,6 +25,8 @@ import (
 type ProbeStatus string
 
 const (
+	twGameTag = "StellaSora_TW"
+
 	ProbeMatch       ProbeStatus = "match"
 	ProbeUpdate      ProbeStatus = "update"
 	ProbeUnknown     ProbeStatus = "unknown"
@@ -45,6 +47,7 @@ type RemoteInfo struct {
 	ClientVersion, DiffNo, ManifestURL, ManifestMD5 string
 	LatestPatchResVer, Status, CheckedAt            string
 	CompatibleWithLatest                            *bool
+	effectiveMD5                                    string
 }
 type ProbeResult struct {
 	Status         ProbeStatus
@@ -337,6 +340,14 @@ func (p ProbeClient) ProbePatch(ctx context.Context, dir string) ProbeResult {
 
 func (p ProbeClient) probe(ctx context.Context, dir string, resolveUpdateVersion bool) ProbeResult {
 	r := ProbeResult{Status: ProbeUnknown, Source: "direct"}
+	if p.ExpectedTag == twGameTag {
+		// Never use the legacy JP defaults or a patch mirror for Taiwan.
+		if strings.TrimRight(p.UpstreamURL, "/") == "" || len(p.MetaAESKey) != 16 || p.bili {
+			r.Detail = "缺少台服官方资源配置"
+			return r
+		}
+		p.CloudURL = ""
+	}
 	var e error
 	r.Local, e = localPrefs(dir)
 	if e == nil {
@@ -472,12 +483,37 @@ func (p ProbeClient) direct(ctx context.Context, dir string, r *ProbeResult, res
 		tag = JPProfile().GameTag
 	}
 	t := r.Remote
-	if compMode != "TARGET" || l.Tag != tag || l.ClientVersion != t.ClientVersion || l.LauncherVersion != t.ClientVersion || l.GameVersion != t.GameVersion || l.PrefsGameVersion != t.GameVersion || l.ResVer != t.ResVer || l.DiffNo != t.DiffNo {
+	sameBuild := compMode == "TARGET" && l.Tag == tag && l.ClientVersion == t.ClientVersion &&
+		l.LauncherVersion == t.ClientVersion && l.GameVersion == t.GameVersion && l.PrefsGameVersion == t.GameVersion
+	if tag == twGameTag && sameBuild {
+		// A CDN rollout can expose a newer effective catalog before the
+		// server-list revision changes. Never treat a rollback as current.
+		if resourceAdvanced(l.ResVer, t.ResVer) || (l.ResVer == t.ResVer && resourceAdvanced(l.DiffNo, t.DiffNo)) {
+			r.Status, r.Detail = ProbeUpdate, "台服有资源更新"
+			return nil
+		}
+	}
+	if !sameBuild || l.ResVer != t.ResVer || l.DiffNo != t.DiffNo {
 		return errors.New(regionName(tag) + "本地与远端资源字段不一致")
+	}
+	if tag == twGameTag {
+		raw, err := os.ReadFile(filepath.Join(dir, "Persistent_Store", "ss_win.mani"))
+		if err != nil {
+			return err
+		}
+		if _, err = matchAdaptiveCatalog(raw, t.effectiveMD5, l); err != nil {
+			return err
+		}
 	}
 	r.Status = ProbeMatch
 	r.Detail = regionName(tag) + "客户端与在线资源匹配"
 	return nil
+}
+
+func resourceAdvanced(local, remote string) bool {
+	a, err := strconv.ParseUint(local, 10, 64)
+	b, remoteErr := strconv.ParseUint(remote, 10, 64)
+	return err == nil && remoteErr == nil && b > a
 }
 
 func (p ProbeClient) readRemoteManifest(ctx context.Context, root string, t *RemoteInfo) (string, error) {
@@ -490,13 +526,24 @@ func (p ProbeClient) readRemoteManifest(ctx context.Context, root string, t *Rem
 		return "", e
 	}
 	var entry map[uint64]field
+	// Keep the effective catalog checksum from this same win.html snapshot.
+	diffs := make(map[string]string)
 	e = walk(b, func(f field) error {
 		if f.id != 1 {
 			return errors.New("invalid ClientDiff")
 		}
 		m, e := message(f.data)
-		if string(m[1].data) == "ss_win.mani" {
+		name := string(m[1].data)
+		if name == "ss_win.mani" {
+			if p.ExpectedTag == twGameTag && entry != nil {
+				return errors.New("duplicate ss_win.mani entry")
+			}
 			entry = m
+		} else if p.ExpectedTag == twGameTag && strings.HasPrefix(name, "p_") && strings.HasSuffix(name, "_m.ss_win.mani") {
+			if _, exists := diffs[name]; exists || m[3].number == 0 || m[3].number > uint64(t.ServerRevision) {
+				return errors.New("台服差分清单索引异常")
+			}
+			diffs[name] = string(m[2].data)
 		}
 		return e
 	})
@@ -529,12 +576,14 @@ func (p ProbeClient) readRemoteManifest(ctx context.Context, root string, t *Rem
 	if !digits.MatchString(t.ResVer) || !digits.MatchString(t.DiffNo) {
 		return "", errors.New("资源版本字段无效")
 	}
+	t.effectiveMD5 = t.ManifestMD5
 	if t.DiffNo != "0" {
-		match := regexp.MustCompile("(?m)^\\$BIN_DIFF_PATCH_INFO:" + t.DiffNo + "\\|([0-9]+)\\|").FindSubmatch(b)
-		if match == nil {
+		matches := regexp.MustCompile("(?m)^\\$BIN_DIFF_PATCH_INFO:"+t.DiffNo+"\\|([0-9]+)\\|").FindAllSubmatch(b, 2)
+		if len(matches) == 0 || (p.ExpectedTag == twGameTag && len(matches) != 1) {
 			return "", errors.New("缺少有效差分版本")
 		}
-		t.ResVer = string(match[1])
+		t.ResVer = string(matches[0][1])
+		t.effectiveMD5 = diffs["p_"+t.DiffNo+"_m.ss_win.mani"]
 	}
 	if _, e := version(t.GameVersion); e != nil {
 		return "", e
