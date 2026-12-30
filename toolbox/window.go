@@ -1030,17 +1030,9 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 		}
 		return runLocAction(ctx, manager, profile.id, settings, directory, action, source, rate, progress)
 	}
-	if profile.id == regionTW && (writeGame || action == uninstallGame || action == launchGameAction || action == confirmPatchAction) {
-		status, err := jploc.GuardTWText(ctx, dataDir, directory, writeGame || action == uninstallGame)
-		if err != nil {
+	if profile.id == regionTW && (writeGame || action == uninstallGame) {
+		if _, err := jploc.GuardTWText(ctx, dataDir, directory, true); err != nil {
 			return "", err
-		}
-		if status.BackupWarning != "" {
-			defer func() {
-				if resultErr == nil {
-					message = strings.TrimSpace(message + " " + status.BackupWarning)
-				}
-			}()
 		}
 	}
 	var repairPrep *jploc.RepairPrepResult
@@ -1228,23 +1220,12 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 		}
 		return "已保存 " + filepath.Base(path), nil
 	}
-	if mode == "confirmed-update" {
+	if mode == "confirmed-update" && profile.id != regionTW {
 		checkMode = executableCheck
 	}
 	warning, err := protectLocLaunch(ctx, manager, profile.id, (mode == "protected" || settings.JPLocProtectedLaunch) && mode != "confirmed-update" && action != verifyGame, directory)
 	if err != nil {
 		return "", err
-	}
-	if warning != "" {
-		defer func() {
-			if resultErr == nil {
-				if message == "" {
-					message = warning
-				} else {
-					message += " " + warning
-				}
-			}
-		}()
 	}
 	if (action != verifyGame && checkMode == remoteCheck) || (action == verifyGame && profile.id == regionBili && len(m.Files) == 0) {
 		m, _, err = profile.officialManifest(ctx, m.Version, m.Basis)
@@ -1281,6 +1262,24 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 		progress("正在校验游戏", done, total)
 	}); err != nil {
 		return "", err
+	}
+	if profile.id == regionTW {
+		// All launch modes, including a new click after restoration, must
+		// check the actual current installation before process handoff.
+		warning, err = protectTWLaunch(ctx, dataDir, directory)
+		if err != nil {
+			return "", err
+		}
+		if profile.gameRunning(directory) {
+			return "", actionHint("星塔旅人正在运行，请先关闭游戏。")
+		}
+	}
+	if warning != "" {
+		defer func() {
+			if resultErr == nil {
+				message = strings.TrimSpace(message + " " + warning)
+			}
+		}()
 	}
 	if err := ctx.Err(); err != nil {
 		return "", err

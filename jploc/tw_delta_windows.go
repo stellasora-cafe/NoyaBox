@@ -48,7 +48,6 @@ type twLock struct {
 	Review    twReview
 }
 
-const twGameTag = "StellaSora_TW"
 const twInstall = "StellaSora_Data/StreamingAssets/InstallResource/"
 const twModule = "tw_text"
 const twBootText = "StellaSora_Data/data.unity3d"

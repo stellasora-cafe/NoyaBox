@@ -130,6 +130,8 @@ func tryHeadlessSteamLaunch(ctx context.Context, dataDir, region string, protect
 			return false
 		}
 		inspect = manager.Inspect
+	} else if profile.id == regionTW {
+		inspect = twLaunchInspector(ctx, dataDir)
 	}
 
 	checkMode := readLaunchCheck(dataDir)
@@ -142,6 +144,11 @@ func tryHeadlessSteamLaunch(ctx context.Context, dataDir, region string, protect
 	}
 	if err := profile.verifyLaunchManifest(ctx, root, m, checkMode, directory, false, inspect, nil); err != nil {
 		return false
+	}
+	if profile.id == regionTW {
+		if warning, err := protectTWLaunch(ctx, dataDir, directory); err != nil || warning != "" || deps.gameRunning(profile, directory) || ctx.Err() != nil {
+			return false // Let the normal window display any decision or warning.
+		}
 	}
 
 	// Release the directory handle before blocking for the full game session.

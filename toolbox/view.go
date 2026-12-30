@@ -194,25 +194,28 @@ func (p *panel) protectedDecisionModal() {
 				switch {
 				case decision.restored || decision.kind == decisionRestoredReady:
 					actionButton("稍后再启").OnClick(func() { defer p.publish(); p.launchDecision = nil })
-					primaryButton(launchUpdateAction).OnClick(func() {
+					primaryButton(launchUpdateAction).Key("hotfix-launch").OnClick(func() {
 						defer p.publish()
 						p.launchDecision = nil
 						p.run(launchUpdateAction)
 					})
 				case decision.canRestore || decision.kind == decisionHotfixAskRestore:
-					actionButton("暂不启动").OnClick(func() { defer p.publish(); p.launchDecision = nil })
-					primaryButton(locRestoreForUpdate).OnClick(func() {
+					actionButton("暂不启动").Key("hotfix-cancel").OnClick(func() { defer p.publish(); p.launchDecision = nil })
+					primaryButton(locRestoreForUpdate).Key("hotfix-restore").OnClick(func() {
 						defer p.publish()
 						p.launchDecision = nil
-						p.run(locRestoreForUpdate)
+						p.runWithSource(locRestoreForUpdate, decision.restoreID)
 					})
 				default:
 					actionButton("取消").OnClick(func() { defer p.publish(); p.launchDecision = nil })
-					actionButton("前往" + meta.pageTitle).OnClick(func() {
+					actionButton("前往" + meta.pageTitle).Key("hotfix-patch").OnClick(func() {
 						defer p.publish()
 						p.launchDecision = nil
 						p.openLoc()
 					})
+					if meta.region == regionTW {
+						return
+					}
 					primaryButton("仍要启动游戏").OnClick(func() {
 						defer p.publish()
 						p.launchDecision = nil
