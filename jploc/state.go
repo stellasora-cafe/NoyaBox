@@ -456,6 +456,7 @@ type ProtectedLaunchRequest struct {
 }
 type ProtectedLaunchDecision struct {
 	AllowLaunch, Restored bool
+	RestoreTransactionID  string
 	Message, Warning      string
 	Probe                 ProbeResult
 	HasCompleteBackup     bool

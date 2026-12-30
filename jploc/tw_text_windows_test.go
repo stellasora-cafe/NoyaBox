@@ -19,6 +19,8 @@ import (
 
 const twTestFont = "Persistent_Store/AssetBundles/font.unity3d"
 const twTestManifest = "Persistent_Store/ss_win.mani"
+const twTestEffective = "$RES_VER:1234\n$GAME_VER:2.1.0\n$CLIENT_VER:2.0.0\n$CLIENT_VER_COMP_MODE:TARGET\n"
+const twTestCatalog = twTestEffective + "$BIN_DIFF_PATCH_VER:9\n$BIN_DIFF_PATCH_INFO:9|1234|0|0\n"
 
 func twOp(op byte, offset, size uint32, literal string) []byte {
 	b := make([]byte, 9)
@@ -183,8 +185,9 @@ func twFixture(t *testing.T) (*twSession, string) {
 	put(t, dir, "manifest.json", `{"name":"StellaSora_TW","version":"2.0.0"}`)
 	put(t, dir, twInstall+"install_resource_manifest.mani", "install")
 	put(t, dir, twTestFont, "immutable")
+	put(t, dir, twTestManifest, twTestCatalog)
 	r := twReview{Schema: 1, Tag: twGameTag, ID: "tw-unit", Client: "2.0.0", Game: "2.1.0", Res: "1234", Revision: 152, Diff: "9",
-		Catalog: hash("$RES_VER:1234\n$GAME_VER:2.1.0"), InstallCatalog: hash("install")}
+		Catalog: hash(twTestCatalog), InstallCatalog: hash("install")}
 	var deltas [][]byte
 	for i, path := range []string{"Persistent_Store/Tables/data.arcx", "Persistent_Store/Scripts/lua.arcx", twInstall + "sample_TW.srt"} {
 		original, patched := fmt.Sprintf("old%d", i), fmt.Sprintf("new%d", i)
@@ -356,7 +359,7 @@ func TestTWBackupAndUpdateConflict(t *testing.T) {
 		t.Fatal("downgraded after update")
 	}
 	twAssert(t, s, true)
-	put(t, s.dir, twTestManifest, "$RES_VER:1234\n$GAME_VER:2.1.0")
+	put(t, s.dir, twTestManifest, twTestCatalog)
 	put(t, s.dir, f.Path, "external")
 	if _, err = s.run(ctx, "restore", ""); err == nil {
 		t.Fatal("overrode external change")

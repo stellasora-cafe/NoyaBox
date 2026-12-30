@@ -215,6 +215,7 @@ const (
 	decisionRestoredReady
 	decisionProbeMaintenance
 	decisionHotfix
+	decisionCheckTW
 )
 
 type launchDecision struct {
@@ -226,6 +227,7 @@ type launchDecision struct {
 	canRestore         bool
 	cloudMatchedRemote bool
 	remoteResVer       string
+	restoreID          string
 }
 
 func (d *launchDecision) Error() string {
@@ -242,19 +244,26 @@ func protectLocLaunch(ctx context.Context, m locGuard, region launcherRegion, en
 	if !enabled || !region.supportsPatch() {
 		return "", nil
 	}
-	meta := patchMetaFor(region)
 	noAutoRestore := false
 	d, err := m.PrepareProtectedLaunch(ctx, jploc.ProtectedLaunchRequest{
 		GameDir:             dir,
 		AutoRestoreOnUpdate: &noAutoRestore,
 		CheckCloudLatest:    true,
 	})
+	return locLaunchDecision(ctx, region, d, err)
+}
+
+func locLaunchDecision(ctx context.Context, region launcherRegion, d *jploc.ProtectedLaunchDecision, err error) (string, error) {
+	meta := patchMetaFor(region)
 	// A cancelled server-list request can arrive as ProbeUnknown with the
 	// transport error in Message. It isn't a decision for the player.
 	if canceled := ctx.Err(); canceled != nil {
 		return "", canceled
 	}
 	if err != nil {
+		if region == regionTW {
+			return "", &launchDecision{kind: decisionCheckTW, title: "请检查台服简体化", detail: "本地文件或备份状态已变化。请前往「台服简体化」检查，必要时还原原版。", diagnostic: err.Error()}
+		}
 		return "", fmt.Errorf("启动保护检测未完成：%w", err)
 	}
 	if d.AllowLaunch {
@@ -284,7 +293,9 @@ func protectLocLaunch(ctx context.Context, m locGuard, region launcherRegion, en
 		}
 		if d.HasCompleteBackup && d.MissingBackupCount == 0 {
 			var body strings.Builder
-			if d.CloudMatchedRemote {
+			if region == regionTW {
+				fmt.Fprintf(&body, "台服有新的资源更新%s。请先还原台服原版，再启动游戏完成更新。", verNote)
+			} else if d.CloudMatchedRemote {
 				fmt.Fprintf(&body, "%s已发布新的热更新%s，最新版%s也已同步上线。\n\n", meta.regionName, verNote, meta.noun)
 				fmt.Fprintf(&body, "是否先一键还原为%s？还原后请启动游戏完成官方热更，更新完毕退出游戏，再回到工具箱即可一键更新到最新%s版本。", meta.originalName, meta.noun)
 			} else {
@@ -296,6 +307,7 @@ func protectLocLaunch(ctx context.Context, m locGuard, region launcherRegion, en
 				title:              "检测到" + meta.regionName + "热更新",
 				detail:             body.String(),
 				canRestore:         true,
+				restoreID:          d.RestoreTransactionID,
 				cloudMatchedRemote: d.CloudMatchedRemote,
 				remoteResVer:       remoteVer,
 			}
@@ -303,6 +315,12 @@ func protectLocLaunch(ctx context.Context, m locGuard, region launcherRegion, en
 		missing := d.MissingBackupCount
 		if missing == 0 {
 			missing = d.PatchedCount
+		}
+		if region == regionTW {
+			return "", &launchDecision{
+				kind: decisionHotfixMissingBackup, title: "检测到台服热更新",
+				detail: fmt.Sprintf("有 %d 个原版备份缺失或损坏。请找回备份，在「台服简体化」还原原版后再更新。", missing),
+			}
 		}
 		var body strings.Builder
 		fmt.Fprintf(&body, "%s已发布新的热更新%s，但当前目录有 %d 个%s文件缺少本工具箱备份，暂时无法一键自动还原。\n\n", meta.regionName, verNote, missing, meta.noun)
@@ -325,6 +343,12 @@ func protectLocLaunch(ctx context.Context, m locGuard, region launcherRegion, en
 			kind:   decisionProbeMaintenance,
 			title:  meta.regionName + "服务器维护中",
 			detail: detail,
+		}
+	}
+	if region == regionTW {
+		return "", &launchDecision{
+			kind: decisionProbeUnknown, title: "暂无法核对台服版本",
+			detail: "请检查网络后重试，或在「台服简体化」还原原版后启动。", diagnostic: d.Message,
 		}
 	}
 	return "", &launchDecision{
