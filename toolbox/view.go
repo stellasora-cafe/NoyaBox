@@ -62,7 +62,7 @@ func (p *panel) promptGameWrite(action string, run func(string)) {
 		return
 	}
 	switch action {
-	case repairGame, updateGame, uninstallGame, locRestore, steamRegister:
+	case repairGame, updateGame, uninstallGame, locRestore, locTWInstall, steamRegister:
 		region, directory, pending := p.region, p.directory, p.pending
 		meta := patchMetaFor(region)
 		title, confirm := action+"（"+p.regionLabel()+"）", action
@@ -95,10 +95,17 @@ func (p *panel) promptGameWrite(action string, run func(string)) {
 		if action == steamRegister {
 			detail = "将自动为 Steam 添加或更新快捷方式与封面图。写入配置期间工具箱会短暂重启 Steam 客户端。"
 		}
+		if action == locTWInstall {
+			title, confirm = "安装台服简体化", "确认安装"
+			detail = "将下载并校验差异包，备份原件后替换台服文本与字体样式。更新、修复或卸载游戏前，请先还原。"
+		}
 		if action == locRestore {
 			title = "还原" + meta.originalName
 			confirm = "确认还原"
 			detail = fmt.Sprintf("将使用本地原版备份无损还原当前%s客户端，还原后游戏将恢复为官方%s。", meta.regionName, meta.originalName)
+			if region == regionTW {
+				detail = "将核对原版备份并还原文本与字体样式。游戏已更新的文件会保留，遇到版本冲突会停止。"
+			}
 		}
 		p.confirmingWrite = true
 		p.writeTitle, p.writeDetail, p.writeLabel = title, detail+"\n"+directory, confirm

@@ -5,6 +5,7 @@ go 1.27.3
 require (
 	github.com/HugoSmits86/nativewebp v1.3.0
 	github.com/egoist/mygo v1.0.0-beta.16
+	github.com/pierrec/lz4/v4 v4.1.27
 	golang.org/x/image v0.46.0
 	golang.org/x/net v0.59.0
 	golang.org/x/sys v0.50.0

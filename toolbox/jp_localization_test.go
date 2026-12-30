@@ -363,7 +363,11 @@ func TestBiliPatchSettingsAndVerification(t *testing.T) {
 		t.Fatal("Bilibili backup directory must be separate")
 	}
 	for _, r := range []launcherRegion{regionTW, regionKR, regionEN} {
-		if patchMetaFor(r).pageTitle != "" || p.patchSettingsFor(r).JPLocBaseURL != "" {
+		wantTitle := ""
+		if r == regionTW {
+			wantTitle = "台服简体化"
+		}
+		if patchMetaFor(r).pageTitle != wantTitle || p.patchSettingsFor(r).JPLocBaseURL != "" {
 			t.Fatalf("%s inherited patch settings", r)
 		}
 		if _, err := reportVerification(r, nil, []gameFile{{Path: "game.exe"}}, jploc.InstallStatus{Files: map[string]string{"game.exe": "patched"}}); err == nil {

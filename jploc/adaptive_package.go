@@ -319,76 +319,84 @@ func (m *Manager) DownloadAdaptive(ctx context.Context, progress func(string, in
 	r := m.selectedBase()
 	hashes := map[string][]string{r.Resources.SHA256: r.Resources.Parts, r.Runtime.SHA256: r.Runtime.Parts}
 	for _, x := range m.adaptiveInputs() {
-		dest := filepath.Join(m.adaptiveDir(), x.name)
-		if adaptiveSize(dest, x.size) {
-			if h, _ := fileHash(dest); h == x.hash {
-				continue
-			}
-		}
-		parts := hashes[x.hash]
-		if int64(len(parts)) != (x.size+adaptiveChunk-1)/adaptiveChunk {
-			return errors.New("分片清单缺失")
-		}
-		paths := make([]string, len(parts))
-		var mu sync.Mutex
-		var failed error
-		completed := 0
-		sub, cancel := context.WithCancel(ctx)
-		var wg sync.WaitGroup
-		slots := make(chan struct{}, 3)
-		for i, digest := range parts {
-			if sub.Err() != nil {
-				break
-			}
-			paths[i] = filepath.Join(m.adaptiveDir(), fmt.Sprintf("%s.%d.chunk", x.name, i))
-			slots <- struct{}{}
-			wg.Go(func() {
-				defer func() { <-slots }()
-				err := m.fetchAdaptivePart(sub, x, i, digest, paths[i])
-				mu.Lock()
-				defer mu.Unlock()
-				if err != nil {
-					if failed == nil {
-						failed = err
-						cancel()
-					}
-					return
-				}
-				completed++
-				progress("正在下载并校验 "+x.name, completed, len(parts))
-			})
-		}
-		wg.Wait()
-		cancel()
-		if failed != nil {
-			return failed
-		}
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		progress("正在合并并核验 "+x.name, 0, 1)
-		temp, err := func() (string, error) {
-			readers := make([]io.Reader, 0, len(paths))
-			for _, part := range paths {
-				f, e := os.Open(part)
-				if e != nil {
-					return "", e
-				}
-				defer f.Close()
-				readers = append(readers, f)
-			}
-			return stageAdaptive(dest, io.MultiReader(readers...), x.size, x.hash, m.effectiveProfile().StagePrefix)
-		}()
-		if err != nil {
+		if err := m.downloadPackage(ctx, m.adaptiveDir(), x, hashes[x.hash], progress); err != nil {
 			return err
 		}
-		if err = os.Rename(temp, dest); err != nil {
-			os.Remove(temp)
-			return err
+	}
+	return nil
+}
+
+// downloadPackage is shared by the signed adaptive pair and the pinned TW delta.
+// Callers supply the trusted size, digest, part list and destination.
+func (m *Manager) downloadPackage(ctx context.Context, dir string, x adaptiveInput, parts []string, progress func(string, int, int)) error {
+	dest := filepath.Join(dir, x.name)
+	if adaptiveSize(dest, x.size) {
+		if h, _ := fileHash(dest); h == x.hash {
+			return nil
 		}
+	}
+	if int64(len(parts)) != (x.size+adaptiveChunk-1)/adaptiveChunk {
+		return errors.New("分片清单缺失")
+	}
+	paths := make([]string, len(parts))
+	var mu sync.Mutex
+	var failed error
+	completed := 0
+	sub, cancel := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 3)
+	for i, digest := range parts {
+		if sub.Err() != nil {
+			break
+		}
+		paths[i] = filepath.Join(dir, fmt.Sprintf("%s.%d.chunk", x.name, i))
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			err := m.fetchAdaptivePart(sub, x, i, digest, paths[i])
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				if failed == nil {
+					failed = err
+					cancel()
+				}
+				return
+			}
+			completed++
+			progress("正在下载并校验 "+x.name, completed, len(parts))
+		})
+	}
+	wg.Wait()
+	cancel()
+	if failed != nil {
+		return failed
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	progress("正在合并并核验 "+x.name, 0, 1)
+	temp, err := func() (string, error) {
+		readers := make([]io.Reader, 0, len(paths))
 		for _, part := range paths {
-			os.Remove(part)
+			f, e := os.Open(part)
+			if e != nil {
+				return "", e
+			}
+			defer f.Close()
+			readers = append(readers, f)
 		}
+		return stageAdaptive(dest, io.MultiReader(readers...), x.size, x.hash, m.effectiveProfile().StagePrefix)
+	}()
+	if err != nil {
+		return err
+	}
+	if err = os.Rename(temp, dest); err != nil {
+		os.Remove(temp)
+		return err
+	}
+	for _, part := range paths {
+		os.Remove(part)
 	}
 	return nil
 }

@@ -985,7 +985,7 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 	if !profile.id.valid() || profile.api == "" {
 		return "", errors.New("无效的游戏区服")
 	}
-	if isLocAction(action) && !profile.id.supportsPatch() {
+	if isLocAction(action) && !profile.id.allowsPatchAction(action) {
 		return "", errors.New("当前区服不支持补丁")
 	}
 	if (writeGame || action == launchGameAction || action == confirmPatchAction) && profile.gameRunning(directory) {
@@ -1025,7 +1025,23 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 		if _, err := root.Stat(pendingName); !errors.Is(err, fs.ErrNotExist) {
 			return "", actionHint("请先完成游戏维护")
 		}
+		if profile.id == regionTW {
+			return runTWTextAction(ctx, dataDir, directory, action, source, rate, progress)
+		}
 		return runLocAction(ctx, manager, profile.id, settings, directory, action, source, rate, progress)
+	}
+	if profile.id == regionTW && (writeGame || action == uninstallGame || action == launchGameAction || action == confirmPatchAction) {
+		status, err := jploc.GuardTWText(ctx, dataDir, directory, writeGame || action == uninstallGame)
+		if err != nil {
+			return "", err
+		}
+		if status.BackupWarning != "" {
+			defer func() {
+				if resultErr == nil {
+					message = strings.TrimSpace(message + " " + status.BackupWarning)
+				}
+			}()
+		}
 	}
 	var repairPrep *jploc.RepairPrepResult
 	prepareMaintenance := func() error {
@@ -1250,11 +1266,16 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 				return "", err
 			}
 		}
+		if profile.id == regionTW {
+			return reportTWVerification(ctx, dataDir, directory, m.Files, damaged)
+		}
 		return reportVerification(profile.id, m.Files, damaged, s)
 	}
 	var inspect func(string) (jploc.InstallStatus, error)
 	if manager != nil {
 		inspect = manager.Inspect
+	} else if profile.id == regionTW {
+		inspect = twLaunchInspector(ctx, dataDir)
 	}
 	if err := profile.verifyLaunchManifest(ctx, root, m, checkMode, directory, action == confirmPatchAction, inspect, func(done, total int) {
 		progress("正在校验游戏", done, total)
@@ -1308,7 +1329,7 @@ func (profile regionProfile) verifyLaunchManifest(
 			break
 		}
 	}
-	if len(damaged) > 0 && inspect != nil && profile.id.supportsPatch() {
+	if len(damaged) > 0 && inspect != nil && (profile.id.supportsPatch() || profile.id == regionTW) {
 		status, err := inspect(directory)
 		if err != nil {
 			return err
