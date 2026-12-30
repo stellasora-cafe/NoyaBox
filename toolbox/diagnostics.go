@@ -286,8 +286,27 @@ func (o operation) finish(p *panel, err error, rate *downloadRate) *d.Snapshot {
 				if e.Op == "sync" {
 					e.Advice = "操作未完成，请检查招募档案和文件格式。"
 				}
-				if e.Patch != nil && !offline && e.Advice == "补丁操作未完成，请查看错误详情。" {
-					e.Advice = evidence.Clean(faultTip(*e))
+				if e.Patch != nil && !offline {
+					if e.Advice == "补丁操作未完成，请查看错误详情。" && e.Patch.Reason == "read_failed" {
+						e.Advice = evidence.Clean(faultTip(*e))
+					}
+					if e.Patch.Reason == "no_backup" && e.Patch.Stage == "backup" {
+						for _, cause := range r.Fault.Causes {
+							if f := cause.File; f != nil && f.Expected != "" && f.Actual != "" && f.Expected != f.Actual {
+								e.Advice = "原版备份校验不通过，请先修复游戏。"
+								break
+							}
+						}
+					}
+					for _, step := range r.Steps {
+						if step.Phase == "rollback" && step.Result == "failed" {
+							e.Advice = "补丁操作失败，未能完成还原。请先修复游戏，再尝试启动。"
+							if e.Patch.Stage == "write" {
+								e.Advice = "补丁写入失败，未能完成还原。请先修复游戏，再尝试启动。"
+							}
+							break
+						}
+					}
 				}
 			}
 		}

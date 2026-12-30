@@ -49,6 +49,8 @@ func actionFailureDetail(action string, err error) string {
 			return "基础包已修复，热更新资源修复失败。请检查游戏版本后重试。"
 		case kindReadback:
 			return "下载的文件校验失败，请重新下载。"
+		case d.TransferNetwork:
+			return "下载未完成，请检查网络后重试。"
 		case kindRange:
 			return "无法继续下载，请检查网络后重试。"
 		}

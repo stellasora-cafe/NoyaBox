@@ -91,7 +91,9 @@ func faultTip(e d.Event) string {
 	if e.Patch != nil {
 		switch e.Patch.Reason {
 		case "no_backup":
-			return "补丁备份缺失。请先还原原文件或修复游戏。"
+			return "找不到可用的原版备份，请先修复游戏。"
+		case "read_failed":
+			return "无法读取补丁所需的资源，请检查游戏文件后重试。"
 		case "stale_patch":
 			return "检测到旧补丁。请先还原，再安装新补丁。"
 		case "bad_import":

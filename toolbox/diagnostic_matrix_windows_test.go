@@ -261,6 +261,11 @@ func runDiagnosticCase(t *testing.T, c diagnosticCase) *d.Snapshot {
 	if c.id == "21" && !strings.Contains(tip, "zip: not a valid zip file") {
 		t.Fatal(tip)
 	}
+	for id, detail := range map[string]string{"17": "中途断开", "19": "长度与清单不符", "27": "备份校验不通过", "28": "无法读取补丁", "33": "未能完成还原"} {
+		if c.id == id && !strings.Contains(tip, detail) {
+			t.Fatalf("inaccurate advice: %s", tip)
+		}
+	}
 	if c.id == "33" && !strings.Contains(bundle.Preview(), "还原备份失败") {
 		t.Fatal("rollback masked original")
 	}

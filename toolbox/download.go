@@ -354,7 +354,11 @@ func (w *downloadWorker) downloadFile(ctx context.Context, raw string, f gameFil
 		} else {
 			evidence.Note(ctx, evidence.Step{Phase: "cleanup", Result: "ok", Detail: "已清除损坏的临时文件"})
 		}
-		return transferred, diagnosed{kindReadback, evidence.WithFile(fmt.Errorf("下载文件大小或 %s 不匹配", f.checksumName()), w.verifier.comparison(f))}
+		reason := fmt.Errorf("下载文件的 %s 校验值不匹配", f.checksumName())
+		if w.verifier.size != f.Size {
+			reason = errors.New("下载文件大小与清单不符")
+		}
+		return transferred, diagnosed{kindReadback, evidence.WithFile(reason, comparison)}
 	}
 	readback(evidence.Step{Result: "ok"})
 	if err := ctx.Err(); err != nil {
@@ -409,14 +413,22 @@ func extendDownload(ctx context.Context, file *os.File, raw string, size, offset
 	writer := downloadWriter{ctx, file, rate}
 	n, err := io.CopyBuffer(writer, io.LimitReader(response.Body, size-offset+1), buf)
 	if n > size-offset {
-		_ = file.Truncate(0)
-		return n, evidence.WithFile(errors.New("下载响应超过清单中的文件大小"), evidence.File{ExpectedBytes: evidence.Size(size), ActualBytes: evidence.Size(n + offset)})
+		lengthErr := evidence.WithFile(errors.New("下载响应超过清单中的文件大小"), evidence.File{ExpectedBytes: evidence.Size(size), ActualBytes: evidence.Size(n + offset)})
+		if cleanupErr := file.Truncate(0); cleanupErr != nil {
+			return n, errors.Join(lengthErr, evidence.Capture(cleanupErr))
+		}
+		return n, diagnosed{d.TransferNetwork, lengthErr}
 	}
 	if n != size-offset {
 		if err == nil {
-			err = io.ErrUnexpectedEOF
+			err = fmt.Errorf("下载响应长度与清单不符：%w", io.ErrUnexpectedEOF)
+		} else if errors.Is(err, io.ErrUnexpectedEOF) {
+			err = fmt.Errorf("下载响应中途断开：%w", err)
 		}
 		err = evidence.WithFile(err, evidence.File{ExpectedBytes: evidence.Size(size), ActualBytes: evidence.Size(n + offset)})
+		if errors.Is(err, io.ErrUnexpectedEOF) {
+			err = diagnosed{d.TransferNetwork, err}
+		}
 	}
 	return n, err
 }
