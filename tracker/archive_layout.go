@@ -1,9 +1,12 @@
 package tracker
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -267,7 +270,39 @@ func (tx *storageTx) archiveOwner(a diskAccount) (string, error) {
 	return manual, nil
 }
 
+type archiveRevision struct {
+	account, owner, path string
+	size, mtime          int64
+	sum                  [sha256.Size]byte
+	groups               int
+}
+
+func (r *archiveRevision) matches(account, owner, path string) bool {
+	if r == nil || r.account != account || r.owner != owner || r.path != path {
+		return false
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || info.Size() != r.size || info.ModTime().UnixNano() != r.mtime {
+		return false
+	}
+	h := sha256.New()
+	_, err = io.Copy(h, f)
+	return err == nil && bytes.Equal(h.Sum(nil), r.sum[:])
+}
+
 func (tx *storageTx) snapshot() (archiveSnapshot, error) {
+	return tx.readSnapshot(nil)
+}
+
+// A nonzero revision belongs to an immutable, already validated records view.
+// Re-read the file even on a hit: edits can preserve its size and timestamp.
+// Only the view reader may skip decoding; writers and exports need all fields.
+func (tx *storageTx) readSnapshot(previous *archiveRevision) (archiveSnapshot, error) {
 	a, err := tx.account("")
 	if err != nil {
 		return archiveSnapshot{}, err
@@ -294,18 +329,27 @@ func (tx *storageTx) snapshot() (archiveSnapshot, error) {
 	}
 	result := archiveSnapshot{AccountKey: a.Key, UID: uid, Path: primary, Categories: history{}, Groups: []historyGroup{}}
 	for _, path := range paths {
+		if previous.matches(a.Key, uid, path) {
+			result.Path, result.revision = path, *previous
+			return result, nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
 		var p struct {
 			UID        string
 			Categories history
 			Groups     []historyGroup
 		}
-		if readDiskJSON(path, &p) != nil {
+		if decodeDiskJSON(data, &p) != nil {
 			continue
 		}
 		if uid != "" && p.UID != "" && uid != p.UID {
 			return archiveSnapshot{}, errors.New("账号 UID 与归档 UID 不一致，已停止读取归档")
 		}
-		if p.Categories == nil && len(p.Groups) > 0 {
+		hasCategories := p.Categories != nil
+		if !hasCategories && len(p.Groups) > 0 {
 			p.Categories = history{1: p.Groups}
 		}
 		if validateCategories(p.Categories) != nil {
@@ -316,10 +360,17 @@ func (tx *storageTx) snapshot() (archiveSnapshot, error) {
 			return result, err
 		}
 		result.Path = path
-		result.Size = info.Size()
-		result.ModTimeNS = info.ModTime().UnixNano()
 		result.Categories = p.Categories
 		result.Groups = flatArchiveGroups(p.Categories)
+		if previous != nil {
+			result.revision = archiveRevision{
+				account: a.Key, owner: uid, path: path, size: info.Size(),
+				mtime: info.ModTime().UnixNano(), sum: sha256.Sum256(data),
+			}
+			if hasCategories {
+				result.revision.groups = len(result.Groups)
+			}
+		}
 		if result.UID == "" {
 			result.UID = p.UID
 		}

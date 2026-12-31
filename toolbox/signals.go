@@ -31,6 +31,10 @@ type patchState struct {
 	settings                       locSettings
 	snapshot                       locSnapshot
 }
+type wallpaperFrame struct {
+	region launcherRegion
+	bitmap *ui.Bitmap
+}
 type newsState struct {
 	region  launcherRegion
 	banners []eventBanner
@@ -80,7 +84,7 @@ type viewSignals struct {
 	locked, tools, diagnostics, settings, confirm, log *ui.Signal[bool]
 	decision                                           *ui.Signal[*launchDecision]
 	alert                                              *ui.Signal[[2]string]
-	wallpaper                                          *ui.Signal[*ui.Bitmap]
+	wallpaper                                          *ui.Signal[wallpaperFrame]
 	slide                                              *ui.Signal[bannerCarousel]
 	news                                               *ui.Signal[newsState]
 	launch                                             *ui.Signal[launchState]
@@ -167,7 +171,7 @@ func (p *panel) publish() {
 
 	bind(&v.settings, p.settingsOpen)
 
-	bind(&v.wallpaper, p.background)
+	bind(&v.wallpaper, wallpaperFrame{p.region, p.background})
 	bind(&v.slide, p.carousel)
 	bindSnapshot(&v.news, newsState{p.region, p.banners, p.news})
 	bind(&v.newsTab, p.newsAt)

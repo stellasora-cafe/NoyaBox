@@ -4,11 +4,59 @@
 package toolbox
 
 import (
+	"bytes"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
+
+func TestNestedCornerPaint(t *testing.T) {
+	white, red := s.Hex("#ffffff"), s.Hex("#cc1100")
+	paint := func(reuse bool) []byte {
+		v := ui.NewTester(func() {
+			ui.Box().Style(s.Width(160), s.Height(88)).Draw(func(p *ui.Painter, r ui.Rect) {
+				inside := ui.Rect{X: 12, Y: 20, W: 150, H: 67}
+				if reuse {
+					smoothSurface{material: insetCorner{inside, red}, line: white}.PaintMaterial(p, r, [4]float32{24})
+					return
+				}
+				p.ClipPath(continuousRect(new(ui.Path), r, 24), func() {
+					p.FillPath(continuousRect(new(ui.Path), inside, 11), red)
+				})
+				p.StrokePath(continuousRect(new(ui.Path), ui.Rect{X: .5, Y: .5, W: 159, H: 87}, 23.5), 1, white)
+			})
+		}, 160, 88)
+		return bytes.Clone(v.Image().Pix)
+	}
+	if !bytes.Equal(paint(true), paint(false)) {
+		t.Fatal("nested fill changed the surrounding clip or stroke")
+	}
+}
+
+type insetCorner struct {
+	r ui.Rect
+	c s.Color
+}
+
+func (i insetCorner) PaintMaterial(p *ui.Painter, _ ui.Rect, _ [4]float32) {
+	smoothFill(i.c).PaintMaterial(p, i.r, [4]float32{11})
+}
+
+func BenchmarkCornerContour(b *testing.B) {
+	r := ui.Rect{X: .5, Y: 3, W: 159, H: 87}
+	b.Run("new", func(b *testing.B) {
+		for b.Loop() {
+			continuousRect(new(ui.Path), r, cardRadius)
+		}
+	})
+	b.Run("reuse", func(b *testing.B) {
+		for b.Loop() {
+			path := continuousRect(cornerPaths.Get().(*ui.Path), r, cardRadius)
+			cornerPaths.Put(path)
+		}
+	})
+}
 
 func TestContinuousCornersAndDockGlass(t *testing.T) {
 	// Broad colour changes should show through. The sharp dividing edge

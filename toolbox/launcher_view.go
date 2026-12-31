@@ -26,7 +26,7 @@ func (p *panel) launcherView() {
 	ui.Watch(compact.Get, func(small, prev bool) { expanded.Set(false) })
 	ui.Themed(t).Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(t.Background)).Children(func() {
 		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Bottom(0)).Draw(func(canvas *ui.Painter, r ui.Rect) { drawSky(canvas, r, t) })
-		ui.Dynamic(func() { v.wallpaper.Get(); p.wallpaperView() })
+		ui.Dynamic(func() { p.wallpaperView(v.wallpaper.Get()) })
 		p.launcherGlass(t)
 		p.titleBar(t, compact.Get, expanded)
 		ui.Show(func() bool { return !v.secondary() }, func() {

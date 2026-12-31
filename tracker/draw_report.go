@@ -5,45 +5,60 @@ import (
 	"time"
 )
 
-// A banner snapshot covers calendar dates, not exact switchover times.
-// A placeholder, missing catalog target, wrong item type or expired snapshot
-// cannot establish a loss. Resolve both rate-ups against the same server.
-func featuredKnown(cat catalogLookup, g historyGroup, p poolInfo, r Record) bool {
-	if p.UP == "" || r.Name == "" || strings.Contains(r.Name, "#") || g.Time <= 0 {
-		return false
+type featuredWindow struct {
+	kind       string
+	start, end int64
+}
+
+// Resolve both rate-ups once per pool in this view's catalog. A banner
+// snapshot covers calendar dates, not exact switchover times.
+func resolveFeatured(cat catalogLookup, gid int, p poolInfo) featuredWindow {
+	if p.UP == "" {
+		return featuredWindow{}
 	}
 	kind := "traveler"
-	if g.Gid >= 20000 {
+	if gid >= 20000 {
 		kind = "disc"
-	}
-	if r.Kind != kind {
-		return false
 	}
 	zone := bannerZone(cat)
 	if c, ok := cat.(*catalogView); ok {
-		if _, ok := c.items[r.ItemID]; !ok {
-			return false
-		}
 		// A localized or stale name not resolvable in this catalog is not evidence of a miss.
 		primary, secondary := false, p.SecondaryUP == ""
 		for _, item := range c.items {
 			if item.Kind != kind || item.Rarity < 5 {
 				continue
 			}
-			if sameItemName(item.Name, p.UP) {
+			if !primary && sameItemName(item.Name, p.UP) {
 				primary = true
 			}
-			if sameItemName(item.Name, p.SecondaryUP) {
+			if !secondary && sameItemName(item.Name, p.SecondaryUP) {
 				secondary = true
+			}
+			if primary && secondary {
+				break
 			}
 		}
 		if !primary || !secondary {
-			return false
+			return featuredWindow{}
 		}
 	}
 	start, e1 := time.ParseInLocation(time.DateOnly, p.Start, zone)
 	end, e2 := time.ParseInLocation(time.DateOnly, p.End, zone)
-	return e1 == nil && e2 == nil && g.Time >= start.Unix() && g.Time < end.AddDate(0, 0, 1).Unix()
+	if e1 != nil || e2 != nil {
+		return featuredWindow{}
+	}
+	return featuredWindow{kind, start.Unix(), end.AddDate(0, 0, 1).Unix()}
+}
+
+func (w featuredWindow) includes(cat catalogLookup, r Record) bool {
+	if r.Time <= 0 || r.Time < w.start || r.Time >= w.end || r.Kind != w.kind || r.Name == "" || strings.Contains(r.Name, "#") {
+		return false
+	}
+	if c, ok := cat.(*catalogView); ok {
+		_, found := c.items[r.ItemID]
+		return found
+	}
+	return true
 }
 
 // DrawReport deliberately has no account, UID or path fields. Scope is a

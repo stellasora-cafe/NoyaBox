@@ -1,0 +1,274 @@
+--- a/internal/vec/vec.go
++++ b/internal/vec/vec.go
+@@ -23,10 +23,39 @@
+ 	// cells, which Mask then fills without summing, and Reset need not
+ 	// clear.
+ 	span [][2]int32
++
++	rows    int
++	edges   []edge
++	consume bool // A band is read just once before its storage is reused.
++}
++
++// Each edge is replayed in contour order. Carry the actual rounded x at
++// the previous band's last row, including a switch to the clipped loop.
++type edge struct {
++	ax, ay, bx, by float32
++	x              float32
++	slow           bool
++}
++
++// ResetBanded bounds the area accumulator for large masks. It takes a
++// single pass through path construction, then scans the same edges for
++// each band. Small masks and very complex paths use the ordinary buffer.
++func (z *Rasterizer) ResetBanded(w, h int) {
++	const cells = 256 << 10
++	rows := max(1, cells/max(1, w+16))
++	if h <= rows || w <= 0 {
++		z.Reset(w, h)
++		return
++	}
++	z.w, z.h, z.open = w, h, false
++	z.rows = rows
++	z.edges = z.edges[:0]
+ }
+ 
+ // Reset prepares the rasterizer for a w×h mask.
+ func (z *Rasterizer) Reset(w, h int) {
++	z.rows = 0
++	z.edges = z.edges[:0]
+ 	stride := w
+ 	// Pad widths near power-of-two cache-line multiples by one cache line
+ 	// (16 float32s) so tall vertical edges avoid L1D cache-set and 4K aliasing.
+@@ -41,7 +70,7 @@
+ 		acc := z.acc
+ 		os := z.stride
+ 		rowOff := 0
+-		for _, s := range z.span[:z.h] {
++		for _, s := range z.span {
+ 			if s[0] <= s[1] {
+ 				clear(acc[rowOff+int(s[0]) : rowOff+int(s[1])+1])
+ 			}
+@@ -126,6 +155,24 @@
+ func (z *Rasterizer) LineTo(bx, by float32) {
+ 	ax, ay := z.penX, z.penY
+ 	z.penX, z.penY = bx, by
++	if z.rows != 0 {
++		if len(z.edges) < 16<<10 {
++			z.edges = append(z.edges, edge{ax: ax, ay: ay, bx: bx, by: by})
++			return
++		}
++		// Bound edge storage even on untrusted geometry.
++		edges := z.edges
++		open := z.open
++		z.Reset(z.w, z.h)
++		z.open = open
++		for _, e := range edges {
++			z.line(e.ax, e.ay, e.bx, e.by, 0, nil)
++		}
++	}
++	z.line(ax, ay, bx, by, 0, nil)
++}
++
++func (z *Rasterizer) line(ax, ay, bx, by float32, base int, carry *edge) {
+ 	if z.w <= 0 {
+ 		return
+ 	}
+@@ -134,7 +181,7 @@
+ 		dir = -1
+ 		ax, ay, bx, by = bx, by, ax, ay
+ 	}
+-	if !(by-ay > 0) || by <= 0 || ay >= float32(z.h) {
++	if !(by-ay > 0) || by <= 0 || ay >= float32(base+z.h) {
+ 		return
+ 	}
+ 	// An endpoint that is NaN or infinite makes dxdy, or x below, NaN or
+@@ -157,8 +204,8 @@
+ 		y0 = int(ay)
+ 	}
+ 	var y1 int
+-	if by >= float32(z.h) {
+-		y1 = z.h
++	if by >= float32(base+z.h) {
++		y1 = base + z.h
+ 	} else {
+ 		y1 = int(by)
+ 		if float32(y1) < by {
+@@ -171,18 +218,27 @@
+ 	wMax := float32(w - 1)
+ 	acc := z.acc
+ 	span := z.span
+-	y := y0
++	y := max(y0, base)
+ 	if y >= y1 {
+ 		return
+ 	}
+-	if x >= 1 && bx >= 1 && x < wLimit && bx < wLimit && w < 1<<24 {
+-		spSlice := span[y:y1]
+-		_ = acc[(y1-1)*st+w-1]
++	fast := x >= 1 && bx >= 1 && x < wLimit && bx < wLimit && w < 1<<24
++	if y0 < base {
++		x = carry.x
++		fast = fast && !carry.slow
++	}
++	if fast {
++		spSlice := span[y-base : y1-base]
++		_ = acc[(y1-base-1)*st+w-1]
+ 		accBase := unsafe.Pointer(&acc[0])
+-		rowOff := uintptr(y*st) * 4
++		rowOff := uintptr((y-base)*st) * 4
+ 		rowBytes := uintptr(st) * 4
+ 		last := len(spSlice) - 1
+ 		if dxdy == 0 {
++			if carry != nil {
++				carry.x = x
++				carry.slow = false
++			}
+ 			x0i := int(x)
+ 			x1i := x0i + 1
+ 			x0i32, x1i32 := int32(x0i), int32(x1i)
+@@ -305,6 +361,10 @@
+ 			x = xNext
+ 			rowOff += rowBytes
+ 		}
++		if carry != nil {
++			carry.x = x
++			carry.slow = false
++		}
+ 		return
+ 	}
+ fallback:
+@@ -313,7 +373,7 @@
+ 		dy := min(fy+1, by) - max(fy, ay)
+ 		xNext := x + dy*dxdy
+ 		d := dy * dir
+-		row := acc[y*st : y*st+w]
++		row := acc[(y-base)*st : (y-base)*st+w]
+ 		x0, x1 := x, xNext
+ 		if x0 > x1 {
+ 			x0, x1 = x1, x0
+@@ -322,7 +382,7 @@
+ 		x0f := float32(x0i)
+ 		x1i := int(math.Ceil(float64(x1)))
+ 		x1c := float32(x1i)
+-		z.touch(y, x0i, max(x1i, x0i+1))
++		z.touch(y-base, x0i, max(x1i, x0i+1))
+ 		if x1i <= x0i+1 {
+ 			xmf := 0.5*(x+xNext) - x0f
+ 			add(row, x0i, d-d*xmf)
+@@ -358,6 +418,32 @@
+ 		}
+ 		x = xNext
+ 	}
++	if carry != nil {
++		carry.x = x
++		carry.slow = true
++	}
++}
++
++func (z *Rasterizer) bands(dst []byte, stride int, odd bool) {
++	b := *z
++	b.consume = true
++	for y := 0; y < z.h; y += z.rows {
++		b.Reset(z.w, min(z.rows, z.h-y))
++		for i := range z.edges {
++			e := &z.edges[i]
++			if min(e.ay, e.by) < float32(y+b.h) && max(e.ay, e.by) > float32(y) {
++				b.line(e.ax, e.ay, e.bx, e.by, y, e)
++			}
++		}
++		if odd {
++			b.MaskEvenOdd(dst[y*stride:], stride)
++		} else {
++			b.Mask(dst[y*stride:], stride)
++		}
++		// Only nonzero blocks needed clearing. Mask already consumed them.
++		b.span = b.span[:0]
++	}
++	z.acc, z.span, z.stride = b.acc, b.span, b.stride
+ }
+ 
+ // add adds v at x; area left of the mask counts at its first pixel and
+@@ -375,6 +461,10 @@
+ // one byte per pixel into dst, rows of stride bytes.
+ func (z *Rasterizer) Mask(dst []byte, stride int) {
+ 	z.ClosePath()
++	if z.rows != 0 {
++		z.bands(dst, stride, false)
++		return
++	}
+ 	w, h, st := z.w, z.h, z.stride
+ 	if w <= 0 || h <= 0 {
+ 		return
+@@ -436,12 +526,18 @@
+ 			acc += *(*float32)(unsafe.Add(accP, off+12))
+ 			cur = nonZero(acc)
+ 			o[3] = cur
++			if z.consume {
++				clear(row[x : x+4])
++			}
+ 			x += 4
+ 		}
+ 		for ; x < n; x++ {
+ 			acc += row[x]
+ 			cur = nonZero(acc)
+ 			outSpan[x] = cur
++			if z.consume {
++				row[x] = 0
++			}
+ 		}
+ 		if rest := out[x1+1:]; len(rest) > 0 {
+ 			fillByte(rest, cur)
+@@ -479,6 +575,10 @@
+ // cover an odd number of times is inside it.
+ func (z *Rasterizer) MaskEvenOdd(dst []byte, stride int) {
+ 	z.ClosePath()
++	if z.rows != 0 {
++		z.bands(dst, stride, true)
++		return
++	}
+ 	w, h, st := z.w, z.h, z.stride
+ 	if w <= 0 || h <= 0 {
+ 		return
+@@ -554,6 +654,9 @@
+ 				cur = evenOdd(acc)
+ 			}
+ 			o[3] = cur
++			if z.consume {
++				clear(row[x : x+4])
++			}
+ 			x += 4
+ 		}
+ 		for ; x < n; x++ {
+@@ -562,6 +665,9 @@
+ 				cur = evenOdd(acc)
+ 			}
+ 			outSpan[x] = cur
++			if z.consume {
++				row[x] = 0
++			}
+ 		}
+ 		if rest := out[x1+1:]; len(rest) > 0 {
+ 			fillByte(rest, cur)
+--- a/ui/path.go
++++ b/ui/path.go
+@@ -1054,7 +1054,7 @@
+ 		return j.w, j.h, pix
+ 	}
+ 	z := &ps.raster
+-	z.Reset(j.w, j.h)
++	z.ResetBanded(j.w, j.h)
+ 	if j.hw > 0 {
+ 		strokeInto(z, &ps.stroke, j.f, j.hw, j.x0, j.y0)
+ 		z.Mask(pix, j.w)
+--- a/ui/mask.go
++++ b/ui/mask.go
+@@ -423,7 +423,7 @@
+ 	}
+ 	ps := e.pathState()
+ 	z := &ps.raster
+-	z.Reset(w, h)
++	z.ResetBanded(w, h)
+ 	fillInto(z, f, x0, y0)
+ 	n := w * h
+ 	if cap(ps.pix) < n {

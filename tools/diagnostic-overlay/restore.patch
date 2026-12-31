@@ -1,0 +1,145 @@
+diff --git a/internal/platform/surface.go b/internal/platform/surface.go
+--- a/internal/platform/surface.go
++++ b/internal/platform/surface.go
+@@ -749,6 +749,9 @@
+ 	// than an enclosing native sheet: WindowHandler.SurfaceEvent reports
+ 	// it, and changes nothing.
+ 	SurfaceScrollsAt
++	// SurfaceRestoring hints that a hidden Windows surface may show
++	// shortly. This is not a visibility change and asks for no draw.
++	SurfaceRestoring
+ )
+ 
+ // EditCommands are the menu roles of edit commands, which native UI takes as
+diff --git a/internal/windows/window.go b/internal/windows/window.go
+--- a/internal/windows/window.go
++++ b/internal/windows/window.go
+@@ -788,6 +788,18 @@
+ 
+ // message handles a window message; ok false lets DefWindowProc run.
+ func (w *window) message(m uint32, wp, lp uintptr) (uintptr, bool) {
++	// Give device preparation a head start before DefWindowProc restores
++	// the window, or before fitting its surface on other restore paths.
++	// Keep normal message handling, focus and visibility entirely intact.
++	if w.surface != nil && w.surface.out && !w.closed && !w.destroying {
++		restoring := w.state == sizeMinimized && !w.hidden && !w.reframing &&
++			(m == wmSysCommand && wp&0xfff0 == scRestore ||
++				m == wmSize && (wp == sizeRestored || wp == sizeMaximized))
++		if restoring || m == wmShowWindow && wp != 0 && w.state != sizeMinimized {
++			w.surface.send(platform.SurfaceEvent{Kind: platform.SurfaceRestoring})
++		}
++	}
++
+ 	if m == w.b.taskbarButtonCreated && m != 0 {
+ 		w.taskbarButton = true
+ 		w.applyTaskbar()
+diff --git a/ui/window.go b/ui/window.go
+--- a/ui/window.go
++++ b/ui/window.go
+@@ -755,6 +755,16 @@
+ 	if h.detached {
+ 		return false
+ 	}
++	if ev.Kind == platform.SurfaceRestoring {
++		// Only after the normal hidden release, and only once. A canceled
++		// restore returns the prepared device through gpuReady as before.
++		// If no async request was made, let the real frame ask afresh.
++		if h.hidden && h.hiddenRelease == nil && h.gpu == nil && !h.gpuAsked &&
++			h.held && h.onGPU && h.shown && !h.waitGPU() {
++			h.gpuAsked = false
++		}
++		return false
++	}
+ 	h.mount()
+ 	e := h.e
+ 	switch ev.Kind {
+diff --git a/ui/restore_hint_test.go b/ui/restore_hint_test.go
+new file mode 100644
+--- /dev/null
++++ b/ui/restore_hint_test.go
+@@ -0,0 +1,85 @@
++// SPDX-License-Identifier: MIT
++package ui
++
++import (
++	"testing"
++
++	"github.com/egoist/mygo/internal/platform"
++)
++
++func TestRestoreHintDoesNotShowOrDelayRelease(t *testing.T) {
++	h, s, frame := hiddenGPUHost(t, nil, func() (gpuRenderer, error) { return &testGPU{}, nil })
++	frame()
++	var calls, dropped int
++	var ready func()
++	prepareGPU = func(_ platform.Surface, f func()) bool { calls++; ready = f; return false }
++	dropPreparedGPU = func() { dropped++ }
++	hint := func() {
++		if h.event(platform.SurfaceEvent{Kind: platform.SurfaceRestoring}) {
++			t.Fatal("restore intent consumed a message")
++		}
++	}
++	hint()
++	s.occluded = true
++	h.event(platform.SurfaceEvent{Kind: platform.SurfaceHidden})
++	hint()
++	if calls != 0 || h.hiddenRelease == nil || h.gpu == nil {
++		t.Fatalf("short hide: preparations %d, timer %v, gpu %v", calls, h.hiddenRelease != nil, h.gpu != nil)
++	}
++	h.releaseHiddenGPU()
++	before := s.requested
++	hint()
++	hint()
++	if calls != 1 || ready == nil || !h.gpuWaiting || h.gpu != nil || !h.hidden || !h.held ||
++		s.requested != before || s.presented != 0 || h.hiddenRelease != nil {
++		t.Fatalf("unexpected hidden preparation: calls %d, waiting %v, visible %v", calls, h.gpuWaiting, !h.hidden)
++	}
++	// The restore can be canceled. A callback while still fully hidden
++	// must immediately give the device back and allow another attempt.
++	before = dropped
++	ready()
++	if dropped != before+1 || h.gpuWaiting || h.gpuAsked || !h.hidden || !h.held {
++		t.Fatalf("canceled restore retained a device: dropped %d, asked %v", dropped, h.gpuAsked)
++	}
++	hint()
++	s.occluded = false
++	h.event(platform.SurfaceEvent{Kind: platform.SurfaceShown})
++	frame()
++	if s.presented != 1 || calls != 2 || h.gpu != nil {
++		t.Fatalf("pending preparation changed normal fallback: CPU %d, calls %d", s.presented, calls)
++	}
++	ready()
++	frame()
++	if h.gpu == nil || h.hidden || !h.onGPU || h.gpuWaiting || calls != 2 || s.presented != 1 {
++		t.Fatalf("failed to draw hardware after valid restore: gpu %v, hidden %v", h.gpu != nil, h.hidden)
++	}
++}
++
++func TestRestoreHintAlreadyPreparedAndDetached(t *testing.T) {
++	h, s, frame := hiddenGPUHost(t, nil, func() (gpuRenderer, error) { return &testGPU{}, nil })
++	frame()
++	s.occluded = true
++	h.event(platform.SurfaceEvent{Kind: platform.SurfaceHidden})
++	h.releaseHiddenGPU()
++	var calls int
++	prepareGPU = func(_ platform.Surface, f func()) bool { calls++; return true }
++	hint := platform.SurfaceEvent{Kind: platform.SurfaceRestoring}
++	h.event(hint)
++	if h.gpuWaiting || h.gpuAsked || h.gpu != nil || calls != 1 {
++		t.Fatal("synchronous preparation must not reserve a stale attempt")
++	}
++	var ready func()
++	prepareGPU = func(_ platform.Surface, f func()) bool { calls++; ready = f; return false }
++	h.event(hint)
++	if ready == nil || !h.gpuWaiting || calls != 2 {
++		t.Fatal("second preparation not requested")
++	}
++	h.detach()
++	var dropped int
++	dropPreparedGPU = func() { dropped++ }
++	ready()
++	h.event(hint)
++	if !h.detached || h.gpu != nil || dropped != 1 || calls != 2 {
++		t.Fatalf("after close: dropped %d calls %d", dropped, calls)
++	}
++}

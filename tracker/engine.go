@@ -14,9 +14,9 @@ import (
 )
 
 type viewKey struct {
-	account, path, uid, server string
-	mtime, size                int64
-	catalog                    uint64
+	revision archiveRevision
+	server   string
+	catalog  uint64
 }
 
 type engine struct {
@@ -197,19 +197,26 @@ func (e *engine) changed() {
 
 func (e *engine) readView(ctx context.Context, method string, data json.RawMessage) (any, error) {
 	return transactionResult(ctx, e.store, func(tx *storageTx) (any, error) {
-		snap, err := tx.snapshot()
+		e.mu.Lock()
+		profile, manual, cat := e.profile, e.manual, e.catalog
+		view, key := e.view, e.key
+		e.mu.Unlock()
+		if view == nil || key.server != profile.Key || key.catalog != cat.Version() {
+			key.revision = archiveRevision{}
+		}
+		snap, err := tx.readSnapshot(&key.revision)
 		if err != nil {
 			return nil, err
 		}
-		e.mu.Lock()
-		profile, manual, cat := e.profile, e.manual, e.catalog
-		key := viewKey{snap.AccountKey, snap.Path, snap.UID, profile.Key, snap.ModTimeNS, snap.Size, cat.Version()}
-		if e.view == nil || key != e.key {
-			e.view = buildRecordsView(viewInput{snap.UID, snap.Groups}, cat)
-			e.key = key
+		if snap.revision.path == "" || key.revision != snap.revision {
+			view = buildRecordsView(viewInput{snap.UID, snap.Groups}, cat)
+			e.mu.Lock()
+			if e.catalog == cat {
+				e.view = view
+				e.key = viewKey{snap.revision, profile.Key, cat.Version()}
+			}
+			e.mu.Unlock()
 		}
-		view := e.view
-		e.mu.Unlock()
 		switch method {
 		case "home.summary":
 			account, err := tx.account("")
@@ -253,7 +260,7 @@ func (e *engine) readView(ctx context.Context, method string, data json.RawMessa
 		}
 		return AppState{
 			ProtocolVersion: 1, Version: "2.0.1", Busy: busy, Offline: e.offline,
-			Preferences: tx.preferences(), Accounts: tx.listAccounts(), ActiveAccount: snap.AccountKey,
+			Preferences: tx.preferences(), Accounts: tx.listAccountsWithRevision(snap.revision), ActiveAccount: snap.AccountKey,
 			Server: profile.Key, ServerManual: manual, Servers: servers,
 			ArchivePath: tx.archivePath(account), Summary: view.Summary, Tasks: tasks, OutputPath: tx.root,
 			Update: json.RawMessage(`{"status":"idle","automatic":false}`),

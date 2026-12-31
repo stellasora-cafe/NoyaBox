@@ -9,8 +9,45 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
+
+func TestRepeatedLocationPicker(t *testing.T) {
+	p := dashboardPanel(t)
+	dirs := setupInstalledPair(t, p)
+	v := ui.NewTester(p.view, launcherMinWidth, launcherMinHeight)
+	defer v.Close()
+	prev := openGameFolder
+	t.Cleanup(func() { openGameFolder = prev })
+	var chosen []string
+	calls := 0
+	openGameFolder = func(o mygo.OpenDialogOptions) ([]string, error) {
+		calls++
+		if !o.Directory || o.DefaultPath != dirs[regionJP] {
+			t.Fatalf("unexpected location picker: %+v", o)
+		}
+		return chosen, nil
+	}
+	clickDashboard(t, v, "下载游戏")
+	clickDashboard(t, v, "本机游戏")
+	for i := 1; i <= 20; i++ {
+		clickDashboard(t, v, "更改日服安装位置")
+		if calls != i || p.alertTitle != "" || savedInstallDirectory(p.dataDirectory, jpProfile) != dirs[regionJP] {
+			t.Fatalf("after cancellation %d: calls=%d alert=%q", i, calls, p.alertTitle)
+		}
+	}
+	chosen = []string{t.TempDir()}
+	clickDashboard(t, v, "更改日服安装位置")
+	want := filepath.Join(chosen[0], jpProfile.tag)
+	if calls != 21 || p.directory != want || savedInstallDirectory(p.dataDirectory, jpProfile) != want {
+		t.Fatalf("picker did not apply one change: calls=%d directory=%q", calls, p.directory)
+	}
+	if _, err := os.Stat(want); !os.IsNotExist(err) || len(p.transfers) != 0 {
+		t.Fatal("changing the target started an installation")
+	}
+	checkBindings(t, v)
+}
 
 func TestLateDiscoveryKeepsChosenDownloadLocation(t *testing.T) {
 	p := dashboardPanel(t)
