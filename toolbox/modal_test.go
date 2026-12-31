@@ -116,7 +116,7 @@ func TestProtectedLaunchChoices(t *testing.T) {
 	t.Run("missing-backup", func(t *testing.T) {
 		p := &panel{theme: func(bool) *ui.Theme { return ui.DarkTheme() }, region: regionJP, launchDecision: &launchDecision{kind: decisionHotfixMissingBackup, title: "检测到日服热更新", detail: "缺少备份"}}
 		v := ui.NewTester(p.view, launcherWidth, launcherHeight)
-		for _, label := range []string{"前往日服汉化", "仍要启动游戏", "取消"} {
+		for _, label := range []string{"前往日服汉化", "选择备份并还原", "取消"} {
 			if _, ok := v.Find(label); !ok {
 				t.Fatal(label)
 			}

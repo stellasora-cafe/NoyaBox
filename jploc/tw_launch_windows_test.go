@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -125,6 +126,92 @@ func TestTWProtectedLaunch(t *testing.T) {
 		t.Fatal("restored with a missing backup")
 	}
 	twAssert(t, s, true)
+}
+
+func TestTWRestoreRelocatedBackups(t *testing.T) {
+	s, pack := twFixture(t)
+	_, err := s.run(t.Context(), "apply", pack)
+	must(t, err)
+	folder := t.TempDir()
+	dst := filepath.Join(folder, s.m.Profile().Namespace, "backups")
+	must(t, os.MkdirAll(filepath.Dir(dst), 0755))
+	must(t, os.Rename(s.m.BackupRoot(), dst))
+	if _, err := s.run(t.Context(), "restore", ""); err == nil {
+		t.Fatal("restored without backups")
+	}
+	twAssert(t, s, true)
+	got, err := s.restoreFromFolder(t.Context(), dst)
+	must(t, err)
+	if got.Changed != 3 || got.Managed || got.Patched != 0 {
+		t.Fatal(got)
+	}
+	twAssert(t, s, false)
+}
+
+func TestTWStandaloneRestoreAndLaunch(t *testing.T) {
+	ctx := t.Context()
+	owner, pack := twFixture(t)
+	local, err := newTWSession(owner.lock, t.TempDir(), owner.dir)
+	must(t, err)
+	if found, err := hasTWText(ctx, local.dir, local.lock); err != nil || found {
+		t.Fatal("same-sized stock files", found, err)
+	}
+	_, err = owner.run(ctx, "apply", pack)
+	must(t, err)
+	if found, err := hasTWText(ctx, local.dir, local.lock); err != nil || !found {
+		t.Fatal("missed standalone installation", found, err)
+	}
+	check := func() (TWTextResult, error) { return local.run(ctx, "guard", "") }
+	active, err := check()
+	must(t, err)
+	if !active.External || active.Managed || !active.Installed() || active.BackupWarning == "" {
+		t.Fatal(active)
+	}
+	for _, rev := range []uint64{152, 153} {
+		d, err := prepareTWLaunch(ctx, local.dir, active, twTestRemote{revision: rev}.client(t), check)
+		must(t, err)
+		if d.AllowLaunch != (rev == 152) || d.HasCompleteBackup || d.MissingBackupCount != 3 || d.RestoreTransactionID != "" {
+			t.Fatal(d)
+		}
+	}
+	for _, action := range []string{"apply", "verify", "restore"} {
+		if _, err := local.run(ctx, action, pack); err == nil {
+			t.Fatal("adopted an external installation", action)
+		}
+	}
+	if _, err := local.restoreFromFolder(ctx, t.TempDir()); err == nil {
+		t.Fatal("accepted empty directory")
+	}
+	state, err := owner.m.state()
+	must(t, err)
+	f := owner.lock.Review.Files[1]
+	backup := owner.m.backup(state.Files[f.Path])
+	must(t, os.WriteFile(backup, []byte("wrong"), 0600))
+	if _, err := local.restoreFromFolder(ctx, owner.m.DataDir); err == nil {
+		t.Fatal("accepted damaged backup")
+	}
+	twAssert(t, owner, true)
+	must(t, os.WriteFile(backup, []byte("old1"), 0600))
+	put(t, local.dir, f.Path, "old1")
+	if _, err := check(); err == nil {
+		t.Fatal("partially restored files were exempted from launch checks")
+	}
+	put(t, local.dir, f.Path, "new1")
+	must(t, os.WriteFile(owner.m.path("pending_tx.json"), []byte("{}"), 0600))
+	if _, err := local.restoreFromFolder(ctx, owner.m.DataDir); err == nil {
+		t.Fatal("ignored foreign pending transaction")
+	}
+	twAssert(t, local, true)
+	must(t, os.Remove(owner.m.path("pending_tx.json")))
+	got, err := local.restoreFromFolder(ctx, owner.m.BackupRoot())
+	must(t, err)
+	if got.Changed != 3 || got.Managed || got.External || got.Patched != 0 {
+		t.Fatal(got)
+	}
+	twAssert(t, owner, false)
+	if _, err = owner.m.verifiedBackup(owner.dir, state.Files[f.Path]); err != nil {
+		t.Fatal("lost original backup", err)
+	}
 }
 
 type twTestTransport func(*http.Request) (*http.Response, error)

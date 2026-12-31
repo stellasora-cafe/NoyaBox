@@ -151,7 +151,7 @@ func TestHeadlessSteamLaunchHappyPath(t *testing.T) {
 	if !mgr.protectCalled {
 		t.Fatal("expected protected launch check to run")
 	}
-	if !mgr.lastReq.CheckCloudLatest || mgr.lastReq.AutoRestoreOnUpdate == nil || *mgr.lastReq.AutoRestoreOnUpdate {
+	if mgr.lastReq.CheckCloudLatest || mgr.lastReq.AutoRestoreOnUpdate == nil || !*mgr.lastReq.AutoRestoreOnUpdate {
 		t.Fatalf("unexpected protected launch request: %+v", mgr.lastReq)
 	}
 	if launchedDir != gameDir {
@@ -522,8 +522,8 @@ func TestHeadlessSteamLaunchFallbackCases(t *testing.T) {
 					newManager: func(string, launcherRegion, locSettings) headlessPatchManager {
 						return &fakeHeadlessPatchManager{
 							decision: &jploc.ProtectedLaunchDecision{
-								AllowLaunch:       false,
-								HasCompleteBackup: true,
+								AllowLaunch:  false,
+								PatchedCount: 1, MissingBackupCount: 1,
 								Probe: jploc.ProbeResult{
 									Status: jploc.ProbeUpdate,
 									Remote: jploc.RemoteInfo{ResVer: "20261202"},

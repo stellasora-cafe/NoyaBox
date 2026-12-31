@@ -48,6 +48,21 @@ func TestTWNewerHotfixPreservesUpdatedFiles(t *testing.T) {
 	}
 }
 
+func TestTWNextGameVersionPreservesNewStock(t *testing.T) {
+	s, pack := twFixture(t)
+	_, err := s.run(t.Context(), "apply", pack)
+	must(t, err)
+	catalog := twSimulateHotfix(t, s, "old1")
+	put(t, s.dir, twTestManifest, strings.Replace(catalog, "2.1.0", "2.1.1", 1))
+	put(t, s.dir, "prefs.dat", "LOCAL_SERVER_RESOURCE_VERSION:153\nLOCAL_CLIENT_VERSION:2.0.0\nLOCAL_GAME_VERSION:2.1.1\nLOCAL_BIN_DIFF_PATCH_RESOURCE_VERSION:10")
+	got, err := s.run(t.Context(), "restore", "")
+	must(t, err)
+	if got.Changed != 2 || got.Patched != 0 {
+		t.Fatal(got)
+	}
+	checkFile(t, s.dir, s.lock.Review.Files[0].File, hash("order2"))
+}
+
 func TestTWNewerHotfixRejectsIncompatibleBackup(t *testing.T) {
 	s, pack := twFixture(t)
 	ctx := t.Context()

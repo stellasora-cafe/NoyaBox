@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -486,13 +487,14 @@ func (p ProbeClient) direct(ctx context.Context, dir string, r *ProbeResult, res
 		tag = JPProfile().GameTag
 	}
 	t := r.Remote
-	sameBuild := compMode == "TARGET" && l.Tag == tag && l.ClientVersion == t.ClientVersion &&
-		l.LauncherVersion == t.ClientVersion && l.GameVersion == t.GameVersion && l.PrefsGameVersion == t.GameVersion
-	if tag == twGameTag && sameBuild {
+	sameClient := compMode == "TARGET" && l.Tag == tag && l.ClientVersion == t.ClientVersion &&
+		l.LauncherVersion == t.ClientVersion && l.GameVersion == l.PrefsGameVersion
+	sameBuild := sameClient && l.GameVersion == t.GameVersion
+	if sameBuild || sameClient && gameVersionAdvanced(l.GameVersion, t.GameVersion) {
 		// A CDN rollout can expose a newer effective catalog before the
 		// server-list revision changes. Never treat a rollback as current.
-		if resourceAdvanced(l.ResVer, t.ResVer) || (l.ResVer == t.ResVer && resourceAdvanced(l.DiffNo, t.DiffNo)) {
-			r.Status, r.Detail = ProbeUpdate, "台服有资源更新"
+		if resourceAdvanced(l.ResVer, t.ResVer) || (sameBuild && l.ResVer == t.ResVer && resourceAdvanced(l.DiffNo, t.DiffNo)) {
+			r.Status, r.Detail = ProbeUpdate, regionName(tag)+"有资源更新"
 			return nil
 		}
 	}
@@ -511,6 +513,12 @@ func (p ProbeClient) direct(ctx context.Context, dir string, r *ProbeResult, res
 	r.Status = ProbeMatch
 	r.Detail = regionName(tag) + "客户端与在线资源匹配"
 	return nil
+}
+
+func gameVersionAdvanced(local, remote string) bool {
+	a, e := version(local)
+	b, err := version(remote)
+	return e == nil && err == nil && slices.Compare(a[:], b[:]) < 0
 }
 
 func resourceAdvanced(local, remote string) bool {
@@ -538,7 +546,7 @@ func (p ProbeClient) readRemoteManifest(ctx context.Context, root string, t *Rem
 		m, e := message(f.data)
 		name := string(m[1].data)
 		if name == "ss_win.mani" {
-			if p.ExpectedTag == twGameTag && entry != nil {
+			if entry != nil {
 				return errors.New("duplicate ss_win.mani entry")
 			}
 			entry = m
@@ -582,7 +590,7 @@ func (p ProbeClient) readRemoteManifest(ctx context.Context, root string, t *Rem
 	t.effectiveMD5 = t.ManifestMD5
 	if t.DiffNo != "0" {
 		matches := regexp.MustCompile("(?m)^\\$BIN_DIFF_PATCH_INFO:"+t.DiffNo+"\\|([0-9]+)\\|").FindAllSubmatch(b, 2)
-		if len(matches) == 0 || (p.ExpectedTag == twGameTag && len(matches) != 1) {
+		if len(matches) != 1 {
 			return "", errors.New("缺少有效差分版本")
 		}
 		t.ResVer = string(matches[0][1])

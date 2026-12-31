@@ -107,6 +107,23 @@ func (u *upstream) server(t *testing.T) string {
 	t.Cleanup(s.Close)
 	return s.URL
 }
+func TestProbeSameRevisionCatalogUpdate(t *testing.T) {
+	for _, tc := range []struct{ game, resource, diff string }{
+		{"2.1.0", "1233", "9"},
+		{"2.1.0", "1234", "8"},
+		{"2.0.9", "1233", "9"},
+	} {
+		dir := game(t)
+		put(t, dir, "prefs.dat", "LOCAL_SERVER_RESOURCE_VERSION:152\nLOCAL_CLIENT_VERSION:2.0.0\nLOCAL_GAME_VERSION:"+tc.game+"\nLOCAL_BIN_DIFF_PATCH_RESOURCE_VERSION:"+tc.diff)
+		put(t, dir, "Persistent_Store/ss_win.mani", "$RES_VER:"+tc.resource+"\n$GAME_VER:"+tc.game)
+		up := upstream{}
+		p := ProbeClient{UpstreamURL: up.server(t)}
+		if result := p.ProbePatch(t.Context(), dir); result.Status != ProbeUpdate {
+			t.Fatal(tc, result)
+		}
+	}
+}
+
 func TestProbe(t *testing.T) {
 	d := game(t)
 	for _, tc := range []struct {

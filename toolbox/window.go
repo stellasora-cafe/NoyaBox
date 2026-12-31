@@ -834,9 +834,7 @@ func (p *panel) runWithSource(action, source string) {
 	}
 	mode := p.launchMode
 	switch action {
-	case launchUpdateAction:
-		mode, action = "confirmed-update", launchGameAction
-	case protectedLaunchAction:
+	case launchUpdateAction, protectedLaunchAction:
 		mode, action = "protected", launchGameAction
 	case directGame:
 		mode, action = "direct", launchGameAction
@@ -975,7 +973,7 @@ func (p *panel) runWithSource(action, source string) {
 				if action == repairGame {
 					p.alertTitle, p.alertMessage = repairGame+"结果", message
 				}
-				if action == locRestoreForUpdate {
+				if action == locRestoreForUpdate || action == locExternal {
 					meta := patchMetaFor(p.region)
 					p.launchDecision = &launchDecision{
 						kind:     decisionRestoredReady,
@@ -1279,12 +1277,9 @@ func (profile regionProfile) runGameAction(ctx context.Context, params []string,
 		}
 		return "已保存 " + filepath.Base(path), nil
 	}
-	if mode == "confirmed-update" && profile.id != regionTW {
-		checkMode = executableCheck
-	}
 	evidence.Note(ctx, evidence.Step{Detail: evidence.Public(m.Version, "", "").Game})
 	evidence.Phase(ctx, "game", "guard")
-	warning, err := protectLocLaunch(ctx, manager, profile.id, (mode == "protected" || settings.JPLocProtectedLaunch) && mode != "confirmed-update" && action != verifyGame, directory)
+	warning, err := protectLocLaunch(ctx, manager, profile.id, (mode == "protected" || settings.JPLocProtectedLaunch) && action != verifyGame, directory)
 	if err != nil {
 		return "", err
 	}

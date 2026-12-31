@@ -213,14 +213,14 @@ func (p *panel) protectedDecisionModal() {
 						p.launchDecision = nil
 						p.openLoc()
 					})
-					if meta.region == regionTW {
+					if decision.canImportBackup || decision.kind == decisionHotfixMissingBackup || decision.kind == decisionCheckTW {
+						primaryButton("选择备份并还原").Key("hotfix-external").OnClick(func() {
+							defer p.publish()
+							p.launchDecision = nil
+							p.pickLoc(true, locExternal)
+						})
 						return
 					}
-					primaryButton("仍要启动游戏").OnClick(func() {
-						defer p.publish()
-						p.launchDecision = nil
-						p.run(launchUpdateAction)
-					})
 				}
 			})
 		})

@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 )
 
-// InstallTWText uses only the immutable, SHA-256-addressed packages on the
-// existing asset mirror. No lookup of a JP/CN manifest or executable runtime.
+// InstallTWText accepts the pinned package next to the executable or the
+// identical SHA-256-addressed package on the asset mirror.
 func InstallTWText(ctx context.Context, dataDir, dir string, limit func(context.Context, int) error, progress func(string, int, int)) (TWTextResult, error) {
 	lock, err := reviewedTW()
 	if err != nil {
@@ -32,6 +32,9 @@ func (s *twSession) installOnline(ctx context.Context, progress func(string, int
 	}
 	progress("正在核对台服版本与原件", 0, 1)
 	status, err := s.run(ctx, "check", "")
+	if err == nil && status.External {
+		return status, errors.New(status.BackupWarning)
+	}
 	if err != nil || status.Installed() {
 		return status, err
 	}
@@ -42,6 +45,16 @@ func (s *twSession) installOnline(ctx context.Context, progress func(string, int
 		return status, err
 	}
 	lock := s.lock
+	if status.NeedsGameUpdate() {
+		return status, errors.New("请先用台服原版完成游戏内资源更新，再安装新版简体化")
+	}
+	if exe, err := os.Executable(); err == nil {
+		path := filepath.Join(filepath.Dir(exe), lock.Review.ID+".twp")
+		if verifyPath(path, lock.SHA256) == nil {
+			progress("正在从本地差异包备份并安装台服简体化", 0, 1)
+			return s.run(ctx, "apply", path)
+		}
+	}
 	if len(lock.Parts) != int((lock.Size+adaptiveChunk-1)/adaptiveChunk) {
 		return status, errors.New("台服差异包分片清单不完整")
 	}

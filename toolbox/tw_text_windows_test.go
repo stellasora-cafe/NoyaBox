@@ -61,6 +61,14 @@ func TestTWTextPageNavigation(t *testing.T) {
 		}
 		expect("还原台服原版", false)
 		expect("校验简体化", false)
+		p.locStatus.tw.External = true
+		p.locStatus.tw.Patched = 29
+		refresh()
+		expect("还原台服原版", true)
+		expect("下载并安装", false)
+		expect("导入离线包", false)
+		expect("校验简体化", false)
+		p.locStatus.tw.External = false
 		p.locStatus.tw.Managed = true
 		p.locStatus.tw.Patched = p.locStatus.tw.Targets
 		refresh()
@@ -104,7 +112,7 @@ func TestTWDisallowsOtherFlows(t *testing.T) {
 	if !regionTW.hasPatchPage() || regionTW.supportsPatch() || p.patchSettingsSlot(regionTW) != nil || regionEN.hasPatchPage() || regionKR.hasPatchPage() {
 		t.Fatal("region isolation lost")
 	}
-	for _, action := range []string{locInstall, locPreload, locReapply, locAdaptive, locExternal} {
+	for _, action := range []string{locInstall, locPreload, locReapply, locAdaptive} {
 		_, err := p.profile().runGameAction(t.Context(), nil, p.directory, action, "", "", p.dataDirectory, nil, nil, locSettings{}, "")
 		if err == nil || !strings.Contains(err.Error(), "不支持补丁") {
 			t.Fatalf("accepted %q: %v", action, err)
@@ -115,7 +123,7 @@ func TestTWDisallowsOtherFlows(t *testing.T) {
 			t.Fatal(r)
 		}
 	}
-	for _, action := range []string{locTWInstall, locImport, locRestore, locRestoreForUpdate, locTWVerify} {
+	for _, action := range []string{locTWInstall, locImport, locRestore, locRestoreForUpdate, locTWVerify, locExternal} {
 		if !regionTW.allowsPatchAction(action) {
 			t.Fatal(action)
 		}

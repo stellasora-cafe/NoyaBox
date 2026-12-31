@@ -80,11 +80,13 @@ func prepareTWLaunch(ctx context.Context, dir string, active TWTextResult, probe
 	if err != nil {
 		return nil, err
 	}
-	if !current.Installed() || current.transactionID == "" || current.transactionID != active.transactionID {
+	if !current.Installed() || current.External != active.External || current.releaseID != active.releaseID ||
+		(!current.External && current.transactionID == "") || current.transactionID != active.transactionID {
 		return nil, errors.New("检测期间台服简体化状态已变化，请重新启动检查")
 	}
 	d := &ProtectedLaunchDecision{
-		Probe: result, Message: result.Detail, PatchedCount: current.Patched,
+		ExternalPatch: current.External,
+		Probe:         result, Message: result.Detail, PatchedCount: current.Patched,
 		HasCompleteBackup: current.missingBackups == 0, MissingBackupCount: current.missingBackups,
 		RestoreTransactionID: current.transactionID,
 	}

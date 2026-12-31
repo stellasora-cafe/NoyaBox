@@ -123,7 +123,7 @@ func TestExternalBackupImport(t *testing.T) {
 	}
 }
 
-func TestUpdateRestoresAvailableBackupsAndReportsRemainder(t *testing.T) {
+func TestUpdateWithMissingBackupLeavesWholePatchIntact(t *testing.T) {
 	m, req, manifest := fixture(t)
 	_, err := m.Apply(t.Context(), req)
 	must(t, err)
@@ -136,6 +136,7 @@ func TestUpdateRestoresAvailableBackupsAndReportsRemainder(t *testing.T) {
 	if d.Restored || d.AllowLaunch || d.Probe.Status != ProbeUpdate || !strings.Contains(d.Message, "1 个") {
 		t.Fatal(d)
 	}
-	checkFile(t, req.GameDir, manifest.Files[0], manifest.Files[0].OriginalSHA256)
+	checkFile(t, req.GameDir, manifest.Files[0], manifest.Files[0].PatchedSHA256)
+	checkFile(t, req.GameDir, manifest.Files[1], manifest.Files[1].PatchedSHA256)
 	checkFile(t, req.GameDir, external, external.PatchedSHA256)
 }

@@ -130,6 +130,9 @@ func (m *Manager) ImportAdaptive(ctx context.Context, src string, progress func(
 // ImportAdaptivePackage never extracts the installer EXE. A signed archive
 // selects its own target for offline preload, subject to the same pinning rules.
 func (m *Manager) ImportAdaptivePackage(ctx context.Context, src string, progress func(string, int, int)) (*Manager, bool, error) {
+	if progress == nil {
+		progress = func(string, int, int) {}
+	}
 	var selected *Manager
 	ok, err := m.openAdaptive(src, func(open func(string) (io.ReadCloser, error), signed bool) error {
 		var raw []byte
@@ -169,6 +172,11 @@ func (m *Manager) ImportAdaptivePackage(ctx context.Context, src string, progres
 			return err
 		}
 		if signed {
+			if selected.effectiveProfile().GameTag == "StellaSora_JP" {
+				if err = selected.importInitialUpdate(ctx, open, progress); err != nil {
+					return err
+				}
+			}
 			return selected.rememberBase(*selected.base, raw)
 		}
 		return nil
@@ -208,7 +216,7 @@ func (m *Manager) openAdaptive(src string, visit func(func(string) (io.ReadClose
 		files := map[string]*zip.File{}
 		for _, f := range z.File {
 			n := path.Base(f.Name)
-			if n != "runtime.pack" && n != "resources.pack" && n != "adaptive.json" {
+			if n != "runtime.pack" && n != "resources.pack" && n != "adaptive.json" && n != "signed-r1.json" && n != "hotfix.pack" {
 				continue
 			}
 			if files[n] != nil || !f.Mode().IsRegular() {
@@ -222,6 +230,9 @@ func (m *Manager) openAdaptive(src string, visit func(func(string) (io.ReadClose
 		signed = files["adaptive.json"] != nil
 		open = func(name string) (io.ReadCloser, error) {
 			if files[name] == nil {
+				if name == "signed-r1.json" || name == "hotfix.pack" {
+					return nil, os.ErrNotExist
+				}
 				return nil, fmt.Errorf("缺少 %s", name)
 			}
 			return files[name].Open()

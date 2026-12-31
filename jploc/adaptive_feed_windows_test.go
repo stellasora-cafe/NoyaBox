@@ -229,6 +229,15 @@ func TestAdaptiveSignedOffline(t *testing.T) {
 	files["adaptive.json"] = []byte("{}")
 	load(m, false)
 	files["adaptive.json"] = raw
+	files["hotfix.pack"] = []byte("unverified")
+	load(m, false)
+	files["signed-r1.json"] = []byte("{}")
+	load(m, false)
+	if cur, e := m.cachedBase(r); e != nil || cur.Revision != 0 {
+		t.Fatal("bad bundled hotfix advanced revision", e)
+	}
+	delete(files, "hotfix.pack")
+	delete(files, "signed-r1.json")
 	s := load(m, true)
 	if !s.AdaptiveCached() || !s.AdaptiveInfo().Matches(local) {
 		t.Fatal("wrong offline selection")
