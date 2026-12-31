@@ -21,7 +21,7 @@ func (r launcherRegion) hasPatchPage() bool { return r == regionTW || r.supports
 
 func (r launcherRegion) allowsPatchAction(action string) bool {
 	if r == regionTW {
-		return action == locTWInstall || action == locImport || action == locRestore || action == locRestoreForUpdate || action == locTWVerify
+		return action == locTWInstall || action == locImport || action == locRestore || action == locRestoreForUpdate || action == locTWVerify || action == locExternal
 	}
 	return r.supportsPatch() && action != locTWVerify && action != locTWInstall && isLocAction(action)
 }
@@ -46,7 +46,7 @@ func runTWTextAction(ctx context.Context, dataDir, dir, action, source string, r
 		command, phase = "apply", "正在核对原件并安装台服简体化"
 	case locTWVerify:
 		command, phase = "verify", "正在校验台服简体化与本地备份"
-	case locRestore, locRestoreForUpdate:
+	case locRestore, locRestoreForUpdate, locExternal:
 		command, phase = "restore", "正在核对备份并还原台服原版"
 	default:
 		return "", errors.New("台服仅支持导入简体化差异包、校验或还原")
@@ -56,7 +56,9 @@ func runTWTextAction(ctx context.Context, dataDir, dir, action, source string, r
 	}
 	var result jploc.TWTextResult
 	var err error
-	if action == locRestoreForUpdate {
+	if action == locExternal {
+		result, err = jploc.RestoreTWFromFolder(ctx, dataDir, dir, source)
+	} else if action == locRestoreForUpdate {
 		result, err = jploc.RestoreTWForUpdate(ctx, dataDir, dir, source)
 	} else {
 		result, err = jploc.RunTWText(ctx, dataDir, dir, command, source)
@@ -68,17 +70,26 @@ func runTWTextAction(ctx context.Context, dataDir, dir, action, source string, r
 		progress(phase, 1, 1)
 	}
 	if action == locRestoreForUpdate {
-		return "请启动游戏完成资源更新。更新后，请等简体化支持新版本再安装。", nil
+		return "台服原版已还原。请启动游戏完成资源更新，再退出游戏安装新版简体化。", nil
 	}
-	if action == locRestore {
+	if action == locRestore || action == locExternal {
 		return fmt.Sprintf("已确认台服原版。本次还原 %d 个文件。", result.Changed), nil
 	}
 	return fmt.Sprintf("台服简体化校验通过，已核对 %d 个目标文件及原版备份。本次改写 %d 个文件。", result.Targets, result.Changed), nil
 }
 
 func protectTWLaunch(ctx context.Context, dataDir, dir string) (string, error) {
-	d, err := jploc.PrepareTWLaunch(ctx, dataDir, dir)
+	d, err := prepareTWLaunch(ctx, dataDir, dir)
 	return locLaunchDecision(ctx, regionTW, d, err)
+}
+
+func prepareTWLaunch(ctx context.Context, dataDir, dir string) (*jploc.ProtectedLaunchDecision, error) {
+	d, err := jploc.PrepareTWLaunch(ctx, dataDir, dir)
+	if err == nil && d.Probe.Status == jploc.ProbeUpdate && d.HasCompleteBackup && d.PatchedCount > 0 {
+		_, err = jploc.RestoreTWForUpdate(ctx, dataDir, dir, d.RestoreTransactionID)
+		d.Restored = err == nil
+	}
+	return d, err
 }
 
 func twLaunchInspector(ctx context.Context, dataDir string) func(string) (jploc.InstallStatus, error) {
@@ -164,6 +175,8 @@ func (p *panel) twStatusCard(v patchState) {
 		label, tint, detail = "检查中", pal.accent, "正在核对台服版本、文本和字体。"
 	case s.region == regionTW && s.dir == v.directory && s.localErr != nil:
 		label, tint, detail = "需检查", pal.amber, s.localErr.Error()
+	case s.tw.External:
+		label, tint, detail = "外部简体化", pal.amber, s.tw.BackupWarning
 	case known:
 		label, tint = "台服原版", pal.accent
 		if installed {
@@ -182,21 +195,35 @@ func (p *panel) twStatusCard(v patchState) {
 		if v.directory != "" {
 			ui.Text(v.directory).Style(style.Width(style.Fill), style.FontSize(12), style.TextColor(style.Palette.TextMuted)).Selectable()
 		}
-		hint := "请先退出游戏。安装时会下载简体化差异包并备份原件，也可以导入本地 .twp 文件。"
-		if installed {
-			hint = "从工具箱启动时会检查台服热更。请保留备份，更新、修复或卸载前先还原原版。"
+		hint := "请先退出游戏。安装时优先使用工具箱同目录的 .twp 文件，也可以手动导入离线包。"
+		external := !s.tw.Managed && (s.tw.External || s.localErr != nil)
+		if external {
+			hint = "点击「还原台服原版」，选择原工具所在目录或其中的 twtext 文件夹。校验记录和备份后才会还原。"
+		} else if s.tw.NeedsGameUpdate() && !s.tw.Managed {
+			hint = "请先用台服原版完成游戏内资源更新，再退出游戏安装新版简体化。"
+		} else if installed {
+			hint = "从工具箱启动时若检测到台服热更，会先自动还原原版。请保留备份，修复或卸载前先还原。"
 		} else if s.localErr != nil && s.tw.Managed {
 			hint = "如果游戏已自行热更，可选择还原。工具会保留已更新的文件，遇到冲突会停止。"
-		} else if s.localErr != nil {
-			hint = "请核对台服目录和原版资源，再刷新状态。"
 		}
 		ui.Text(hint).Style(style.Width(style.Fill), style.FontSize(13))
 		trackerRow(func() {
-			disableInstall := locked || !known || s.localErr != nil || s.tw.Managed
+			disableInstall := locked || !known || s.localErr != nil || s.tw.Managed || external || s.tw.NeedsGameUpdate()
 			primaryButton("下载并安装").Key("tw-apply").Disabled(disableInstall).OnClick(func() { p.confirmWrite(locTWInstall) })
 			actionButton("导入离线包").Key("tw-import").Disabled(disableInstall).OnClick(func() { p.pickLoc(false, locImport) })
-			actionButton("校验简体化").Key("tw-verify").Disabled(locked || !installed).OnClick(func() { p.run(locTWVerify) })
-			actionButton("还原台服原版").Key("tw-restore").Disabled(locked || !s.tw.Managed).OnClick(func() { p.confirmWrite(locRestore) })
+			actionButton("校验简体化").Key("tw-verify").Disabled(locked || !installed || external).OnClick(func() { p.run(locTWVerify) })
+			actionButton("还原台服原版").Key("tw-restore").Disabled(locked || (!s.tw.Managed && !external)).OnClick(func() {
+				if external {
+					p.pickLoc(true, locExternal)
+					return
+				}
+				p.confirmWrite(locRestore)
+			})
+			if s.tw.Managed && s.localErr != nil {
+				actionButton("选择备份并还原").Key("tw-external").Disabled(locked).OnClick(func() {
+					p.pickLoc(true, locExternal)
+				})
+			}
 		})
 		if s.tw.Managed && s.tw.BackupRoot != "" {
 			ui.Text("原版备份　"+s.tw.BackupRoot).Style(style.Width(style.Fill), style.FontSize(12), style.TextColor(style.Palette.TextMuted)).Selectable()

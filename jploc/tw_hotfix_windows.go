@@ -37,7 +37,7 @@ func (hot *twHotfix) validate(dir string, l LocalInfo, r twReview) error {
 		return err
 	}
 	info := fields(b)
-	if info["$CLIENT_VER"] != r.Client || info["$RES_VER"] != l.ResVer || info["$GAME_VER"] != r.Game {
+	if info["$CLIENT_VER"] != r.Client || info["$RES_VER"] != l.ResVer || info["$GAME_VER"] != l.GameVersion {
 		return unknown
 	}
 	if _, err = normalizedCatalog(b, l); err != nil {

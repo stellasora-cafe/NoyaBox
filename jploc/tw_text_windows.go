@@ -21,19 +21,27 @@ import (
 type TWTextResult struct {
 	Game, Resource, BackupRoot string
 	Targets, Patched, Changed  int
-	Managed                    bool
+	Managed, External          bool
 	BackupWarning              string `json:",omitempty"`
 	transactionID              string
+	releaseID                  string
 	missingBackups             int
 }
 
-func (r TWTextResult) Installed() bool { return r.Managed && r.Targets > 0 && r.Patched == r.Targets }
+func (r TWTextResult) Installed() bool {
+	return (r.Managed || r.External) && r.Targets > 0 && r.Patched == r.Targets
+}
+
+func (r TWTextResult) NeedsGameUpdate() bool {
+	return r.releaseID == previousTWID
+}
 
 type twSession struct {
-	lock       twLock
-	m          *Manager
-	dir        string
-	restoreFor string
+	lock          twLock
+	m             *Manager
+	dir           string
+	restoreFor    string
+	externalOwner string
 }
 
 func newTWSession(lock twLock, dataDir, dir string) (*twSession, error) {
@@ -54,7 +62,21 @@ func newTWSession(lock twLock, dataDir, dir string) (*twSession, error) {
 	if err = checkTWDataRoot(dir, dataDir, p.Namespace); err != nil {
 		return nil, err
 	}
-	return &twSession{lock: lock, m: NewManagerWithProfile(dataDir, p), dir: dir}, nil
+	m := NewManagerWithProfile(dataDir, p)
+	if lock.Review.ID == currentTWID {
+		// Select only between embedded reviews. The state and all inputs
+		// are validated again under the game mutex before any writes.
+		state, _ := m.state()
+		local, _ := localPrefs(dir)
+		if state.ReleaseID == previousTWID || (state.ReleaseID == "" && local.PrefsGameVersion == "2.3.0") {
+			older, err := previousTW()
+			if err != nil {
+				return nil, err
+			}
+			return newTWSession(older, dataDir, dir)
+		}
+	}
+	return &twSession{lock: lock, m: m, dir: dir}, nil
 }
 
 // Check the nearest existing ancestor before creating a cache. An alias or a
@@ -120,7 +142,20 @@ func (s *twSession) pin(ctx context.Context, action string, hot *twHotfix) (func
 		}
 		locked = append(locked, f)
 		if sum != "" {
-			h, err := fileSHA(f)
+			var h string
+			if name == twCatalogPath && r.ID == currentTWID {
+				// The launcher inserts its own diff index into the official
+				// effective catalog. Check the index and pin every other byte.
+				raw, readErr := os.ReadFile(path)
+				if readErr != nil {
+					return closeAll, readErr
+				}
+				if body, e := normalizedCatalog(raw, LocalInfo{DiffNo: r.Diff, ResVer: r.Res}); e == nil {
+					h = fmt.Sprintf("%x", sha256.Sum256(body))
+				}
+			} else {
+				h, err = fileSHA(f)
+			}
 			if err == nil && h != sum && name == twCatalogPath && (action == "restore" || action == "guard") {
 				hot.hint = true
 				continue
@@ -138,7 +173,8 @@ func (s *twSession) pin(ctx context.Context, action string, hot *twHotfix) (func
 	}
 	local, err := localInfo(s.dir, false)
 	if err != nil || local.Tag != r.Tag || local.LauncherVersion != r.Client || local.ClientVersion != r.Client ||
-		local.GameVersion != r.Game || local.PrefsGameVersion != r.Game ||
+		local.GameVersion != local.PrefsGameVersion ||
+		(local.GameVersion != r.Game && !(hot.hint && gameVersionAdvanced(r.Game, local.GameVersion))) ||
 		(!hot.hint && (local.ResVer != r.Res || local.ServerRevision != r.Revision || local.DiffNo != r.Diff)) {
 		return closeAll, fmt.Errorf("此包仅适用于台服 %s（资源 %s）。请完成对应版本的游戏内更新", r.Game, r.Res)
 	}
@@ -155,7 +191,7 @@ func (s *twSession) pin(ctx context.Context, action string, hot *twHotfix) (func
 
 func (s *twSession) inspect(ctx context.Context, hot twHotfix, launchOnly bool) (TWTextResult, InstallStatus, error) {
 	r := s.lock.Review
-	result := TWTextResult{Game: r.Game, Resource: r.Res, Targets: len(r.Files), BackupRoot: s.m.BackupRoot()}
+	result := TWTextResult{Game: r.Game, Resource: r.Res, Targets: len(r.Files), BackupRoot: s.m.BackupRoot(), releaseID: r.ID}
 	if hot.res != "" {
 		result.Resource = hot.res
 	}
@@ -201,10 +237,15 @@ func (s *twSession) inspect(ctx context.Context, hot twHotfix, launchOnly bool) 
 		case f.OriginalSHA256:
 			st.Files[f.Path] = "original"
 		case f.PatchedSHA256:
-			if !result.Managed {
-				return result, st, errors.New("检测到简体化文件，但未找到对应备份。请使用原安装工具还原")
-			}
 			result.Patched++
+			st.Files[f.Path] = "patched"
+			if !result.Managed {
+				result.External = true
+				result.missingBackups++
+				result.BackupWarning = "已识别其他工具安装的简体化。请在还原时选择包含 twtext 的原工具目录。"
+				st.BackupComplete = false
+				continue
+			}
 			backup, err := s.m.verifiedBackup(s.dir, state.Files[f.Path])
 			if err != nil {
 				// Missing recovery material is not a broken game. Only the
@@ -213,7 +254,6 @@ func (s *twSession) inspect(ctx context.Context, hot twHotfix, launchOnly bool) 
 				if launchOnly && !hot.hint {
 					result.missingBackups++
 					st.BackupComplete = false
-					st.Files[f.Path] = "patched"
 					result.BackupWarning = "台服简体化文件完整，原版备份缺失或损坏。请在更新前找回备份。"
 					continue
 				}
@@ -222,7 +262,6 @@ func (s *twSession) inspect(ctx context.Context, hot twHotfix, launchOnly bool) 
 			if err = hot.check(f.Path, backup, f.OriginalSHA256); err != nil {
 				return result, st, err
 			}
-			st.Files[f.Path] = "patched"
 		default:
 			return result, st, fmt.Errorf("文件已更新或被其他工具修改，未覆盖 %s", f.Path)
 		}
@@ -309,6 +348,18 @@ func (s *twSession) run(ctx context.Context, action, packagePath string) (TWText
 		empty.Managed = true
 		empty.BackupRoot = s.m.BackupRoot()
 	}
+	if s.externalOwner != "" {
+		// Check both owners under the per-game mutex. Never recover a
+		// different tool's pending transaction as part of an import.
+		if active, err := twTracked(s.externalOwner); err != nil {
+			return empty, err
+		} else if active {
+			return empty, errors.New("本工具箱已有台服记录，请先使用本地还原")
+		}
+		if !tracked {
+			return empty, errors.New("所选目录没有当前台服的简体化记录")
+		}
+	}
 	var hot twHotfix
 	evidence.Phase(ctx, "patch", "hotfix")
 	release, err := s.pin(ctx, action, &hot)
@@ -316,12 +367,18 @@ func (s *twSession) run(ctx context.Context, action, packagePath string) (TWText
 	if err != nil {
 		return empty, err
 	}
-	if err = s.pending(ctx, write && s.restoreFor == "", hot); err != nil {
+	if err = s.pending(ctx, write && s.restoreFor == "" && s.externalOwner == "", hot); err != nil {
 		return empty, err
 	}
 	current, st, err := s.inspect(ctx, hot, action == "guard")
 	if err != nil {
 		return current, err
+	}
+	if current.External && action != "guard" && action != "check" {
+		return current, errors.New(current.BackupWarning)
+	}
+	if s.externalOwner != "" && (!current.Managed || current.transactionID == "") {
+		return current, errors.New("未找到匹配的台服安装记录，请选择原工具目录")
 	}
 	var changed int
 	switch action {
@@ -334,11 +391,14 @@ func (s *twSession) run(ctx context.Context, action, packagePath string) (TWText
 		}
 		return current, nil
 	case "check", "verify":
-		if (current.Managed || action == "verify") && !current.Installed() {
+		if (current.Managed || current.External || action == "verify") && !current.Installed() {
 			return current, errors.New("未完整安装台服简体化")
 		}
 		return current, nil
 	case "apply":
+		if current.NeedsGameUpdate() {
+			return current, errors.New("请先用台服原版完成游戏内资源更新，再安装新版简体化")
+		}
 		if !filepath.IsAbs(packagePath) {
 			return current, errors.New("请选择完整的台服 .twp 离线包路径")
 		}
@@ -410,9 +470,7 @@ func runTWText(ctx context.Context, dataDir, dir, action, packagePath string) (T
 	return session.run(ctx, action, packagePath)
 }
 
-// TWInstallTextFiles returns only the pinned installation files for an
-// active, fully verified transaction. A filename alone never grants an
-// exception to the launcher's official file check.
+// TWInstallTextFiles requires both reviewed targets and verified backups.
 func TWInstallTextFiles(ctx context.Context, dataDir, dir string) (InstallStatus, error) {
 	return twCheckedTextFiles(ctx, dataDir, dir, false)
 }
@@ -432,6 +490,9 @@ func twCheckedTextFiles(ctx context.Context, dataDir, dir string, launch bool) (
 		return InstallStatus{}, errors.New(active.BackupWarning)
 	}
 	lock, err := reviewedTW()
+	if active.releaseID == previousTWID {
+		lock, err = previousTW()
+	}
 	if err != nil {
 		return InstallStatus{}, err
 	}
@@ -444,21 +505,130 @@ func twCheckedTextFiles(ctx context.Context, dataDir, dir string, launch bool) (
 	return s, nil
 }
 
-// GuardTWText leaves unmanaged installations alone, including clients newer
-// than this offline pack. It never downloads, repairs or replaces files.
+// GuardTWText leaves stock installations alone, including newer clients.
+// An exact hash is a reason to inspect the entire installation, never an
+// exemption for a single modified file.
 func GuardTWText(ctx context.Context, dataDir, dir string, maintenance bool) (TWTextResult, error) {
 	base, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return TWTextResult{}, err
 	}
 	tracked, err := twTracked(filepath.Join(dataDir, "twtext", twDirID(base)))
-	if err != nil || !tracked {
+	if err != nil {
 		return TWTextResult{}, err
 	}
+	if !tracked {
+		lock, err := reviewedTW()
+		if err != nil {
+			return TWTextResult{}, err
+		}
+		found, err := hasTWText(ctx, base, lock)
+		if err == nil && !found {
+			older, e := previousTW()
+			if e != nil {
+				return TWTextResult{}, e
+			}
+			found, err = hasTWText(ctx, base, older)
+		}
+		if err != nil || !found {
+			return TWTextResult{}, err
+		}
+	}
 	if maintenance {
-		return TWTextResult{Managed: true}, errors.New("请先在「台服简体化」中还原原版，再更新、修复或卸载游戏")
+		return TWTextResult{Managed: tracked, External: !tracked}, errors.New("请先在「台服简体化」中还原原版，再更新、修复或卸载游戏")
 	}
 	return runTWText(ctx, dataDir, dir, "guard", "")
+}
+
+func hasTWText(ctx context.Context, dir string, lock twLock) (bool, error) {
+	for _, f := range lock.Review.Files {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		path, err := unlinkedPath(dir, f.Path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		info, err := os.Stat(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		if info.Size() == f.PatchedSize {
+			h, err := fileHash(path)
+			if err != nil || h == f.PatchedSHA256 {
+				return h == f.PatchedSHA256, err
+			}
+		}
+	}
+	return false, nil
+}
+
+// RestoreTWFromFolder restores using the original owner's transaction,
+// including its path, version, manifest and per-file backup checks.
+func RestoreTWFromFolder(ctx context.Context, dataDir, dir, folder string) (TWTextResult, error) {
+	lock, err := reviewedTW()
+	if err != nil {
+		return TWTextResult{}, err
+	}
+	local, err := newTWSession(lock, dataDir, dir)
+	if err != nil {
+		return TWTextResult{}, err
+	}
+	return local.restoreFromFolder(ctx, folder)
+}
+
+func (s *twSession) restoreFromFolder(ctx context.Context, folder string) (TWTextResult, error) {
+	if !filepath.IsAbs(folder) {
+		return TWTextResult{}, errors.New("请选择包含 twtext 的原工具目录")
+	}
+	root, err := filepath.EvalSymlinks(folder)
+	if err != nil {
+		return TWTextResult{}, err
+	}
+	// Accept the application directory, twtext, or this installation's
+	// subfolder, including a selection inside its backups tree.
+	for path := root; path != filepath.Dir(path); path = filepath.Dir(path) {
+		if strings.EqualFold(filepath.Base(path), "twtext") {
+			owner := filepath.Join(path, twDirID(s.dir))
+			if rel, e := filepath.Rel(owner, root); !sameDir(root, path) && (e != nil || !filepath.IsLocal(rel)) {
+				return TWTextResult{}, errors.New("所选备份不属于当前台服目录")
+			}
+			root = filepath.Dir(path)
+			break
+		}
+	}
+	other, err := newTWSession(s.lock, root, s.dir)
+	if err != nil {
+		return TWTextResult{}, err
+	}
+	if active, err := twTracked(s.m.path()); err != nil {
+		return TWTextResult{}, err
+	} else if active {
+		// If this toolbox has its own installation record, never replace
+		// it with another tool's state. Accept only backups matching our
+		// recorded transactions, for example after moving the data folder.
+		if _, err := os.Lstat(other.m.path("pending_tx.json")); !os.IsNotExist(err) {
+			return TWTextResult{}, errors.New("所选目录有未完成的台服事务，请先核对原备份")
+		}
+		state, err := s.m.state()
+		if err != nil || state.TransactionID == "" {
+			return TWTextResult{}, errors.New("当前台服安装记录不完整，请先检查本地记录")
+		}
+		s.m.BackupDir = other.m.BackupRoot()
+		s.restoreFor = state.TransactionID
+		return s.run(ctx, "restore", "")
+	}
+	if _, err = unlinkedPath(root, "twtext/"+twDirID(s.dir)+"/state.json"); err != nil {
+		return TWTextResult{}, errors.New("未找到当前台服的安装记录，请选择含 twtext 的原工具目录")
+	}
+	other.externalOwner = s.m.path()
+	return other.run(ctx, "restore", "")
 }
 
 func twTracked(root string) (bool, error) {

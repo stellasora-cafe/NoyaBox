@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,7 +44,7 @@ type InstallStatus struct {
 	Files                            map[string]string
 	Modules                          map[string]bool
 	HasPatchedFiles, BackupComplete  bool
-	catalogChecked                   bool
+	catalogUnavailable               bool
 	verificationErr                  error
 	patchedCount, missingBackupCount int
 }
@@ -464,6 +465,7 @@ type ProtectedLaunchRequest struct {
 }
 type ProtectedLaunchDecision struct {
 	AllowLaunch, Restored bool
+	ExternalPatch         bool
 	RestoreTransactionID  string
 	Message, Warning      string
 	Probe                 ProbeResult
@@ -501,12 +503,11 @@ func (m *Manager) inspectCatalog(ctx context.Context, dir string) (InstallStatus
 		e = client.Cache(ctx, m.DataDir, r, nil)
 	}
 	if e != nil {
+		s.catalogUnavailable = true
 		s.Warnings = append(s.Warnings, "无法获取"+m.effectiveProfile().patchName()+"清单："+e.Error())
 		return s, nil
 	}
-	s, e = m.inspect(dir)
-	s.catalogChecked = true
-	return s, e
+	return m.inspect(dir)
 }
 func (m *Manager) PrepareProtectedLaunch(ctx context.Context, req ProtectedLaunchRequest) (*ProtectedLaunchDecision, error) {
 	engineMu.Lock()
@@ -528,20 +529,25 @@ func (m *Manager) PrepareProtectedLaunch(ctx context.Context, req ProtectedLaunc
 		PatchedCount:       s.patchedCount,
 		MissingBackupCount: s.missingBackupCount,
 	}
-	if !s.HasKnownManifests && s.State.GameDir == "" {
-		if profile.ID == "cnuncensor" || !m.HasRemoteURL() {
-			d.AllowLaunch = true
-			return d, nil
+	// Cached manifests, previous installs and the availability of a patch
+	// service do not establish that any live file is patched. Stock games
+	// still go through the launcher's normal installation checks.
+	if !s.HasPatchedFiles {
+		if profile.ID == "jploc" && !s.HasKnownManifests && s.State.GameDir == "" && s.Local.ResVer != "" {
+			checked, mismatch := checkJPCore(dir)
+			if mismatch || !checked && s.catalogUnavailable {
+				d.ExternalPatch = true
+				d.Message = "无法从清单确认日服文本和脚本为原版。请核对资源或选择原版备份还原。"
+				return d, ctx.Err()
+			}
 		}
-		if !s.catalogChecked {
-			d.Message = "缺少适用的" + profile.patchName() + "清单，无法核实游戏文件。请联网获取清单。" + strings.Join(s.Warnings, "；")
-			return d, nil
-		}
-	} else if !s.HasPatchedFiles && profile.ID != "cnuncensor" {
 		d.AllowLaunch = true
-		return d, nil
+		return d, ctx.Err()
 	}
 	d.Probe = m.ProbeClient.probe(ctx, req.GameDir, req.CheckCloudLatest)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	switch d.Probe.Status {
 	case ProbeMatch:
 		d.AllowLaunch = true
@@ -550,22 +556,44 @@ func (m *Manager) PrepareProtectedLaunch(ctx context.Context, req ProtectedLaunc
 		}
 	case ProbeUpdate:
 		d.Message = "检测到" + regionName(profile.GameTag) + "热更，请启动游戏更新资源。"
-		if req.CheckCloudLatest && m.HasRemoteURL() {
+		auto := req.AutoRestoreOnUpdate == nil || *req.AutoRestoreOnUpdate
+		if !auto && req.CheckCloudLatest && m.HasRemoteURL() {
 			if latest, err := m.RemoteClient.Latest(ctx); err == nil {
 				d.CloudLatestResVer = latest.ResVer
 				d.CloudMatchedRemote = latest.ResVer != "" && latest.ResVer == d.Probe.Remote.ResVer
 			}
 		}
-		if s.HasPatchedFiles && (req.AutoRestoreOnUpdate == nil || *req.AutoRestoreOnUpdate) {
-			var prep *RepairPrepResult
-			prep, e = m.prepareKnownBackups(ctx, dir, s)
-			if e == nil {
-				d.Restored = prep.PendingOfficialRepair == 0
-				if !d.Restored {
-					d.Message = fmt.Sprintf("检测到%s热更，仍有 %d 个%s文件缺少可用备份。可导入旧备份还原，或进入游戏完成更新。", regionName(profile.GameTag), prep.PendingOfficialRepair, profile.patchName())
-				}
-				e = m.finishRepair(dir)
+		if !d.HasCompleteBackup {
+			d.Message = fmt.Sprintf("检测到%s热更，有 %d 个%s文件缺少可用备份。请先导入原版备份。", regionName(profile.GameTag), d.MissingBackupCount, profile.patchName())
+			break
+		}
+		if auto {
+			// A launch is all-or-nothing. A repair may leave work to the CDN,
+			// but a launch must never leave a partially restored patch.
+			current, err := m.inspect(dir)
+			if err != nil {
+				return nil, err
 			}
+			if current.Local != s.Local || current.State.TransactionID != s.State.TransactionID ||
+				current.State.ReleaseID != s.State.ReleaseID || !maps.Equal(current.State.Files, s.State.Files) ||
+				!maps.Equal(current.Files, s.Files) ||
+				current.patchedCount != s.patchedCount || current.missingBackupCount != 0 ||
+				current.State.ResVer != current.Local.ResVer || current.State.GameVersion != current.Local.GameVersion {
+				return nil, errors.New("资源版本或补丁已变化，已停止自动还原。请核对游戏文件和备份")
+			}
+			if _, err = m.restore(ctx, dir, current); err != nil {
+				return nil, err
+			}
+			for path, file := range current.State.Files {
+				dest, err := profile.target(dir, path)
+				if err != nil {
+					return nil, err
+				}
+				if err = verifyHash(dest, file.OriginalSHA256); err != nil {
+					return nil, evidence.WithFile(fmt.Errorf("还原后原版文件校验失败：%w", err), evidence.File{Path: path})
+				}
+			}
+			d.Restored = true
 		}
 	case ProbeMaintenance:
 		d.AllowLaunch = req.AllowOnUnknown

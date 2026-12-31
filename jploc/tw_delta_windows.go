@@ -21,8 +21,17 @@ import (
 // This format is pinned by the client. Only the reviewed TW text and font delta and its exact
 // inputs are accepted. No JP/CN feeds, executable payloads, or signing keys.
 //
-//go:embed baselines/tw-text.json
+//go:embed baselines/tw-text-231.json
 var twLockJSON []byte
+
+// Keep the previous baseline for clients that still need to remove r4,
+// including an interrupted removal during the official resource update.
+//
+//go:embed baselines/tw-text.json
+var previousTWLockJSON []byte
+
+const previousTWID = "tw-2.3.0-2612241425-r4"
+const currentTWID = "tw-2.3.1-2612291823-r5"
 
 type twRecord struct {
 	File
@@ -152,7 +161,7 @@ func (lock twLock) profile() (Profile, error) {
 		}
 		p.textTargets[f.Path] = true
 	}
-	if (nUI != 0 || r.ID == "tw-2.3.0-2612241425-r4") && nUI != 13 {
+	if (nUI != 0 || r.ID == previousTWID || r.ID == currentTWID) && nUI != 13 {
 		return Profile{}, errors.New("启动文字、地图、字体与样式需要一起校验")
 	}
 	return p, r.release().Manifest.validateFor(p)
@@ -182,7 +191,14 @@ func reviewedTW() (twLock, error) {
 	return lock, err
 }
 
-// TWTextPackageName is the only package accepted by this build.
+func previousTW() (twLock, error) {
+	var lock twLock
+	err := json.Unmarshal(previousTWLockJSON, &lock)
+	return lock, err
+}
+
+// TWTextPackageName is the current package. Sessions with an older game
+// or installation record use their own pinned review.
 func TWTextPackageName() string {
 	lock, err := reviewedTW()
 	if err != nil || !validSegment(lock.Review.ID) {

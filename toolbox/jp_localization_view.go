@@ -238,8 +238,10 @@ func (p *panel) pickLoc(folder bool, action string) {
 	if action == locExternal {
 		opts.Title = "选择外部备份目录"
 	}
-	if p.region == regionTW {
+	if p.region == regionTW && !folder {
 		opts.Filters = []mygo.FileFilter{{Name: "台服简体化差异包", Extensions: []string{"twp"}}}
+	} else if p.region == regionTW && action == locExternal {
+		opts.Title = "选择含 twtext 的原工具目录，校验并还原台服原版"
 	} else if !folder {
 		opts.Filters = []mygo.FileFilter{{Name: meta.pageTitle + "离线包 (ZIP)", Extensions: []string{"zip"}}}
 	}
@@ -749,7 +751,7 @@ func (p *panel) locContent(importOpen, maintenanceOpen *ui.Signal[bool]) {
 					next.JPLocProtectedLaunch = protected
 					p.savePatchSettings(region, next)
 				})
-				ui.Textf("检测到%s有新热更时，会先弹窗引导您一键还原原版并进入游戏更新。原版备份存放在启动器同目录 %s。", meta.regionName, meta.backupFolderName).Style(style.Width(style.Fill), style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+				ui.Text("检测到热更新时，先自动还原并校验原版，再启动游戏。备份缺失或文件有冲突时会暂停启动。").Style(style.Width(style.Fill), style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 			})
 		})
 

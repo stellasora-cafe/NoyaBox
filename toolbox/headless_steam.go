@@ -146,7 +146,8 @@ func tryHeadlessSteamLaunch(ctx context.Context, dataDir, region string, protect
 		return false
 	}
 	if profile.id == regionTW {
-		if warning, err := protectTWLaunch(ctx, dataDir, directory); err != nil || warning != "" || deps.gameRunning(profile, directory) || ctx.Err() != nil {
+		d, err := prepareTWLaunch(ctx, dataDir, directory)
+		if err != nil || (!d.Restored && (!d.AllowLaunch || d.Warning != "")) || deps.gameRunning(profile, directory) || ctx.Err() != nil {
 			return false // Let the normal window display any decision or warning.
 		}
 	}

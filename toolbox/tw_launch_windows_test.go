@@ -44,14 +44,14 @@ func TestTWLaunchDecisions(t *testing.T) {
 				}
 			}
 			_, restore := v.Find(locRestoreForUpdate)
-			if tc.kind == decisionHotfixAskRestore {
-				if !restore || p.launchDecision.restoreID != "checked" || !strings.Contains(p.launchDecision.detail, "2612300000") {
+			if tc.missing == 0 {
+				if !restore || p.launchDecision.restoreID != "checked" || tc.status == jploc.ProbeUpdate && !strings.Contains(p.launchDecision.detail, "2612300000") {
 					t.Fatal(v.Texts())
 				}
 				clickDashboard(t, v, "暂不启动")
 			} else {
-				if restore {
-					t.Fatal("unsafe restore")
+				if restore || !v.HasText("选择备份并还原") {
+					t.Fatal("unsafe or unreachable restore")
 				}
 				clickDashboard(t, v, "前往台服简体化")
 				if !p.locPage {

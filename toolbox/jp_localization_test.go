@@ -153,11 +153,11 @@ func TestLocProtectedLaunch(t *testing.T) {
 		{"bili-missing-backup", regionBili, true, true, false, jploc.ProtectedLaunchDecision{PatchedCount: 1, MissingBackupCount: 1, Probe: jploc.ProbeResult{Status: jploc.ProbeUpdate}}, "使用修复功能", decisionHotfixMissingBackup},
 		{"disabled", regionJP, false, false, true, jploc.ProtectedLaunchDecision{}, "", 0},
 		{"match", regionJP, true, true, true, jploc.ProtectedLaunchDecision{AllowLaunch: true, Warning: "备份缺失", Probe: jploc.ProbeResult{Status: jploc.ProbeMatch}}, "备份缺失", 0},
-		{"update-without-known-patched-files", regionJP, true, true, false, jploc.ProtectedLaunchDecision{Probe: jploc.ProbeResult{Status: jploc.ProbeUpdate, Remote: jploc.RemoteInfo{ResVer: "2612041400"}}}, "您可以启动游戏，在游戏内完成资源更新", decisionHotfix},
+		{"update-without-known-patched-files", regionJP, true, true, true, jploc.ProtectedLaunchDecision{Probe: jploc.ProbeResult{Status: jploc.ProbeUpdate, Remote: jploc.RemoteInfo{ResVer: "2612041400"}}}, "", 0},
 		{"update-ask-restore-adapting", regionJP, true, true, false, jploc.ProtectedLaunchDecision{HasCompleteBackup: true, PatchedCount: 10, Probe: jploc.ProbeResult{Status: jploc.ProbeUpdate, Remote: jploc.RemoteInfo{ResVer: "2611251758"}}}, "是否先一键还原为日服原版", decisionHotfixAskRestore},
 		{"update-ask-restore-synced", regionJP, true, true, false, jploc.ProtectedLaunchDecision{HasCompleteBackup: true, PatchedCount: 10, CloudMatchedRemote: true, CloudLatestResVer: "2611251758", Probe: jploc.ProbeResult{Status: jploc.ProbeUpdate, Remote: jploc.RemoteInfo{ResVer: "2611251758"}}}, "最新版汉化也已同步上线", decisionHotfixAskRestore},
 		{"update-missing-backup", regionJP, true, true, false, jploc.ProtectedLaunchDecision{HasCompleteBackup: false, MissingBackupCount: 106, PatchedCount: 106, Probe: jploc.ProbeResult{Status: jploc.ProbeUpdate}}, "106 个汉化文件缺少本工具箱备份", decisionHotfixMissingBackup},
-		{"restored-ready", regionJP, true, true, false, jploc.ProtectedLaunchDecision{Restored: true, Probe: jploc.ProbeResult{Status: jploc.ProbeUpdate}}, "已为您无损还原日服原版文件", decisionRestoredReady},
+		{"restored-ready", regionJP, true, true, true, jploc.ProtectedLaunchDecision{Restored: true, Probe: jploc.ProbeResult{Status: jploc.ProbeUpdate}}, "已自动还原并校验日服原版", 0},
 		{"unknown", regionJP, true, true, false, jploc.ProtectedLaunchDecision{Probe: jploc.ProbeResult{Status: jploc.ProbeUnknown}}, "检查网络", decisionProbeUnknown},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -166,7 +166,7 @@ func TestLocProtectedLaunch(t *testing.T) {
 			if (err == nil) != tc.allow || (g.request != nil) != tc.called {
 				t.Fatalf("request=%v err=%v", g.request, err)
 			}
-			if r := g.request; r != nil && (r.GameDir != "game" || r.AllowOnUnknown || r.AutoRestoreOnUpdate == nil || *r.AutoRestoreOnUpdate || !r.CheckCloudLatest) {
+			if r := g.request; r != nil && (r.GameDir != "game" || r.AllowOnUnknown || r.AutoRestoreOnUpdate == nil || !*r.AutoRestoreOnUpdate || r.CheckCloudLatest) {
 				t.Fatal(r)
 			}
 			if err != nil {
@@ -241,7 +241,7 @@ func TestLocMaintenanceLaunchAndStatus(t *testing.T) {
 				theme: func(bool) *ui.Theme { return ui.DarkTheme() }, launchDecision: decision,
 			}
 			v := ui.NewTester(p.view, launcherWidth, launcherHeight)
-			for _, label := range []string{tc.title, "取消", "前往" + tc.patchPage, "仍要启动游戏"} {
+			for _, label := range []string{tc.title, "取消", "前往" + tc.patchPage} {
 				if _, ok := v.Find(label); !ok {
 					t.Fatalf("maintenance dialog missing %q", label)
 				}

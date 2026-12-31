@@ -33,6 +33,45 @@ type localResource struct {
 	size int64
 }
 
+// When a JP catalog is unavailable or behind, a missing installation
+// record alone cannot distinguish a clean game from an external patch.
+// Use the game's own checksums only to detect a mismatch, never as a
+// source of permission to replace files.
+func checkJPCore(dir string) (checked, mismatch bool) {
+	manifest, err := unlinkedPath(dir, "Persistent_Store/ss_win.mani")
+	if err != nil {
+		return false, false
+	}
+	data, err := os.ReadFile(manifest)
+	if err != nil {
+		return false, false
+	}
+	index := localResources(data)
+	checked = true
+	for _, name := range []string{"Persistent_Store/Tables/data.arcx", "Persistent_Store/Scripts/lua.arcx"} {
+		row := index[strings.ToLower(name)]
+		if len(row.hash) != md5.Size*2 || row.size <= 0 {
+			checked = false
+			continue
+		}
+		path, err := unlinkedPath(dir, name)
+		if err != nil {
+			return false, true
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			return false, true
+		}
+		h := md5.New()
+		n, err := io.Copy(h, f)
+		f.Close()
+		if err != nil || n != row.size || !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), row.hash) {
+			return false, true
+		}
+	}
+	return checked, false
+}
+
 func localResources(data []byte) map[string]localResource {
 	out := map[string]localResource{}
 	for line := range strings.SplitSeq(string(data), "\n") {

@@ -214,7 +214,6 @@ const (
 	decisionHotfixMissingBackup
 	decisionRestoredReady
 	decisionProbeMaintenance
-	decisionHotfix
 	decisionCheckTW
 )
 
@@ -226,6 +225,7 @@ type launchDecision struct {
 	diagnostic         string
 	restored           bool
 	canRestore         bool
+	canImportBackup    bool
 	cloudMatchedRemote bool
 	remoteResVer       string
 	restoreID          string
@@ -247,11 +247,10 @@ func protectLocLaunch(ctx context.Context, m locGuard, region launcherRegion, en
 	if !enabled || !region.supportsPatch() {
 		return "", nil
 	}
-	noAutoRestore := false
+	autoRestore := true
 	d, err := m.PrepareProtectedLaunch(ctx, jploc.ProtectedLaunchRequest{
 		GameDir:             dir,
-		AutoRestoreOnUpdate: &noAutoRestore,
-		CheckCloudLatest:    true,
+		AutoRestoreOnUpdate: &autoRestore,
 	})
 	return locLaunchDecision(ctx, region, d, err)
 }
@@ -265,7 +264,7 @@ func locLaunchDecision(ctx context.Context, region launcherRegion, d *jploc.Prot
 	}
 	if err != nil {
 		if region == regionTW {
-			return "", &launchDecision{kind: decisionCheckTW, title: "请检查台服简体化", detail: "本地文件或备份状态已变化。请前往「台服简体化」检查，必要时还原原版。", cause: evidence.Capture(err), diagnostic: evidence.Clean(err.Error())}
+			return "", &launchDecision{kind: decisionCheckTW, title: "请检查台服简体化", detail: "本地文件或备份状态已变化，已暂停启动。若使用独立版安装，可直接选择含 twtext 的原工具目录还原。", cause: evidence.Capture(err), diagnostic: evidence.Clean(err.Error())}
 		}
 		return "", fmt.Errorf("启动保护检测未完成：%w", err)
 	}
@@ -273,12 +272,7 @@ func locLaunchDecision(ctx context.Context, region launcherRegion, d *jploc.Prot
 		return d.Warning, nil
 	}
 	if d.Restored {
-		return "", &launchDecision{
-			kind:     decisionRestoredReady,
-			title:    "已还原为" + meta.originalName,
-			detail:   fmt.Sprintf("已为您无损还原%s文件。现在可以直接启动游戏完成资源热更；更新完毕退出游戏后，再回到「%s」即可一键%s。", meta.originalName, meta.pageTitle, meta.restoreVerb),
-			restored: true,
-		}
+		return "检测到热更新，已自动还原并校验" + meta.originalName + "，请在游戏内完成更新。", nil
 	}
 	if d.Probe.Status == jploc.ProbeUpdate {
 		remoteVer := d.Probe.Remote.ResVer
@@ -287,12 +281,7 @@ func locLaunchDecision(ctx context.Context, region launcherRegion, d *jploc.Prot
 			verNote = fmt.Sprintf("（资源版本 %s）", remoteVer)
 		}
 		if d.PatchedCount == 0 {
-			return "", &launchDecision{
-				kind:         decisionHotfix,
-				title:        "检测到" + meta.regionName + "热更新",
-				detail:       fmt.Sprintf("%s已发布新的热更新%s。您可以启动游戏，在游戏内完成资源更新。", meta.regionName, verNote),
-				remoteResVer: remoteVer,
-			}
+			return "", nil
 		}
 		if d.HasCompleteBackup && d.MissingBackupCount == 0 {
 			var body strings.Builder
@@ -320,20 +309,36 @@ func locLaunchDecision(ctx context.Context, region launcherRegion, d *jploc.Prot
 			missing = d.PatchedCount
 		}
 		if region == regionTW {
+			detail := fmt.Sprintf("有 %d 个原版备份缺失或损坏。请找回原备份后再还原。", missing)
+			if d.ExternalPatch {
+				detail = fmt.Sprintf("已核对 %d 个简体化文件，备份由原安装工具保管。请选择含 twtext 的原工具目录，校验并还原后再更新游戏。", d.PatchedCount)
+			}
 			return "", &launchDecision{
 				kind: decisionHotfixMissingBackup, title: "检测到台服热更新",
-				detail: fmt.Sprintf("有 %d 个原版备份缺失或损坏。请找回备份，在「台服简体化」还原原版后再更新。", missing),
+				detail: detail,
 			}
 		}
 		var body strings.Builder
 		fmt.Fprintf(&body, "%s已发布新的热更新%s，但当前目录有 %d 个%s文件缺少本工具箱备份，暂时无法一键自动还原。\n\n", meta.regionName, verNote, missing, meta.noun)
-		fmt.Fprintf(&body, "您可以前往「%s」导入旧版备份还原或使用修复功能，也可以直接启动游戏在游戏内完成资源更新。", meta.pageTitle)
+		body.WriteString("请选择原版备份目录还原，或在工具箱使用修复功能。还原前不会启动游戏。")
 		return "", &launchDecision{
 			kind:         decisionHotfixMissingBackup,
 			title:        "检测到" + meta.regionName + "热更新",
 			detail:       body.String(),
 			remoteResVer: remoteVer,
 		}
+	}
+	paused := &launchDecision{
+		kind: decisionProbeUnknown, title: "暂无法核对" + meta.regionName + "版本",
+		detail: "请检查网络后重试，或先还原原版再启动游戏。",
+		cause:  d.Probe.Cause, diagnostic: evidence.Clean(d.Message),
+		canRestore:      d.PatchedCount > 0 && d.HasCompleteBackup && d.MissingBackupCount == 0,
+		restoreID:       d.RestoreTransactionID,
+		canImportBackup: d.MissingBackupCount > 0,
+	}
+	if region == regionJP && d.ExternalPatch && d.Message != "" {
+		paused.detail = d.Message
+		paused.canImportBackup = true
 	}
 	if d.Probe.Status == jploc.ProbeMaintenance {
 		detail := fmt.Sprintf("%s官方服务器正在维护，维护期间可能推送热更新。为避免热更新与现有%s文件冲突，本次启动已暂停。", meta.regionName, meta.noun)
@@ -342,24 +347,12 @@ func locLaunchDecision(ctx context.Context, region launcherRegion, d *jploc.Prot
 		} else if cloudDetail := d.Probe.Remote.Detail; cloudDetail != "" {
 			detail += "\n\n" + cloudDetail
 		}
-		return "", &launchDecision{
-			kind:   decisionProbeMaintenance,
-			title:  meta.regionName + "服务器维护中",
-			detail: detail,
-		}
+		paused.kind = decisionProbeMaintenance
+		paused.title = meta.regionName + "服务器维护中"
+		paused.detail = detail
+		paused.diagnostic = ""
 	}
-	if region == regionTW {
-		return "", &launchDecision{
-			kind: decisionProbeUnknown, title: "暂无法核对台服版本",
-			detail: "请检查网络后重试，或在「台服简体化」还原原版后启动。", cause: d.Probe.Cause, diagnostic: evidence.Clean(d.Message),
-		}
-	}
-	return "", &launchDecision{
-		kind:   decisionProbeUnknown,
-		title:  "暂无法核对" + meta.regionName + "版本",
-		detail: "请检查网络后重试，或确认无需更新后继续启动游戏。",
-		cause:  d.Probe.Cause, diagnostic: evidence.Clean(d.Message),
-	}
+	return "", paused
 }
 
 func prepareLocRepair(ctx context.Context, m locGuard, dir string, progress func(string, int, int)) (*jploc.RepairPrepResult, error) {

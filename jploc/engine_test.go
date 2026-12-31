@@ -1,6 +1,7 @@
 package jploc
 
 import (
+	"crypto/md5"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -456,6 +457,21 @@ func TestRepairDamagedInstallation(t *testing.T) {
 	_, err = m.verifiedBackup(req.GameDir, result.State.Files[rel.Files[0].Path])
 	must(t, err)
 }
+func TestJPUntrackedCoreWhileCatalogOffline(t *testing.T) {
+	m, req, _ := fixture(t)
+	m.RemoteClient.BaseURL = "http://127.0.0.1:1"
+	put(t, req.GameDir, "Persistent_Store/ss_win.mani", fmt.Sprintf("$RES_VER:1234\n$GAME_VER:2.1.0\ndata.arcx|%x|4|@TAB|\nlua.arcx|%x|3|@SCR|\n", md5.Sum([]byte("data")), md5.Sum([]byte("lua"))))
+	put(t, req.GameDir, "Persistent_Store/Tables/data.arcx", "data")
+	for _, body := range []string{"lua", "mod"} {
+		put(t, req.GameDir, "Persistent_Store/Scripts/lua.arcx", body)
+		d, err := m.PrepareProtectedLaunch(t.Context(), ProtectedLaunchRequest{GameDir: req.GameDir})
+		must(t, err)
+		if d.AllowLaunch != (body == "lua") || d.Restored || d.ExternalPatch != (body == "mod") {
+			t.Fatal(body, d)
+		}
+	}
+}
+
 func TestFirstLaunchCatalog(t *testing.T) {
 	m, req, rel := fixture(t)
 	put(t, req.GameDir, rel.Files[0].Path, "patched tables")
@@ -499,15 +515,12 @@ func TestProtectedLaunchWithLaggingCatalog(t *testing.T) {
 		name        string
 		upstream    upstream
 		catalogDown bool
-		status      ProbeStatus
-		allow       bool
-		message     string
 	}{
-		{name: "matches official", status: ProbeMatch, allow: true},
-		{name: "official hotfix", upstream: upstream{rev: 153}, status: ProbeUpdate, message: "检测到日服热更"},
-		{name: "official maintenance", upstream: upstream{serverStatus: 1}, status: ProbeMaintenance, message: "官方服务器维护中"},
-		{name: "official probe unknown", upstream: upstream{offline: true}, status: ProbeUnknown, message: "服务器状态或修订号异常"},
-		{name: "cloud manifest unavailable", catalogDown: true, message: "缺少适用的汉化清单"},
+		{name: "matches official"},
+		{name: "official hotfix", upstream: upstream{rev: 153}},
+		{name: "official maintenance", upstream: upstream{serverStatus: 1}},
+		{name: "official probe unknown", upstream: upstream{offline: true}},
+		{name: "cloud manifest unavailable", catalogDown: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, req, rel := fixture(t)
@@ -534,11 +547,10 @@ func TestProtectedLaunchWithLaggingCatalog(t *testing.T) {
 
 			d, err := m.PrepareProtectedLaunch(t.Context(), ProtectedLaunchRequest{GameDir: req.GameDir, CheckCloudLatest: true})
 			must(t, err)
-			if d.AllowLaunch != tc.allow || d.Probe.Status != tc.status || !strings.Contains(d.Message, tc.message) ||
-				strings.Contains(d.Message, "请联网获取清单") != tc.catalogDown || d.PatchedCount != 0 || d.Restored {
+			if d.AllowLaunch == tc.catalogDown || d.Probe.Source != "" || d.PatchedCount != 0 || d.Restored {
 				t.Fatalf("unexpected launch decision: %+v", d)
 			}
-			if tc.allow && (d.Message != "" || d.Warning != "") {
+			if d.AllowLaunch && (d.Message != "" || d.Warning != "") {
 				t.Fatalf("unexpected launch notice: %+v", d)
 			}
 		})

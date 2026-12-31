@@ -133,12 +133,12 @@ func TestCNCloudDefaultAndOfflineLaunch(t *testing.T) {
 		t.Fatalf("JP launch should require a manifest: %+v", check)
 	}
 
-	cn.ProbeClient.UpstreamURL = cnServer(t, 152)
+	cn.ProbeClient.UpstreamURL = cnServer(t, 153)
 	must(t, writeJSON(cn.path("state.json"), State{GameDir: dir, ReleaseID: "cn", ResVer: "1234"}))
 	check, err = cn.PrepareProtectedLaunch(t.Context(), req)
 	must(t, err)
-	if !check.AllowLaunch || check.Probe.Status != ProbeMatch {
-		t.Fatalf("CN launch did not probe upstream with tracked state: %+v", check)
+	if !check.AllowLaunch || check.Probe.Source != "" {
+		t.Fatalf("CN launch probed upstream with empty state: %+v", check)
 	}
 
 	must(t, cn.clear())
@@ -149,8 +149,8 @@ func TestCNCloudDefaultAndOfflineLaunch(t *testing.T) {
 	must(t, src.Cache(t.Context(), cn.DataDir, release, nil))
 	check, err = cn.PrepareProtectedLaunch(t.Context(), req)
 	must(t, err)
-	if !check.AllowLaunch || check.Probe.Status != ProbeMatch {
-		t.Fatalf("CN launch did not probe upstream with a cached manifest: %+v", check)
+	if !check.AllowLaunch || check.Probe.Source != "" {
+		t.Fatalf("CN launch probed upstream with only a cached manifest: %+v", check)
 	}
 }
 

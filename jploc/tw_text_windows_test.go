@@ -135,10 +135,40 @@ func TestTWTextBindingsStayPinned(t *testing.T) {
 	}
 }
 
+func TestTWPreviousReviewRemainsRestorable(t *testing.T) {
+	current, err := reviewedTW()
+	must(t, err)
+	older, err := previousTW()
+	must(t, err)
+	if older.Review.ID != previousTWID || current.Review.ID != currentTWID {
+		t.Fatal("review order")
+	}
+	dir := game(t)
+	put(t, dir, "game-launcher-config.json", `{"tag":"StellaSora_TW","version":"2.0.0"}`)
+	put(t, dir, "prefs.dat", "LOCAL_SERVER_RESOURCE_VERSION:165\nLOCAL_CLIENT_VERSION:2.0.0\nLOCAL_GAME_VERSION:2.3.0\nLOCAL_BIN_DIFF_PATCH_RESOURCE_VERSION:16")
+	s, err := newTWSession(current, t.TempDir(), dir)
+	must(t, err)
+	if s.lock.Review.ID != previousTWID {
+		t.Fatal("lost r4 recovery")
+	}
+	put(t, dir, "prefs.dat", "LOCAL_SERVER_RESOURCE_VERSION:167\nLOCAL_CLIENT_VERSION:2.0.0\nLOCAL_GAME_VERSION:2.3.1\nLOCAL_BIN_DIFF_PATCH_RESOURCE_VERSION:17")
+	latest, err := newTWSession(current, s.m.DataDir, dir)
+	must(t, err)
+	if latest.lock.Review.ID != currentTWID {
+		t.Fatal("stale r4 review after update")
+	}
+	must(t, writeJSON(s.m.path("state.json"), State{GameDir: dir, ResVer: older.Review.Res, ReleaseID: previousTWID}))
+	recovering, err := newTWSession(current, s.m.DataDir, dir)
+	must(t, err)
+	if recovering.lock.Review.ID != previousTWID {
+		t.Fatal("lost previous transaction during update")
+	}
+}
+
 func TestTWOfficialCNSubtitleLengths(t *testing.T) {
 	lock, err := reviewedTW()
 	must(t, err)
-	if lock.Review.ID != "tw-2.3.0-2612241425-r4" {
+	if lock.Review.ID != currentTWID {
 		t.Fatal(lock.Review.ID)
 	}
 	pairs, changed := 0, 0
