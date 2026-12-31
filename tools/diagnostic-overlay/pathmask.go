@@ -26,6 +26,27 @@ func installPathMasks(dir string) error {
 		}},
 		{"ui/mask.go", [][2]string{
 			{"\te.keepMask(key, img)", "\timg.PathMask = true\n\te.keepMask(key, img)"},
+			// A popup's closing animation visits the same shapes next time
+			// it opens. Extend only the weak index, never the pixel lifetime.
+			{"type pathClip struct {", "type pathClip struct {\n\tpath bool"},
+			{"&pathClip{img: weak.Make(img),", "&pathClip{path: img.PathMask, img: weak.Make(img),"},
+			{"if img := c.img.Value(); img != nil {", `if img := c.img.Value(); img != nil {
+			// For a path the normal sweep would have forgotten, share
+			// just its pixels. Keep the original sequence of texture IDs
+			// so clip slots and sampling coordinates stay unchanged.
+			if c.path && c.used+1 < ps.swept {
+				img = scene.NewImageRGBA(img.W, img.H, img.Pix)
+				img.PathMask = true
+				c.img = weak.Make(img)
+			}`},
+			{"for k, c := range ps.clips {\n\t\t\tif c.used+1 < e.paints {", `// Keep a short history for repeating transitions. Above the
+		// budget revert to the normal sweep for the entire paint.
+		remember := len(ps.clips) <= 64
+		for k, c := range ps.clips {
+			if remember && c.path && c.used+96 >= e.paints {
+				continue
+			}
+			if c.used+1 < e.paints {`},
 		}},
 		{"internal/gpu/transform.go", [][2]string{
 			{"image  *scene.Image\n\t// frame", "image  *scene.Image\n\tborrowed bool\n\t// frame"},
@@ -61,5 +82,6 @@ func installPathMasks(dir string) error {
 		}
 	}
 	copyFile("tools/diagnostic-overlay/pathmask_test.txt", filepath.Join(dir, "internal/gpu/noyabox_pathmask_test.go"))
+	copyFile("tools/diagnostic-overlay/pathhistory_test.txt", filepath.Join(dir, "ui/noyabox_pathhistory_test.go"))
 	return nil
 }

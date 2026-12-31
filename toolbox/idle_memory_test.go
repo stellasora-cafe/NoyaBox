@@ -11,6 +11,25 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestIdleMemoryThreshold(t *testing.T) {
+	const mib = 1 << 20
+	for _, tc := range []struct {
+		free, objects, live uint64
+		want                bool
+	}{
+		{0, 256, 256, false}, // A large but stable live set.
+		{7, 64, 72, false},   // Sweeping reduced the object count.
+		{24, 95, 72, false},
+		{24, 96, 72, true},
+		{48, 32, 40, true},
+		{5, 119, 68, true}, // A switch burst with reused path masks.
+	} {
+		if got := shouldReturnHeap(tc.free*mib, tc.objects*mib, tc.live*mib); got != tc.want {
+			t.Errorf("free=%d objects=%d live=%d MiB: got %t, want %t", tc.free, tc.objects, tc.live, got, tc.want)
+		}
+	}
+}
+
 func TestIdleMemoryInputAndCooldown(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p := dashboardPanel(t)

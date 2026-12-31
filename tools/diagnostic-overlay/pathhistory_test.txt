@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: MIT
+package ui
+
+import (
+	"runtime"
+	"testing"
+
+	"github.com/egoist/mygo/internal/scene"
+)
+
+func TestNoyaPathHistory(t *testing.T) {
+	e := &engine{paints: 1}
+	img := scene.NewImageRGBA(12, 8, make([]byte, 12*8*4))
+	img.PathMask = true
+	e.keepMask(1, img)
+	e.keepMask(2, scene.NewImageRGBA(1, 1, make([]byte, 4)))
+	e.paints = 48
+	e.keptMask(0) // A miss normally forgets everything older than one paint.
+	fresh := e.keptMask(1)
+	if fresh == nil || fresh == img || !fresh.PathMask || &fresh.Pix[0] != &img.Pix[0] || e.keptMask(2) != nil {
+		t.Fatal("only immutable paths should survive the sweep")
+	}
+	if e.keptMask(1) != fresh {
+		t.Fatal("active path changed texture identity")
+	}
+	e.paints += 97
+	e.keptMask(0)
+	if e.keptMask(1) != nil {
+		t.Fatal("old shape remained indexed")
+	}
+	for key := range uint64(65) {
+		e.keepMask(key+1, img)
+	}
+	e.paints += 3
+	e.keptMask(0)
+	if len(e.pathState().clips) != 0 {
+		t.Fatal("over-budget sweep retained stale keys")
+	}
+	runtime.KeepAlive(fresh)
+	runtime.KeepAlive(img)
+}
+
+func TestNoyaPathHistoryIsWeak(t *testing.T) {
+	e := &engine{paints: 1}
+	img := scene.NewImageRGBA(1024, 768, make([]byte, 1024*768*4))
+	img.PathMask = true
+	e.keepMask(1, img)
+	e.paints += 10
+	e.keptMask(0)
+	runtime.KeepAlive(img)
+	runtime.GC()
+	runtime.GC()
+	if e.keptMask(1) != nil {
+		t.Fatal("transition history pinned the mask")
+	}
+}

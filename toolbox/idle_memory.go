@@ -17,7 +17,7 @@ const (
 	heapIdleDelay   = 15 * time.Second
 	heapHiddenDelay = 31 * time.Second // Allow MyGo's 30s hidden-device teardown first.
 	heapCooldown    = time.Minute
-	heapThreshold   = 64 << 20
+	heapThreshold   = 48 << 20
 )
 
 // Only the UI thread reads the window and panel. The worker checks the
@@ -45,7 +45,10 @@ func heapPressure() bool {
 		{Name: "/gc/heap/live:bytes"},
 	}
 	metrics.Read(samples)
-	free, objects, live := samples[0].Value.Uint64(), samples[1].Value.Uint64(), samples[2].Value.Uint64()
+	return shouldReturnHeap(samples[0].Value.Uint64(), samples[1].Value.Uint64(), samples[2].Value.Uint64())
+}
+
+func shouldReturnHeap(free, objects, live uint64) bool {
 	growth := objects - min(objects, live)
 	return free+growth >= heapThreshold
 }
