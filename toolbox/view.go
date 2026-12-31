@@ -144,6 +144,7 @@ func (p *panel) view() {
 	ctx := ui.Current()
 	ctx.SetMenuPresentation(ui.PopoverMenus)
 	p.bindView()
+	p.watchMemory(ctx)
 	v := p.signals
 	ui.Dynamic(func() { v.dark.Get(); p.launcherView() })
 	p.updateNotesView()

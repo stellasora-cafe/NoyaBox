@@ -61,6 +61,7 @@ type filters struct {
 	character        int
 }
 type viewSignals struct {
+	memory        idleMemory
 	reportVersion *ui.Signal[int]
 	campSignals
 	updateReady                                        *ui.Signal[updateOffer]
@@ -143,6 +144,12 @@ func (p *panel) publish() {
 	v := p.signals
 	if v == nil {
 		return
+	}
+	if m := &v.memory; m.ctx != nil {
+		if busy := p.memoryBusy(); busy != m.blocked {
+			m.blocked = busy
+			m.activity()
+		}
 	}
 	bind(&v.reportVersion, p.reportVersion)
 	bind(&v.region, p.region)
