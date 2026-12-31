@@ -3,8 +3,6 @@ package jploc
 import (
 	"archive/zip"
 	"context"
-	"crypto/ed25519"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,75 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 )
-
-// Each revision is a cumulative overlay against the original adaptive pack.
-// The signed channel contains data only. It cannot replace the runtime.
-const jpPublisher = "qlVZpNEdSH4XeJ2IUEuLBzSIcebVJGccSMRRM_gG_nA"
-
-type signedUpdate struct{ Payload, Signature []byte }
-type updateFile struct {
-	File
-	Fonts, Base string
-}
-type patchUpdate struct {
-	Schema, Revision               int
-	Region, Game, Baseline, SHA256 string
-	Size                           int64
-	Parts                          []string
-	Common                         map[string]string
-	Files                          []updateFile
-}
-
-func verifyUpdate(data []byte) (patchUpdate, error) {
-	return NewManager("").verifyUpdate(data)
-}
-func (m *Manager) verifyUpdate(data []byte) (patchUpdate, error) {
-	var env signedUpdate
-	var u patchUpdate
-	k, err := base64.RawURLEncoding.DecodeString(jpPublisher)
-	if err != nil || json.Unmarshal(data, &env) != nil || !ed25519.Verify(k, env.Payload, env.Signature) {
-		return u, errors.New("日服补丁更新签名无效")
-	}
-	p := JPProfile()
-	if json.Unmarshal(env.Payload, &u) != nil || u.Schema != 1 || u.Revision < 1 || u.Region != "JP" || u.Game != m.AdaptiveInfo().Game || u.Baseline != m.adaptiveInputs()[0].hash || u.Size <= 0 || u.Size > 2<<30 || !digest.MatchString(u.SHA256) || int64(len(u.Parts)) != (u.Size+adaptiveChunk-1)/adaptiveChunk || len(u.Files) == 0 {
-		return u, errors.New("不兼容的日服热更清单")
-	}
-	for _, h := range u.Parts {
-		if !digest.MatchString(h) {
-			return u, errors.New("无效分片")
-		}
-	}
-	for path, h := range u.Common {
-		if p.ValidateRelativeTargetPath(path) != nil || !digest.MatchString(h) {
-			return u, errors.New("热更依赖无效")
-		}
-	}
-	for _, fonts := range []string{"on", "off"} {
-		files := []File{}
-		for _, f := range u.Files {
-			if !digest.MatchString(f.Base) || f.PatchedSize <= 0 || f.PatchedSize > 512<<20 || (f.Fonts != "" && f.Fonts != "on" && f.Fonts != "off") {
-				return u, errors.New("无效热更文件")
-			}
-			if f.Fonts == "" || f.Fonts == fonts {
-				files = append(files, f.File)
-			}
-		}
-		if err := (Manifest{ManifestVersion: 1, GameVersion: u.Game, ResVer: "1", Files: files}).validateFor(p); err != nil {
-			return u, err
-		}
-	}
-	return u, nil
-}
-
-func updateNumber(id string) int {
-	_, s, _ := strings.Cut(id, "-hotfix")
-	n, _ := strconv.Atoi(s)
-	return n
-}
 
 func (m *Manager) nextUpdate(ctx context.Context, n int) ([]byte, error) {
 	c := m.RemoteClient
@@ -158,8 +89,6 @@ func (m *Manager) HotfixRevision(ctx context.Context) (int, error) {
 	u, err := m.latestUpdate(ctx)
 	return u.Revision, err
 }
-func (s State) HotfixRevision() int { return updateNumber(s.ReleaseID) }
-
 func (m *Manager) updateArchive(ctx context.Context, u patchUpdate, progress func(string, int, int)) (string, error) {
 	dst := filepath.Join(m.adaptiveDir(), u.SHA256+".pack")
 	if verifyPath(dst, u.SHA256) == nil {
