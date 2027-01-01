@@ -1,0 +1,175 @@
+package vec
+
+import (
+	"bytes"
+	"fmt"
+	"math"
+	"math/rand/v2"
+	"testing"
+	"unsafe"
+
+	original "github.com/egoist/mygo/internal/vecbase"
+)
+
+type path interface {
+	MoveTo(float32, float32)
+	LineTo(float32, float32)
+	QuadTo(float32, float32, float32, float32)
+	CubeTo(float32, float32, float32, float32, float32, float32)
+	ClosePath()
+	Mask([]byte, int)
+	MaskEvenOdd([]byte, int)
+}
+
+func rounded(z path, w, h float32) {
+	s := float32(.625)
+	r := min(w/3, h/3, 96)
+	z.MoveTo(r, s)
+	z.LineTo(w-r, s)
+	z.QuadTo(w-s, s, w-s, r)
+	z.LineTo(w-s, h-r)
+	z.QuadTo(w-s, h-s, w-r, h-s)
+	z.LineTo(r, h-s)
+	z.QuadTo(s, h-s, s, h-r)
+	z.LineTo(s, r)
+	z.QuadTo(s, s, r, s)
+	z.ClosePath()
+}
+func draw(z path, w, h int, id int) {
+	fw, fh := float32(w), float32(h)
+	switch id % 9 {
+	case 0:
+		rounded(z, fw, fh)
+	case 1:
+		z.MoveTo(.0625, -.0625)
+		z.LineTo(fw-.0625, fh+.0625)
+		z.LineTo(fw-.0625, fh/4)
+		z.LineTo(-34.45, fh)
+	case 2:
+		z.MoveTo(fw/2, -100000)
+		z.LineTo(fw-3, fh*4)
+		z.LineTo(fw-3.5, fh*3)
+		z.LineTo(3.5, 0)
+	case 3:
+		z.MoveTo(float32(math.NaN()), 0)
+		z.LineTo(fw-1, fh/2)
+		z.LineTo(0, float32(math.Inf(1)))
+		z.LineTo(fw, fh)
+		z.LineTo(-fw, -fh)
+	default:
+		rng := rand.New(rand.NewPCG(uint64(id), 67890))
+		n := 3 + id%15
+		size := float32(1)
+		if id%2 == 0 {
+			size = 3
+		}
+		x := func() float32 { return (rng.Float32()*size - (size-1)/2) * fw }
+		y := func() float32 { return (rng.Float32()*size - (size-1)/2) * fh }
+		for i := range n {
+			switch i % 9 {
+			case 0:
+				z.MoveTo(x(), y())
+			case 1:
+				z.QuadTo(x(), y(), x(), y())
+			case 4:
+				z.CubeTo(x(), y(), x(), y(), x(), y())
+			default:
+				z.LineTo(x(), y())
+			}
+		}
+	}
+}
+
+func TestNoyaBand(t *testing.T) {
+	var a original.Rasterizer
+	var b Rasterizer
+	var sum int64
+	n := 220
+	if testing.Short() {
+		n = 20
+	}
+	sizes := [][2]int{{1898, 1068}, {2807, 1579}, {3840, 2160}, {915, 612}, {340, 2800}, {57, 155}, {960, 820}, {511, 512}, {16384, 31}, {373, 2200}, {4096, 384}, {2048, 950}}
+	for i := range n {
+		w, h := sizes[i%len(sizes)][0], sizes[i%len(sizes)][1]
+		a.Reset(w, h)
+		b.ResetBanded(w, h)
+		draw(&a, w, h, i)
+		draw(&b, w, h, i)
+		stride := w + 7
+		dst := bytes.Repeat([]byte{0xb3}, stride*h)
+		got := bytes.Clone(dst)
+		for pass := range 3 {
+			if pass == 1 {
+				a.MaskEvenOdd(dst, stride)
+				b.MaskEvenOdd(got, stride)
+			} else {
+				a.Mask(dst, stride)
+				b.Mask(got, stride)
+			}
+			sum += int64(w * h)
+			if !bytes.Equal(dst, got) {
+				for k, v := range dst {
+					if got[k] != v {
+						t.Fatalf("id=%d %dx%d pass=%d x=%d y=%d want %d got %d", i, w, h, pass, k%stride, k/stride, v, got[k])
+					}
+				}
+			}
+		}
+	}
+	t.Logf("%d masks, %d pixels byte-identical. Last workspace %d bytes", n*3, sum, 4*cap(b.acc)+8*cap(b.span)+int(unsafe.Sizeof(edge{}))*cap(b.edges))
+}
+
+func TestNoyaLimit(t *testing.T) {
+	var a original.Rasterizer
+	var b Rasterizer
+	const w, h = 1271, 750
+	a.Reset(w, h)
+	b.ResetBanded(w, h)
+	for _, z := range []path{&a, &b} {
+		z.MoveTo(.125, .125)
+		for i := range 19000 {
+			z.LineTo(float32(i%w)+.75, float32(i/25)+.125)
+		}
+	}
+	x := make([]byte, w*h)
+	y := make([]byte, w*h)
+	a.MaskEvenOdd(x, w)
+	b.MaskEvenOdd(y, w)
+	if !bytes.Equal(x, y) {
+		t.Fatal("fallback mismatch")
+	}
+}
+
+func BenchmarkNoyaBand(t *testing.B) {
+	for _, p := range [][3]int{{1898, 1068, 0}, {2807, 1579, 0}, {3840, 2160, 0}, {2807, 1579, 17}, {1898, 1068, 12}, {128, 64, 0}} {
+		w, h, id := p[0], p[1], p[2]
+		tag := fmt.Sprintf("%dx%d_case%d", w, h, id)
+		dst := make([]byte, w*h)
+		t.Run(tag+"/full", func(b *testing.B) {
+			var z original.Rasterizer
+			z.Reset(w, h)
+			draw(&z, w, h, id)
+			z.Mask(dst, w)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				z.Reset(w, h)
+				draw(&z, w, h, id)
+				z.Mask(dst, w)
+			}
+		})
+		t.Run(tag+"/band", func(b *testing.B) {
+			var z Rasterizer
+			z.ResetBanded(w, h)
+			draw(&z, w, h, id)
+			z.Mask(dst, w)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				z.ResetBanded(w, h)
+				draw(&z, w, h, id)
+				z.Mask(dst, w)
+			}
+		})
+	}
+}

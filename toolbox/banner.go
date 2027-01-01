@@ -138,7 +138,9 @@ func (p *panel) bannerView(t *ui.Theme) {
 		}
 	})
 	stage.Draw(func(canvas *ui.Painter, bounds ui.Rect) {
-		canvas.ClipPath(continuousRect(bounds, paneRadius-10), func() {
+		path := continuousRect(cornerPaths.Get().(*ui.Path), bounds, paneRadius-10)
+		defer cornerPaths.Put(path)
+		canvas.ClipPath(path, func() {
 			canvas.Fill(bounds, t.Background, 0)
 			draw := func(index int, offset float32) {
 				if index < 0 || index >= len(banners) {

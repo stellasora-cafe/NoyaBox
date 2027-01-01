@@ -34,7 +34,8 @@ func readBanner(path, raw string) (bitmap *ui.Bitmap, invalid bool) {
 	if age := time.Since(info.ModTime()); age < 0 || age >= bannerCacheTTL {
 		return nil, false
 	}
-	if info.Size() <= 2*sha256.Size {
+	size := info.Size() - 2*sha256.Size
+	if size <= 0 || size > maxArtworkBytes {
 		return nil, true
 	}
 	var key, digest [sha256.Size]byte
@@ -47,11 +48,11 @@ func readBanner(path, raw string) (bitmap *ui.Bitmap, invalid bool) {
 	if _, err := io.ReadFull(f, digest[:]); err != nil {
 		return nil, true
 	}
-	data, err := io.ReadAll(io.LimitReader(f, maxArtworkBytes+1))
-	if err != nil || len(data) > maxArtworkBytes || sha256.Sum256(data) != digest {
+	data, err := readArtworkBytes(f, size)
+	if err != nil || sha256.Sum256(data) != digest {
 		return nil, true
 	}
-	bitmap, err = decodeArtwork(data)
+	bitmap, err = launcherArt.decode(data, digest)
 	if err != nil {
 		return nil, true
 	}

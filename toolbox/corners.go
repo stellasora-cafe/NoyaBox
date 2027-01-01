@@ -4,6 +4,7 @@
 package toolbox
 
 import (
+	"sync"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -16,15 +17,20 @@ const (
 	rowRadius  = 11
 )
 
+// MyGo consumes a path during ClipPath, FillPath or StrokePath. Keep one
+// scratch path per in-flight draw (including nested material paints), never
+// one per card. Only the fixed-size contours below use this pool.
+var cornerPaths = sync.Pool{New: func() any { return new(ui.Path) }}
+
 // continuousRect uses two mirrored cubic curves per corner. The first two
 // control points lie on the straight edge, so curvature starts at zero.
 // The diagonal join has matching tangents and curvature on both sides.
-func continuousRect(r ui.Rect, radius float32) *ui.Path {
+func continuousRect(path *ui.Path, r ui.Rect, radius float32) *ui.Path {
 	radius = max(0, min(radius, min(r.W, r.H)/3))
 	a, b, d := 1.5*radius, .95*radius, .31*radius
 	c := 2 * d
 	x, y, right, bottom := r.X, r.Y, r.X+r.W, r.Y+r.H
-	return new(ui.Path).MoveTo(x+a, y).
+	return path.Reset().MoveTo(x+a, y).
 		LineTo(right-a, y).
 		CubeTo(right-b, y, right-c, y, right-d, y+d).
 		CubeTo(right, y+c, right, y+b, right, y+a).
@@ -43,7 +49,8 @@ func continuousRect(r ui.Rect, radius float32) *ui.Path {
 // at the corners while a cover loads. The optional ring sits inside the crop.
 func smoothCover(el ui.Element, radius float32, image ui.ImageSource, base s.Color, placeholder ui.LinearGradient, ring s.Color, width float32) {
 	el.Draw(func(p *ui.Painter, r ui.Rect) {
-		path := continuousRect(r, radius)
+		path := continuousRect(cornerPaths.Get().(*ui.Path), r, radius)
+		defer cornerPaths.Put(path)
 		p.ClipPath(path, func() {
 			if image == nil {
 				p.FillGradient(r, placeholder, 0)
@@ -83,20 +90,28 @@ func (m smoothSurface) PaintMaterial(p *ui.Painter, r ui.Rect, radii [4]float32)
 	if r.W <= 0 || r.H <= 0 {
 		return
 	}
-	if m.material != nil {
-		p.ClipPath(continuousRect(r, radii[0]), func() {
-			m.material.PaintMaterial(p, r, radii)
-		})
-	}
 	if m.down.A != 0 && p.Pressed() && !p.Disabled() {
 		m.fill = m.down
 	}
+	if m.material == nil && m.fill.A == 0 && m.line.A == 0 {
+		return
+	}
+	path := cornerPaths.Get().(*ui.Path)
+	defer cornerPaths.Put(path)
+	if m.material != nil || m.fill.A != 0 {
+		continuousRect(path, r, radii[0])
+	}
+	if m.material != nil {
+		p.ClipPath(path, func() {
+			m.material.PaintMaterial(p, r, radii)
+		})
+	}
 	if m.fill.A != 0 {
-		p.FillPath(continuousRect(r, radii[0]), m.fill)
+		p.FillPath(path, m.fill)
 	}
 	if m.line.A != 0 && r.W > 1 && r.H > 1 {
 		inside := ui.Rect{X: r.X + .5, Y: r.Y + .5, W: r.W - 1, H: r.H - 1}
-		p.StrokePath(continuousRect(inside, radii[0]-.5), 1, m.line)
+		p.StrokePath(continuousRect(path, inside, radii[0]-.5), 1, m.line)
 	}
 }
 

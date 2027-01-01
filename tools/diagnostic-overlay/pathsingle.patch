@@ -1,0 +1,293 @@
+diff --git a/internal/raster/clipmask.go b/internal/raster/clipmask.go
+--- a/internal/raster/clipmask.go
++++ b/internal/raster/clipmask.go
+@@ -22,7 +22,7 @@
+ 	} else if dst.W != w || dst.H != h {
+ 		dst.Resize(w, h)
+ 	}
+-	if !linearClipMask(dst, clips, area) {
++	if !pathClipMask(dst, clips, area) && !linearClipMask(dst, clips, area) {
+ 		rasterClipMask(dst, clips, area)
+ 	}
+ 	dst.Changed()
+diff --git a/internal/raster/pathsingle.go b/internal/raster/pathsingle.go
+new file mode 100644
+--- /dev/null
++++ b/internal/raster/pathsingle.go
+@@ -0,0 +1,106 @@
++// SPDX-License-Identifier: MIT
++package raster
++
++import (
++	"image"
++	"math"
++
++	"github.com/egoist/mygo/internal/scene"
++)
++
++// pathClipMask handles a single immutable path in device pixels, including
++// fractional positions, axis-aligned scales and oversized slots. Exact-size,
++// integer-aligned masks already bypass the rasterizer in gpu.Builder.
++func pathClipMask(dst *scene.Image, clips []scene.ClipShape, area image.Rectangle) bool {
++	if len(clips) != 1 || area.Empty() {
++		return false
++	}
++	s := &clips[0]
++	src := s.Mask
++	if src == nil || !src.PathMask || src.Version() != s.MaskVersion ||
++		s.Paint != scene.PaintSolid || s.Radii != [4]float32{} || s.Continuous ||
++		src.W < 1 || src.H < 1 || src.W > 4096 || src.H > 4096 || len(src.Pix) != 4*src.W*src.H ||
++		s.MaskSrc != (scene.Rect{W: float32(src.W), H: float32(src.H)}) ||
++		s.Rect.W != s.MaskSrc.W || s.Rect.H != s.MaskSrc.H ||
++		!(s.Rect.X >= -65536 && s.Rect.X <= 65536 && s.Rect.Y >= -65536 && s.Rect.Y <= 65536) {
++		return false
++	}
++	// For an axis-aligned popup animation each column and row still has
++	// one source coordinate. Keep MyGo's transformed edge coverage: the
++	// sample at the center alone cannot decide partially covered pixels.
++	var inv scene.Affine
++	var edge transformedCover
++	if t := s.Transform; t.Set {
++		if generalTransforms || t.B != 0 || t.C != 0 || t.Perspective() || t.Behind ||
++			!(t.A >= .25 && t.A <= 4 && t.D >= .25 && t.D <= 4) {
++			return false
++		}
++		var valid bool
++		inv, valid = t.Inverse()
++		if !valid || !inv.Set {
++			return false
++		}
++		box := newShape(s.Rect, scene.Corners(s.Rect, s.Radii, false))
++		edge = newTransformedCover(&box, t, inv)
++	}
++	clear(dst.Pix[:4*area.Dx()*area.Dy()])
++	var columns [128]maskAxis
++	for left := area.Min.X; left < area.Max.X; left += len(columns) {
++		span := columns[:min(area.Max.X-left, len(columns))]
++		for x := range span {
++			lx, _ := inv.Point(float32(left+x)+.5, 0)
++			span[x] = filterMaskAxis(lx, s.Rect.X, src.W)
++		}
++		for y := area.Min.Y; y < area.Max.Y; y++ {
++			wy := float32(y) + .5
++			_, ly := inv.Point(0, wy)
++			v := filterMaskAxis(ly, s.Rect.Y, src.H)
++			if v.cover == 0 {
++				continue
++			}
++			pitch := 4 * src.W
++			upper := src.Pix[v.first*pitch:][:pitch]
++			lower := src.Pix[v.next*pitch:][:pitch]
++			row := dst.Pix[4*((y-area.Min.Y)*area.Dx()+left-area.Min.X):][:4*len(span)]
++			for x := range span {
++				u := &span[x]
++				if u.cover == 0 {
++					continue
++				}
++				a, b := 4*u.first+3, 4*u.next+3
++				coverage := u.cover * v.cover
++				if inv.Set {
++					coverage = edge.at(float32(left+x)+.5, wy, u.local, ly)
++				}
++				// Opaque runs dominate the interior of a rounded panel.
++				if coverage == 1 && upper[a]&upper[b]&lower[a]&lower[b] == 255 {
++					row[4*x+3] = 255
++					continue
++				}
++				top := float32(float32(upper[a])*(1-u.f)) + float32(upper[b])*u.f
++				bot := float32(float32(lower[a])*(1-u.f)) + float32(lower[b])*u.f
++				alpha := (float32(top*(1-v.f)) + bot*v.f) / 255
++				row[4*x+3] = to8(coverage * alpha)
++			}
++		}
++	}
++	return true
++}
++
++type maskAxis struct {
++	first, next     int
++	f, cover, local float32
++}
++
++func filterMaskAxis(at, pos float32, n int) maskAxis {
++	size := float32(n)
++	if at < pos || at >= pos+size {
++		return maskAxis{}
++	}
++	// Keep the multiply/divide and rounding of clipMasking.at and sample.
++	// Algebraic cancellation can change the 8-bit result by one step.
++	t := (at-pos)*size/size - 0.5
++	j := int(math.Floor(float64(t)))
++	cov := clamp01(min(pos+size, at+0.5) - max(pos, at-0.5))
++	return maskAxis{max(0, min(j, n-1)), max(0, min(j+1, n-1)), t - float32(j), cov, at}
++}
+diff --git a/internal/raster/pathsingle_test.go b/internal/raster/pathsingle_test.go
+new file mode 100644
+--- /dev/null
++++ b/internal/raster/pathsingle_test.go
+@@ -0,0 +1,165 @@
++// SPDX-License-Identifier: MIT
++package raster
++
++import (
++	"bytes"
++	"fmt"
++	"image"
++	"math"
++	"math/rand"
++	"testing"
++
++	"github.com/egoist/mygo/internal/scene"
++)
++
++func translatedPath(w, h int, x, y float32) scene.ClipShape {
++	px := make([]byte, 4*w*h)
++	rng := rand.New(rand.NewSource(512))
++	for i := 3; i < len(px); i += 4 {
++		px[i] = byte(rng.Intn(256))
++	}
++	img := scene.NewImageRGBA(w, h, px)
++	img.PathMask = true
++	return scene.ClipShape{
++		Mask: img, MaskVersion: img.Version(), Rect: scene.Rect{X: x, Y: y, W: float32(w), H: float32(h)},
++		MaskSrc: scene.Rect{W: float32(w), H: float32(h)},
++	}
++}
++
++func TestTranslatedPathExact(t *testing.T) {
++	check := func(w, h int, x, y float32, pad int) {
++		t.Helper()
++		src := translatedPath(w, h, x, y)
++		clips := []scene.ClipShape{src}
++		area := image.Rect(int(math.Floor(float64(x)))-pad, int(math.Floor(float64(y)))-pad,
++			int(math.Ceil(float64(x)))+w+pad, int(math.Ceil(float64(y)))+h+pad)
++		if area.Empty() {
++			return
++		}
++		a := scene.NewImageRGBA(area.Dx(), area.Dy(), bytes.Repeat([]byte{123}, 4*area.Dx()*area.Dy()))
++		b := scene.NewImageRGBA(area.Dx(), area.Dy(), bytes.Repeat([]byte{123}, 4*area.Dx()*area.Dy()))
++		before := bytes.Clone(src.Mask.Pix)
++		if !pathClipMask(a, clips, area) {
++			t.Fatal("unexpected fallback")
++		}
++		rasterClipMask(b, clips, area)
++		if !bytes.Equal(a.Pix, b.Pix) {
++			for i := range a.Pix {
++				if a.Pix[i] != b.Pix[i] {
++					t.Fatalf("path %d×%d at %g,%g, area %v, offset %d: got %d, want %d", w, h, x, y, area, i, a.Pix[i], b.Pix[i])
++				}
++			}
++		}
++		if !bytes.Equal(src.Mask.Pix, before) {
++			t.Fatal("source overwritten")
++		}
++	}
++	for _, s := range []struct {
++		w, h int
++		x, y float32
++	}{
++		{1, 1, 0.5, 0.5}, {1, 7, -.501, -2.49}, {127, 57, -.5, 128.5}, {128, 127, -53.001, 36.001},
++		{257, 259, 0.9, 0.5}, {564, 495, 1294, 542.74316}, {534, 258, 1309, 557.74316},
++		{565, 495, 1294.1589, 542.777}, {535, 258, 1309.1589, 557.777},
++		{4095, 4, 7.5, 2.25}, {4, 4096, 7.5, 2.25}, {36, 297, 65536.0, -65536.0},
++	} {
++		for _, pad := range []int{0, 3, -2} {
++			check(s.w, s.h, s.x, s.y, pad)
++		}
++	}
++	r := rand.New(rand.NewSource(193))
++	for range 321 {
++		check(r.Intn(190)+1, r.Intn(103)+1, r.Float32()*400-150, r.Float32()*400-150, r.Intn(13)-4)
++	}
++}
++
++func TestTranslatedPathFallback(t *testing.T) {
++	path := translatedPath(4, 4, .375, .75)
++	area := image.Rect(0, 0, 6, 6)
++	img := scene.NewImageRGBA(6, 6, bytes.Repeat([]byte{57}, 144))
++	check := func(tag string, clips []scene.ClipShape) {
++		t.Helper()
++		before := bytes.Clone(img.Pix)
++		if pathClipMask(img, clips, area) || !bytes.Equal(before, img.Pix) {
++			t.Errorf("did not fall back intact for %s", tag)
++		}
++	}
++	check("multiple", []scene.ClipShape{path, path})
++	check("empty", nil)
++	for i, change := range []func(*scene.ClipShape){
++		func(x *scene.ClipShape) { x.Mask = nil },
++		func(x *scene.ClipShape) { x.MaskVersion++ },
++		func(x *scene.ClipShape) { x.Transform.Set = true },
++		func(x *scene.ClipShape) { x.Transform = scene.Rotation(15) },
++		func(x *scene.ClipShape) { x.Transform = scene.Scaling(-1, 1) },
++		func(x *scene.ClipShape) { x.Transform = scene.Projective(1, 0, 0, 1, 0, 0, .01, 0) },
++		func(x *scene.ClipShape) { x.Continuous = true },
++		func(x *scene.ClipShape) { x.Radii[0] = 1 },
++		func(x *scene.ClipShape) { x.Paint = scene.PaintLinear },
++		func(x *scene.ClipShape) { x.Rect.W = 4.1 },
++		func(x *scene.ClipShape) { x.MaskSrc.X = 0.5 },
++		func(x *scene.ClipShape) { x.Mask.Pix = x.Mask.Pix[:2] },
++		func(x *scene.ClipShape) { x.Mask.PathMask = false },
++		func(x *scene.ClipShape) { x.Rect.X = float32(math.NaN()) },
++	} {
++		v := translatedPath(4, 4, .375, .75)
++		change(&v)
++		check(fmt.Sprint(i), []scene.ClipShape{v})
++	}
++}
++
++func BenchmarkTranslatedPath(b *testing.B) {
++	for _, fast := range []bool{false, true} {
++		b.Run(fmt.Sprint(fast), func(b *testing.B) {
++			clip := []scene.ClipShape{translatedPath(564, 495, 1294.424, 542.74316)}
++			area := image.Rect(1294, 542, 1859, 1038)
++			img := scene.NewImageRGBA(area.Dx(), area.Dy(), make([]byte, 4*area.Dx()*area.Dy()))
++			b.ReportAllocs()
++			b.ResetTimer()
++			for i := 0; i < b.N; i++ {
++				clip[0].Rect.Y = 542 + float32(i%16)/16
++				if fast {
++					if !pathClipMask(img, clip, area) {
++						b.Fatal("fallback")
++					}
++				} else {
++					rasterClipMask(img, clip, area)
++				}
++			}
++		})
++	}
++}
++
++func TestScaledPathExact(t *testing.T) {
++	rng := rand.New(rand.NewSource(891))
++	check := func(w, h int, x, y float32, pose scene.Affine, area image.Rectangle) {
++		t.Helper()
++		s := translatedPath(w, h, x, y)
++		s.Transform = pose
++		// A solid center with a noisy border exercises both paths.
++		for j := 3; j < h-3; j++ {
++			for i := 3; i < w-3; i++ {
++				s.Mask.Pix[(j*w+i)*4+3] = 255
++			}
++		}
++		clips := []scene.ClipShape{s}
++		before := bytes.Clone(s.Mask.Pix)
++		a := scene.NewImageRGBA(area.Dx(), area.Dy(), bytes.Repeat([]byte{123}, 4*area.Dx()*area.Dy()))
++		b := scene.NewImageRGBA(area.Dx(), area.Dy(), bytes.Clone(a.Pix))
++		if !pathClipMask(a, clips, area) {
++			t.Fatal("unexpected fallback", pose)
++		}
++		rasterClipMask(b, clips, area)
++		if !bytes.Equal(a.Pix, b.Pix) || !bytes.Equal(before, s.Mask.Pix) {
++			t.Fatalf("scaled %dx%d at %g,%g, %v, area %v", w, h, x, y, pose, area)
++		}
++	}
++	check(417, 564, 201, 328, scene.Matrix(.99, 0, 0, .99, 3, 9), image.Rect(202, 337, 617, 893))
++	check(1, 1, -1, -1, scene.Scaling(.25, 4), image.Rect(-8, -8, 4, 8))
++	for range 240 {
++		w, h := 1+rng.Intn(95), 1+rng.Intn(80)
++		x, y := rng.Float32()*20-10, rng.Float32()*20-10
++		pose := scene.Matrix(.25+rng.Float32()*2, 0, 0, .25+rng.Float32()*2, rng.Float32()*10-5, rng.Float32()*10-5)
++		check(w, h, x, y, pose, image.Rect(-15+rng.Intn(23), -15+rng.Intn(23), w+15, h+15))
++	}
++}

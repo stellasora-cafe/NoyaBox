@@ -26,6 +26,10 @@ type trackerSession struct {
 	refreshing, dirty bool // Accessed on the UI thread.
 }
 
+// The same cover can leave the calendar and return before its old read ends.
+// Each pending read owns its slot only while its request is current.
+type coverRequest struct{ key string }
+
 type trackerController struct {
 	campLabel                            string
 	p                                    *panel
@@ -49,6 +53,7 @@ type trackerController struct {
 	rosterSearch, affinitySearch         string
 	favorites                            bool
 	images                               map[string]ui.ImageSource
+	pendingCovers                        map[string]*coverRequest
 	editUID, folder                      string
 	modal, account, name, newUID, target string
 	confirm                              bool
@@ -116,6 +121,7 @@ func (s *trackerController) start() {
 	session := &trackerSession{Context: ctx, cancel: cancel, done: make(chan struct{})}
 	s.session, s.client, s.ready, s.busy = session, nil, false, true
 	s.images = make(map[string]ui.ImageSource)
+	s.pendingCovers = nil
 	s.task = tracker.Task{}
 	s.status = "正在启动招募档案引擎…"
 	go func() {
@@ -286,37 +292,64 @@ func (s *trackerController) setProcesses(items []tracker.Process) {
 }
 
 func (s *trackerController) loadImages(items []tracker.CalendarItem) {
+	// Only the current calendar can draw these covers. Keep shared keys
+	// (including pending loads) when an update replaces part of the list.
+	active := make(map[string]bool, len(items))
+	for _, item := range items {
+		active[item.Cover] = true
+	}
+	for key := range s.images {
+		if !active[key] {
+			delete(s.images, key)
+			delete(s.pendingCovers, key)
+		}
+	}
 	if s.session == nil {
 		return
 	}
 	ctx := s.session.Context
 	for _, item := range items {
-		key := item.Cover
-		if _, ok := s.images[key]; ok || key == "" {
+		req := s.beginCover(item.Cover)
+		if req == nil {
 			continue
 		}
-		s.images[key] = nil
 		go func() {
-			path, ok := tracker.ResolveAssetPath(s.output, key)
-			if !ok {
-				return
-			}
-			data, err := os.ReadFile(path)
 			var img ui.ImageSource
-			if err == nil {
-				img, err = ui.DecodeImage(data)
+			if path, ok := tracker.ResolveAssetPath(s.output, req.key); ok {
+				if data, err := os.ReadFile(path); err == nil {
+					img, _ = decodeTrackerImage(data)
+				}
 			}
-			s.p.render(ctx, func() {
-				if err != nil {
-					delete(s.images, key)
-					return
-				}
-				s.images[key] = img
-				if v := s.p.signals; v != nil {
-					v.covers.Update(func(n int) int { return n + 1 })
-				}
-			})
+			s.p.render(ctx, func() { s.finishCover(req, img) })
 		}()
+	}
+}
+
+func (s *trackerController) beginCover(key string) *coverRequest {
+	if _, ok := s.images[key]; ok || key == "" {
+		return nil
+	}
+	if s.pendingCovers == nil {
+		s.pendingCovers = make(map[string]*coverRequest)
+	}
+	req := &coverRequest{key}
+	s.pendingCovers[key] = req
+	s.images[key] = nil
+	return req
+}
+
+func (s *trackerController) finishCover(req *coverRequest, img ui.ImageSource) {
+	if s.pendingCovers[req.key] != req {
+		return
+	}
+	delete(s.pendingCovers, req.key)
+	if img == nil {
+		delete(s.images, req.key)
+		return
+	}
+	s.images[req.key] = img
+	if v := s.p.signals; v != nil {
+		v.covers.Update(func(n int) int { return n + 1 })
 	}
 }
 

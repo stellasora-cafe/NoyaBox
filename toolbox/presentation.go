@@ -6,9 +6,9 @@ package toolbox
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"github.com/stellasora-cafe/noyabox/internal/evidence"
 	"hash/crc64"
 	"image"
 	"io"
@@ -16,10 +16,13 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
+	"weak"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/stellasora-cafe/noyabox/internal/evidence"
 )
 
 func launchBarLine(value string) string {
@@ -40,12 +43,62 @@ func launchBarLine(value string) string {
 
 const maxArtworkBytes = 16 << 20
 
+// Sharing follows the lifetime of the views and region entries, including
+// outgoing transitions. The index never owns a bitmap. A refresh that changes
+// bytes gets a new bitmap even if the campaign URL and slot stay the same.
+type artworkIndex struct {
+	mu    sync.Mutex
+	slots map[[sha256.Size]byte]*artworkSlot
+}
+
+type artworkSlot struct {
+	mu    sync.Mutex
+	image weak.Pointer[ui.Bitmap]
+}
+
+var launcherArt artworkIndex
+
 func decodeArtwork(data []byte) (*ui.Bitmap, error) {
-	config, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || len(data) > maxArtworkBytes || int64(config.Width)*int64(config.Height) > 24_000_000 {
+	if len(data) > maxArtworkBytes {
 		return nil, errors.New("悠星图片格式或尺寸无效")
 	}
-	return ui.DecodeBitmap(data)
+	return launcherArt.decode(data, sha256.Sum256(data))
+}
+
+func (a *artworkIndex) decode(data []byte, digest [sha256.Size]byte) (*ui.Bitmap, error) {
+	a.mu.Lock()
+	slot := a.slots[digest]
+	if slot == nil {
+		// Six regions, each with one wallpaper and up to eight banners.
+		// Discard only lookup hints when campaigns rotate. No live image
+		// is invalidated, even for an in-flight load.
+		if a.slots == nil || len(a.slots) >= 64 {
+			a.slots = make(map[[sha256.Size]byte]*artworkSlot)
+		}
+		slot = new(artworkSlot)
+		a.slots[digest] = slot
+	}
+	a.mu.Unlock()
+
+	// Only identical images wait for each other. All decoding happens on
+	// the existing background loaders, before publishing to the UI thread.
+	slot.mu.Lock()
+	defer slot.mu.Unlock()
+	if bitmap := slot.image.Value(); bitmap != nil {
+		return bitmap, nil
+	}
+	config, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || int64(config.Width)*int64(config.Height) > 24_000_000 {
+		return nil, errors.New("悠星图片格式或尺寸无效")
+	}
+	// Zero means native size, including EXIF orientation. Keep full pixels:
+	// MyGo trims D3D textures between slides, so ReleasePixels would decode
+	// again on the input/render thread. The encoded bytes can go immediately.
+	bitmap, err := ui.DecodeBitmapScaled(data, 0)
+	if err == nil {
+		slot.image = weak.Make(bitmap)
+	}
+	return bitmap, err
 }
 
 func (profile regionProfile) fetchArtwork(ctx context.Context, raw string) ([]byte, error) {
@@ -57,7 +110,46 @@ func (profile regionProfile) fetchArtwork(ctx context.Context, raw string) ([]by
 		return nil, err
 	}
 	defer response.Body.Close()
+	if n := response.ContentLength; n > 0 && n <= maxArtworkBytes {
+		return readArtworkBytes(response.Body, n)
+	}
 	return io.ReadAll(io.LimitReader(response.Body, maxArtworkBytes+1))
+}
+
+// Read once into the final allocation. Reject truncation and a file that
+// grew between Stat and Read (or a response with an incorrect length).
+func readArtworkBytes(r io.Reader, size int64) ([]byte, error) {
+	if size < 1 || size > maxArtworkBytes {
+		return nil, errors.New("悠星图片格式或尺寸无效")
+	}
+	data := make([]byte, size)
+	if _, err := io.ReadFull(r, data); err != nil {
+		return nil, err
+	}
+	var extra [1]byte
+	if _, err := io.ReadFull(r, extra[:]); err != io.EOF {
+		if err != nil {
+			return nil, err
+		}
+		return nil, errors.New("悠星图片长度不一致")
+	}
+	return data, nil
+}
+
+func readWallpaper(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("悠星壁纸缓存不是普通文件")
+	}
+	return readArtworkBytes(f, info.Size())
 }
 
 // Optional bannerCacheObserver for builds with the carousel disk cache.
@@ -90,7 +182,7 @@ func (profile regionProfile) loadBackground(ctx context.Context, dataDir string,
 	cache := profile.backgroundPath(dataDir)
 	hash := func(b []byte) string { return strconv.FormatUint(crc64.Checksum(b, checksumTable), 10) }
 	if current.bitmap == nil {
-		data, readErr := os.ReadFile(cache)
+		data, readErr := readWallpaper(cache)
 		if bitmap, err := decodeArtwork(data); err == nil {
 			current.bitmap, current.hash = bitmap, hash(data)
 			show(current)

@@ -139,6 +139,23 @@ func (profile regionProfile) gameRunning(directory string) bool {
 	return profile.matchGameProcess(directory, true)
 }
 
+// The observer compares every process in each snapshot. Avoid a heap string
+// for ordinary ASCII names. Preserve Windows decoding and Unicode case
+// folding for other names, including an unterminated process entry.
+func sameExecutableName(raw []uint16, want string) bool {
+	var name [windows.MAX_PATH]byte
+	for i, c := range raw {
+		if c == 0 {
+			return bytes.EqualFold(name[:i], []byte(want))
+		}
+		if c >= 0x80 || i >= len(name) {
+			break
+		}
+		name[i] = byte(c)
+	}
+	return strings.EqualFold(windows.UTF16ToString(raw), want)
+}
+
 // A launch or file operation must be conservative on access errors. The
 // dashboard, however, only reports a running client for a confirmed match.
 func (profile regionProfile) matchGameProcess(directory string, assumeOnError bool) bool {
@@ -150,7 +167,7 @@ func (profile regionProfile) matchGameProcess(directory string, assumeOnError bo
 	var entry windows.ProcessEntry32
 	entry.Size = uint32(unsafe.Sizeof(entry))
 	for err := windows.Process32First(snapshot, &entry); err == nil; err = windows.Process32Next(snapshot, &entry) {
-		if strings.EqualFold(windows.UTF16ToString(entry.ExeFile[:]), profile.executable) {
+		if sameExecutableName(entry.ExeFile[:], profile.executable) {
 			process, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, entry.ProcessID)
 			if err != nil {
 				if errors.Is(err, windows.ERROR_INVALID_PARAMETER) {

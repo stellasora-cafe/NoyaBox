@@ -11,9 +11,13 @@ $destination = [IO.Path]::GetFullPath($OutFile, $PWD.Path)
 $previousCGO = $env:CGO_ENABLED
 $previousGoFlags = $env:GOFLAGS
 $previousFlags = $env:MYGO_LDFLAGS
+$previousInspector = $env:MYGO_INSPECTOR
 Push-Location (Split-Path $PSScriptRoot)
 try {
     $env:CGO_ENABLED = '0'
+    # MyGo merges all GOFLAGS tag lists, even if the last one looks production-only.
+    if ($previousGoFlags -match '(?:^|\s)--?tags=') { throw 'Clear custom GOFLAGS build tags before packaging.' }
+    $env:MYGO_INSPECTOR = $null
     # Inspect the pinned renderer without modifying the module cache or creating a test GPU device.
     go run ./tools/diagnostic-overlay
     if ($LASTEXITCODE) { throw 'Renderer adapter preparation failed' }
@@ -35,9 +39,15 @@ try {
     $resourceVersion = if ($Version -eq 'preview') { '0.0.0' } else { $Version.TrimStart('v') }
     go tool mygo build -platform windows/amd64 -skip-installer -version $resourceVersion -o build/windows-app
     if ($LASTEXITCODE) { throw 'Windows build failed' }
+    $exe = 'build/windows-app/windows-amd64/NoyaBox.exe'
+    $metadata = go version -m $exe
+    if ($LASTEXITCODE -or !($metadata -cmatch '^\s*build\s+-tags=diagnostic_renderer,mygo_nodownload,mygo_noinspector$')) {
+        throw 'Unexpected release tags. Refusing to copy the Windows build.'
+    }
     $null = [IO.Directory]::CreateDirectory((Split-Path $destination))
-    Copy-Item -LiteralPath 'build/windows-app/windows-amd64/NoyaBox.exe' -Destination $destination -Force
+    Copy-Item -LiteralPath $exe -Destination $destination -Force
 } finally {
+    $env:MYGO_INSPECTOR = $previousInspector
     $env:CGO_ENABLED = $previousCGO
     $env:GOFLAGS = $previousGoFlags
     $env:MYGO_LDFLAGS = $previousFlags

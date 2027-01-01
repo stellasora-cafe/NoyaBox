@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: MIT
+package ui
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
+)
+
+// TestRestorePressContinuity exercises the actual windowHost and input engine.
+// The hiddenGPUSurface uses no Windows APIs. There is no input replay.
+func TestRestorePressContinuity(t *testing.T) {
+	for _, cold := range []bool{false, true} {
+		for _, mode := range []string{"same", "cancel", "blur", "replace", "replace-blur", "outside", "after-show"} {
+			t.Run(fmt.Sprintf("released=%v/%s", cold, mode), func(t *testing.T) {
+				page := NewSignal(0)
+				var pressed, canceled, clicked [2]int
+				h, s, frame := hiddenGPUHost(t, func() {
+					Dynamic(func() {
+						id := page.Get()
+						Button("Target").Style(style.Width(140), style.Height(45)).
+							OnPointer(func(e PointerEvent) {
+								if e.Kind == PointerPress {
+									pressed[id]++
+								}
+								if e.Kind == PointerCancel {
+									canceled[id]++
+								}
+							}).
+							OnClick(func() { clicked[id]++ })
+					})
+				}, func() (gpuRenderer, error) { return &testGPU{}, nil })
+				emit := func(kind platform.SurfaceEventKind, x float64) {
+					h.event(platform.SurfaceEvent{Kind: kind, Button: 0, X: x, Y: 20, Clicks: 1})
+				}
+				frame()
+				h.event(platform.SurfaceEvent{Kind: platform.SurfaceFocus})
+				emit(platform.PointerMove, 20)
+				if mode != "after-show" {
+					emit(platform.PointerDown, 20)
+					if pressed[0] != 1 {
+						t.Fatalf("control failed to press %v", pressed)
+					}
+				}
+				s.occluded = true
+				h.event(platform.SurfaceEvent{Kind: platform.SurfaceHidden})
+				if cold {
+					h.releaseHiddenGPU()
+				}
+				switch mode {
+				case "blur", "replace-blur":
+					h.event(platform.SurfaceEvent{Kind: platform.SurfaceBlur})
+				case "cancel":
+					emit(platform.PointerCancel, 20)
+				}
+				target := 0
+				if mode == "replace" || mode == "replace-blur" {
+					target = 1
+					handle(func() { page.Set(1) })
+				}
+				s.occluded = false
+				h.event(platform.SurfaceEvent{Kind: platform.SurfaceShown})
+				h.event(platform.SurfaceEvent{Kind: platform.SurfaceFocus})
+				// A fresh input can be queued before the first frame.
+				if mode == "after-show" {
+					emit(platform.PointerDown, 20)
+				}
+				frame()
+				if mode == "outside" {
+					emit(platform.PointerMove, 175)
+					emit(platform.PointerUp, 175)
+				} else {
+					emit(platform.PointerUp, 20)
+				}
+				frame()
+				t.Logf("before fresh press: presses %v, cancels %v, clicks %v", pressed, canceled, clicked)
+				want := [2]int{}
+				if mode == "same" || mode == "after-show" {
+					want[0] = 1
+				}
+				if clicked != want {
+					t.Errorf("after release: clicks %v, want %v", clicked, want)
+				}
+				if (mode == "blur" || mode == "cancel" || mode == "replace-blur") && canceled[0] != 1 {
+					t.Errorf("press cancellation count %v", canceled)
+				}
+				emit(platform.PointerMove, 20)
+				emit(platform.PointerDown, 20)
+				emit(platform.PointerUp, 20)
+				frame()
+				want[target]++
+				if clicked != want {
+					t.Errorf("fresh clicks %v, want %v", clicked, want)
+				}
+			})
+		}
+	}
+}

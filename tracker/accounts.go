@@ -156,6 +156,10 @@ func (tx *storageTx) loadAccounts() error {
 	return tx.saveAccounts(state)
 }
 func (tx *storageTx) listAccounts() []Account {
+	return tx.listAccountsWithRevision(archiveRevision{})
+}
+
+func (tx *storageTx) listAccountsWithRevision(rev archiveRevision) []Account {
 	out := make([]Account, 0, len(tx.state.Accounts))
 	for _, a := range tx.state.Accounts {
 		label := a.Name
@@ -165,7 +169,13 @@ func (tx *storageTx) listAccounts() []Account {
 				label = "UID " + a.UID
 			}
 		}
-		out = append(out, Account{Key: a.Key, UID: a.UID, Name: a.Name, Label: label, Groups: tx.archiveGroupCount(a.Key)})
+		// Reuse a validated count only for the exact account and canonical
+		// archive read in this transaction. Legacy fallbacks keep their rules.
+		groups := rev.groups
+		if rev.account != a.Key || rev.path != tx.archivePath(a) {
+			groups = tx.archiveGroupCount(a.Key)
+		}
+		out = append(out, Account{Key: a.Key, UID: a.UID, Name: a.Name, Label: label, Groups: groups})
 	}
 	return out
 }
@@ -178,11 +188,17 @@ func (tx *storageTx) archiveGroupCount(key string) int {
 	if _, err = os.Stat(path); errors.Is(err, fs.ErrNotExist) {
 		path = filepath.Join(tx.accountDir(a.Key), legacyArchive)
 	}
-	var p struct{ Categories history }
+	// Counting still validates the known field types, but doesn't need the
+	// extra-field maps that historyGroup preserves for archive round trips.
+	type countGroup historyGroup
+	var p struct{ Categories map[int][]countGroup }
 	if err = readDiskJSON(path, &p); err != nil {
 		return -1
 	}
-	n, _ := archiveCounts(p.Categories)
+	n := 0
+	for _, groups := range p.Categories {
+		n += len(groups)
+	}
 	return n
 }
 func (tx *storageTx) repairAccounts() error {

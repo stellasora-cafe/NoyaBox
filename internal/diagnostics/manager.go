@@ -87,6 +87,9 @@ type Manager struct {
 	collect            func() object
 	generation         uint64
 
+	savedHistory os.FileInfo
+	retryHistory bool
+
 	on     bool
 	logs   []Event
 	dirty  bool
@@ -236,6 +239,7 @@ func (m *Manager) Configure(next Preferences) error {
 	if next.NoLog {
 		m.recovered = nil
 		m.logs = nil
+		m.savedHistory, m.retryHistory = nil, false
 		return save(m.dir, historyFile, []byte("[]"))
 	}
 	return nil
@@ -439,7 +443,7 @@ func (e entry) receiptUntil() int64 {
 func (m *Manager) trim(now int64) {
 	m.logs = slices.DeleteFunc(m.logs, func(e Event) bool { return e.At <= now-7*day || e.At > now })
 	if len(m.logs) > 80 {
-		m.logs = m.logs[len(m.logs)-80:]
+		m.logs = slices.Delete(m.logs, 0, len(m.logs)-80)
 	}
 	p := &m.state
 	p.Recent = slices.DeleteFunc(p.Recent, func(h hit) bool { return h.At <= now-1800 })
@@ -600,23 +604,52 @@ func (m *Manager) process(j job, now int64) {
 		p.Sent = p.Sent[:len(p.Sent)-1]
 	}
 }
+
+func historyInfo(dir string) os.FileInfo {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil
+	}
+	defer root.Close()
+	info, _ := root.Lstat(historyFile)
+	return info
+}
+
+// A clean minute tick still checks for a removed, replaced or changed file.
+// Keep only metadata, never the serialized history or an open handle.
+func (m *Manager) flushHistory(changed bool) {
+	if !changed && m.savedHistory != nil {
+		prev, now := m.savedHistory, historyInfo(m.dir)
+		if now != nil && os.SameFile(prev, now) && prev.Size() == now.Size() && prev.ModTime().Equal(now.ModTime()) {
+			return
+		}
+	}
+	b, _ := json.Marshal(m.logs)
+	for len(b) > 2<<20 && len(m.logs) > 0 {
+		m.logs = slices.Delete(m.logs, 0, 1)
+		b, _ = json.Marshal(m.logs)
+	}
+	m.savedHistory = nil
+	m.retryHistory = save(m.dir, historyFile, b) != nil
+	if !m.retryHistory {
+		m.savedHistory = historyInfo(m.dir)
+	}
+}
+
 func (m *Manager) flush(now int64, force bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.rotateDaily(now, m.ctx != nil && m.ctx.Err() != nil)
-	if !m.dirty && !m.erased && (!force || len(m.logs) == 0 && len(m.state.Items) == 0) {
+	closing := m.ctx != nil && m.ctx.Err() != nil
+	m.rotateDaily(now, closing)
+	retry := m.retryHistory && (force || closing)
+	periodic := force && (len(m.logs) > 0 || len(m.state.Items) > 0)
+	if !m.dirty && !m.erased && !retry && !periodic {
 		return
 	}
+	count := len(m.logs)
 	m.trim(now)
-	b, _ := json.Marshal(m.logs)
-	for len(b) > 2<<20 && len(m.logs) > 0 {
-		m.logs = m.logs[1:]
-		b, _ = json.Marshal(m.logs)
-	}
-	if len(b) <= 2<<20 {
-		if !m.prefs.NoLog {
-			_ = save(m.dir, historyFile, b)
-		}
+	if !m.prefs.NoLog {
+		m.flushHistory(m.dirty || closing || count != len(m.logs))
 	}
 	if m.on || m.erased || len(m.state.Items) > 0 {
 		if m.persist() == nil {

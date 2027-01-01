@@ -5,15 +5,15 @@ package toolbox
 
 import (
 	"bytes"
+	"compress/zlib"
 	_ "embed"
 	"image"
-	"image/png"
+	"io"
 	"sync"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"golang.org/x/image/draw"
 )
 
 // wallpaperMotion is slower than the views: a new region's artwork dissolves
@@ -145,16 +145,15 @@ func (p *panel) localPicker(t *ui.Theme) {
 	}, ui.Placement{Side: ui.SideTop, Align: s.Center, Offset: 28, SwallowOutside: true})
 }
 
-// wallpaperView paints the region's artwork under the launcher. Keyed by the
-// bitmap, each new wallpaper fades in over the one fading out, so switching
-// regions or refreshing the artwork never flashes the bare background.
-func (p *panel) wallpaperView() {
-	if p.background == nil {
+// Include the region in the transition key. CN and Bilibili can share the
+// same decoded pixels while still dissolving between their two views.
+func (p *panel) wallpaperView(frame wallpaperFrame) {
+	if frame.bitmap == nil {
 		return
 	}
-	bitmap := p.background
+	bitmap := frame.bitmap
 
-	ui.Box().Key(bitmap).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).
+	ui.Box().Key(frame).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).
 		Style(p.slideIn(wallpaperMotion, 0, 0)).
 		Draw(func(canvas *ui.Painter, bounds ui.Rect) {
 			drawWallpaper(canvas, bitmap, bounds)
@@ -185,16 +184,28 @@ func drawWallpaper(canvas *ui.Painter, bitmap *ui.Bitmap, bounds ui.Rect) {
 //go:embed noyabox.png
 var logoPNG []byte
 
-// Downsample once for the small UI marks so the hair and outlines stay
-// smooth even on displays with fractional scaling.
-var launcherLogo = sync.OnceValue(func() *ui.Bitmap {
-	src, err := png.Decode(bytes.NewReader(logoPNG))
+//go:generate go run ../tools/badge
+//go:embed badge.rgba.zlib
+var badgeRGBA []byte
+
+func readBadge() *image.RGBA {
+	r, err := zlib.NewReader(bytes.NewReader(badgeRGBA))
 	if err != nil {
 		return nil
 	}
+	defer r.Close()
 	dst := image.NewRGBA(image.Rect(0, 0, 160, 160))
-	draw.CatmullRom.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Src, nil)
-	return ui.NewBitmap(dst)
+	if _, err := io.ReadFull(r, dst.Pix); err != nil {
+		return nil
+	}
+	return dst
+}
+
+var launcherLogo = sync.OnceValue(func() *ui.Bitmap {
+	if badge := readBadge(); badge != nil {
+		return ui.NewBitmap(badge)
+	}
+	return nil
 })
 
 func drawBadge(canvas *ui.Painter, r ui.Rect) {

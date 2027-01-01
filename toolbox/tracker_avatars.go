@@ -92,7 +92,7 @@ func (pc *portraitCache) load(key portraitKey) {
 		}
 		return
 	}
-	image, err := ui.DecodeImage(data)
+	image, err := decodeTrackerImage(data)
 	pc.mu.Lock()
 	if err != nil {
 		delete(pc.images, path)
@@ -106,6 +106,21 @@ func (pc *portraitCache) load(key portraitKey) {
 	}
 	pc.mu.Unlock()
 	pc.changed()
+}
+
+// Keep native-size pixels for redraw and device recreation, without also
+// retaining the temporary file or embed.FS.ReadFile copy.
+func decodeTrackerImage(data []byte) (ui.ImageSource, error) {
+	img, err := ui.DecodeBitmapScaled(data, 0)
+	if err == nil {
+		return img, nil
+	}
+	if svg, parseErr := ui.ParseSVG(data); parseErr == nil {
+		if w, h := ui.ImageSize(svg); w > 0 && h > 0 {
+			return svg, nil
+		}
+	}
+	return nil, err
 }
 
 // changed coalesces finished portraits into a single repaint.

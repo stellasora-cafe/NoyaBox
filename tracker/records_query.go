@@ -24,13 +24,14 @@ type indexedRecord struct {
 }
 
 func buildRecordsView(in viewInput, cat catalogLookup) *recordsView {
-	grouped := groupGachaByDisplayCategory(in.Groups)
+	grouped, visible := groupGachaByDisplayCategory(in.Groups, cat)
 	rewards := computeSparkRewards(grouped[categoryTravelerLimited], cat)
 	view := &recordsView{Pools: []Pool{}}
 	cards := make([]Category, 0, 4)
-	var indexed []indexedRecord
+	indexed := make([]indexedRecord, 0, visible)
 	for _, category := range displayCategories {
-		card, pools, rows := buildBannerStatsWithSharedPity(category, grouped[category.Key], cat)
+		card, pools, rows := buildBannerStatsWithSharedPity(category, grouped[category.Key], cat, indexed)
+		indexed = rows
 		if card.Limit > 0 {
 			cards = append(cards, card)
 		}
@@ -41,7 +42,6 @@ func buildRecordsView(in viewInput, cat catalogLookup) *recordsView {
 			}
 			view.Pools = append(view.Pools, pool)
 		}
-		indexed = append(indexed, rows...)
 	}
 	view.Summary = computeOverviewStats(in, cards, cat)
 	slices.SortStableFunc(view.Pools, func(a, b Pool) int {
@@ -86,16 +86,32 @@ func (view *recordsView) query(params RecordsQueryParams) (RecordsQueryResult, e
 		result.Analysis = view.report(matchesPool)
 	}
 	if params.Mode == RecordsAll {
-		rows := make([]Record, 0)
-		for _, row := range view.Rows {
+		size, page := recordsPageSize(params.PageSize), max(1, params.Page)
+		rows := make([]Record, 0, min(size, len(view.Rows)))
+		total := 0
+		for i := range view.Rows {
+			if params.Ascending {
+				i = len(view.Rows) - 1 - i
+			}
+			row := &view.Rows[i]
 			if !matchesPool(row.GID, row.Category, row.Activity) || (params.FiveOnly && !row.Five) || (params.FourOnly && row.Five) {
 				continue
 			}
-			if query == "" || strings.Contains(foldGachaText(row.Name+" "+row.PoolName), query) {
-				rows = append(rows, row)
+			if query != "" && !strings.Contains(foldGachaText(row.Name+" "+row.PoolName), query) {
+				continue
 			}
+			// Retain the last page until the requested page is reached.
+			// An out-of-range request must still return the final page.
+			if total/size < page {
+				if len(rows) == size {
+					rows = rows[:0]
+				}
+				rows = append(rows, *row)
+			}
+			total++
 		}
-		result.Records, result.PageInfo = recordsPage(rows, params)
+		result.Records = rows
+		result.PageInfo = PageInfo{Page: min(page, max(1, (total+size-1)/size)), PageSize: size, Total: total}
 		return result, nil
 	}
 
@@ -129,12 +145,15 @@ func (view *recordsView) query(params RecordsQueryParams) (RecordsQueryResult, e
 	return result, nil
 }
 
-func recordsPage[T any](items []T, params RecordsQueryParams) ([]T, PageInfo) {
-	size := params.PageSize
+func recordsPageSize(size int) int {
 	if size == 0 {
-		size = 50
+		return 50
 	}
-	size = min(200, max(1, size))
+	return min(200, max(1, size))
+}
+
+func recordsPage[T any](items []T, params RecordsQueryParams) ([]T, PageInfo) {
+	size := recordsPageSize(params.PageSize)
 	total := len(items)
 	page := min(max(1, params.Page), max(1, (total+size-1)/size))
 	if params.Ascending {

@@ -84,8 +84,21 @@ func displayCategory(group historyGroup) string {
 	return categoryOther
 }
 
-func groupGachaByDisplayCategory(groups []historyGroup) map[string][]historyGroup {
+func groupGachaByDisplayCategory(groups []historyGroup, cat catalogLookup) (map[string][]historyGroup, int) {
+	sizes := make(map[string]int)
+	visible := 0
+	for _, g := range groups {
+		sizes[displayCategory(g)]++
+		for _, id := range g.Ids {
+			if cat.Rarity(id) >= 4 {
+				visible++
+			}
+		}
+	}
 	grouped := make(map[string][]historyGroup)
+	for k, size := range sizes {
+		grouped[k] = make([]historyGroup, 0, size)
+	}
 	for _, g := range groups {
 		key := displayCategory(g)
 		grouped[key] = append(grouped[key], g)
@@ -95,7 +108,7 @@ func groupGachaByDisplayCategory(groups []historyGroup) map[string][]historyGrou
 			return cmp.Or(cmp.Compare(a.Time, b.Time), cmp.Compare(a.Gid, b.Gid))
 		})
 	}
-	return grouped
+	return grouped, visible
 }
 
 func computeOverviewStats(in viewInput, cards []Category, cat catalogLookup) Summary {
@@ -125,10 +138,10 @@ func computeOverviewStats(in viewInput, cards []Category, cat catalogLookup) Sum
 
 // Groups are in stable (time, gid) order. A card tracks UP resets, while
 // pool entries and real rows share an interval that resets at every five-star.
-func buildBannerStatsWithSharedPity(card Category, groups []historyGroup, cat catalogLookup) (Category, []Pool, []indexedRecord) {
+func buildBannerStatsWithSharedPity(card Category, groups []historyGroup, cat catalogLookup, rows []indexedRecord) (Category, []Pool, []indexedRecord) {
 	limited := card.Key == categoryTravelerLimited || card.Key == categoryDiscLimited
 	byGID := make(map[int]*Pool)
-	var rows []indexedRecord
+	featured := make(map[int]featuredWindow)
 	var lastFive, lastReset int
 	var hasFive, hasReset bool
 	var lastGID int
@@ -186,7 +199,12 @@ func buildBannerStatsWithSharedPity(card Category, groups []historyGroup, cat ca
 				pool.Five++
 				if limited {
 					row.Result = "未知"
-					if known && featuredKnown(cat, group, info, row) {
+					window, resolved := featured[group.Gid]
+					if known && !resolved {
+						window = resolveFeatured(cat, group.Gid, info)
+						featured[group.Gid] = window
+					}
+					if known && window.includes(cat, row) {
 						row.Result = "歪"
 						if sameItemName(row.Name, info.UP) {
 							row.Result = "UP"

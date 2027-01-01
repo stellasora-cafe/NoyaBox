@@ -1,0 +1,26 @@
+// borrowPath aliases an immutable path mask already in device pixels, only
+// when the mask covers exactly the area the rasterizer would have filled.
+// Keep a separate texture identity per slot even when a path animates.
+func (m *clipMaskSlot) borrowPath(shapes []scene.ClipShape) bool {
+	if len(shapes) != 1 {
+		return false
+	}
+	s := &shapes[0]
+	img := s.Mask
+	if img == nil || !img.PathMask || img.Version() != s.MaskVersion ||
+		s.Transform.Set || s.Paint != scene.PaintSolid || s.Radii != [4]float32{} || s.Continuous ||
+		img.W <= 0 || img.H <= 0 || img.W > 4096 || img.H > 4096 || len(img.Pix) != 4*img.W*img.H ||
+		img.W != m.area.Dx() || img.H != m.area.Dy() ||
+		s.MaskSrc != (scene.Rect{W: float32(img.W), H: float32(img.H)}) ||
+		s.Rect != (scene.Rect{X: float32(m.area.Min.X), Y: float32(m.area.Min.Y), W: s.MaskSrc.W, H: s.MaskSrc.H}) {
+		return false
+	}
+	if m.image == nil {
+		m.image = scene.NewImageRGBA(img.W, img.H, img.Pix)
+	} else {
+		m.image.W, m.image.H, m.image.Pix = img.W, img.H, img.Pix
+		m.image.Changed()
+	}
+	m.borrowed = true
+	return true
+}

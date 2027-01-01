@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: MIT
+package gpu
+
+import (
+	"bytes"
+	"image"
+	"testing"
+
+	"github.com/egoist/mygo/internal/raster"
+	"github.com/egoist/mygo/internal/scene"
+)
+
+func maskShape(w, h int) scene.ClipShape {
+	pix := make([]byte, 4*w*h)
+	for j := 3; j < len(pix); j += 4 {
+		pix[j] = byte(j/4*127 + 17)
+	}
+	img := scene.NewImageRGBA(w, h, pix)
+	img.PathMask = true
+	return scene.ClipShape{Rect: scene.Rect{X: 9, Y: 7, W: float32(w), H: float32(h)}, Mask: img, MaskSrc: scene.Rect{W: float32(w), H: float32(h)}, MaskVersion: img.Version()}
+}
+
+func TestNativeMaskPixels(t *testing.T) {
+	var checked int
+	for _, dim := range [][2]int{{1, 1}, {8, 23}, {511, 127}, {689, 412}, {1920, 1080}, {2561, 1379}, {4091, 143}, {4096, 1100}, {319, 4095}} {
+		w, h := dim[0], dim[1]
+		frame := clip{scissor: Scissor{Right: 4200, Bottom: 4200}}
+		sc := Scissor{9, 7, 9 + int32(w), 7 + int32(h)}
+		shape := maskShape(w, h)
+		area := image.Rect(9, 7, 9+w, 7+h)
+		var got *scene.Image
+		b := Builder{}
+		for round := 0; round < 2; round++ {
+			if round == 1 {
+				shape.Mask.Pix[3] ^= 255
+				shape.Mask.Changed()
+				shape.MaskVersion = shape.Mask.Version()
+			}
+			b.Release()
+			b.stack = []clip{frame}
+			b.imageTexture = func(src *scene.Image) uintptr { got = src; return 3 }
+			c := clip{scissor: sc}
+			ref := raster.ClipMask(nil, []scene.ClipShape{shape}, area)
+			if b.clipTexture(&c, []scene.ClipShape{shape}) != 3 || got == shape.Mask || &got.Pix[0] != &shape.Mask.Pix[0] || c.maskArea != area {
+				t.Fatal(dim, "wrong binding")
+			}
+			for p := 3; p < len(ref.Pix); p += 4 {
+				if got.Pix[p] != ref.Pix[p] {
+					t.Fatalf("%v alpha #%d = %d want %d", dim, p/4, got.Pix[p], ref.Pix[p])
+				}
+				checked++
+			}
+		}
+	}
+	t.Log("alpha samples", checked)
+}
+
+func TestNativeMaskFallback(t *testing.T) {
+	for i, adjust := range []func(*scene.ClipShape){
+		func(s *scene.ClipShape) { s.Rect.X += .25 },
+		func(s *scene.ClipShape) { s.MaskSrc.X = 3 },
+		func(s *scene.ClipShape) { s.MaskSrc.W -= 2 },
+		func(s *scene.ClipShape) { s.MaskVersion++ },
+		func(s *scene.ClipShape) { s.Radii[0] = 2 },
+		func(s *scene.ClipShape) { s.Transform = scene.Affine{Set: true, A: 2, D: 1} },
+		func(s *scene.ClipShape) { s.Mask.PathMask = false; s.Mask.Restore = func() []byte { return nil } },
+	} {
+		frame := clip{scissor: Scissor{Right: 200, Bottom: 200}}
+		s := maskShape(91, 71)
+		adjust(&s)
+		var got *scene.Image
+		b := Builder{stack: []clip{frame}, imageTexture: func(src *scene.Image) uintptr { got = src; return 3 }}
+		c := clip{scissor: Scissor{10, 8, 100, 78}}
+		if b.clipTexture(&c, []scene.ClipShape{s}) != 3 || (got == s.Mask || &got.Pix[0] == &s.Mask.Pix[0]) {
+			t.Fatalf("case %d", i)
+		}
+	}
+}
+
+func TestBorrowedPathDetachesBeforeFallback(t *testing.T) {
+	first, second := maskShape(160, 90), maskShape(160, 90)
+	second.Radii[0] = 20
+	original := bytes.Clone(first.Mask.Pix)
+	b := Builder{stack: []clip{{scissor: Scissor{Right: 260, Bottom: 180}}}}
+	b.imageTexture = func(img *scene.Image) uintptr { return uintptr(img.ID()) }
+	var id uintptr
+	for i, shape := range []scene.ClipShape{first, second, first} {
+		b.frame++
+		c := clip{scissor: Scissor{9, 7, 169, 97}}
+		got := b.clipTexture(&c, []scene.ClipShape{shape})
+		if got == 0 || (i > 0 && got != id) || !bytes.Equal(original, first.Mask.Pix) {
+			t.Fatalf("frame %d changed source pixels or the texture identity", i)
+		}
+		id = got
+	}
+}
+
+func BenchmarkIdleMask(b *testing.B) {
+	s := maskShape(760, 724)
+	frame := clip{scissor: Scissor{Right: 1898, Bottom: 1068}}
+	var builder Builder
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		builder.Release()
+		builder.stack = []clip{frame}
+		builder.imageTexture = func(src *scene.Image) uintptr { return 1 }
+		c := clip{scissor: Scissor{9, 7, 769, 731}}
+		if builder.clipTexture(&c, []scene.ClipShape{s}) != 1 {
+			b.Fatal("mask missing")
+		}
+	}
+}
+
+func TestPathMaskTextureIdentity(t *testing.T) {
+	const w, h = 760, 724
+	for _, moving := range []bool{false, true} {
+		var b Builder
+		var img *scene.Image
+		ids := map[uint64]struct{}{}
+		calls := 0
+		for i := 0; i < 119; i++ {
+			if moving || i == 0 {
+				pix := make([]byte, w*h*4)
+				for x := 3; x < len(pix); x += 4 {
+					pix[x] = byte((x + 17*i) & 255)
+				}
+				img = scene.NewImageRGBA(w, h, pix)
+				img.PathMask = i%4 != 1
+			}
+			rect := scene.Rect{X: 9, Y: 7, W: w, H: h}
+			s := scene.Scene{Width: 1024, Height: 768, Scale: 1, Images: []*scene.Image{img}, Ops: []scene.Op{
+				{Kind: scene.OpPushClip, Rect: rect, ImageIdx: 1, Src: scene.Rect{W: w, H: h}},
+				{Kind: scene.OpFill, Rect: rect, Color: scene.Color{A: 255}},
+				{Kind: scene.OpPopClip},
+			}}
+			callsBefore := calls
+			b.Build(&s, func(src *scene.Image) uintptr {
+				calls++
+				ids[src.ID()] = struct{}{}
+				if src.Pix[3] != img.Pix[3] || len(src.Pix) != len(img.Pix) {
+					t.Fatal("wrong coverage")
+				}
+				return uintptr(src.ID())
+			})
+			if calls != callsBefore+1 || len(b.Batches) == 0 || b.Batches[0].ClipMask == 0 {
+				t.Fatalf("frame %d missing mask", i)
+			}
+		}
+		if len(ids) != 1 {
+			t.Fatalf("different IDs: %d", len(ids))
+		}
+		t.Logf("moving=%t calls=%d IDs=%d slots=%d", moving, calls, len(ids), len(b.maskSlots))
+	}
+}

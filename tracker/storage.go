@@ -29,7 +29,7 @@ type archiveSnapshot struct {
 	AccountKey, UID, Path string
 	Categories            history
 	Groups                []historyGroup
-	Size, ModTimeNS       int64
+	revision              archiveRevision
 }
 
 var storageGates sync.Map
@@ -123,6 +123,10 @@ func readDiskJSON(path string, v any) error {
 	if err != nil {
 		return err
 	}
+	return decodeDiskJSON(b, v)
+}
+
+func decodeDiskJSON(b []byte, v any) error {
 	return json.Unmarshal(bytes.TrimPrefix(b, []byte{0xef, 0xbb, 0xbf}), v)
 }
 
